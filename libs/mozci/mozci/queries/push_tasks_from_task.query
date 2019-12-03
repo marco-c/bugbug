@@ -8,5 +8,6 @@ where:
         - prefix: {repo.changeset.id: {$eval: rev}}
         - eq: {repo.branch.name: {$eval: branch}}
         - ne: {treeherder.tier: 3}
-        - ne: {kind: "decision-task"}
+        - ne: {task.kind: "decision-task"}
+limit: 10000
 format: list
