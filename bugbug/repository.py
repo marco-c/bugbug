@@ -2057,6 +2057,79 @@ def get_commit_patches(repo_dir: str, revs: list[bytes]) -> Iterator[bytes]:
             yield get_commit_patch(hg, rev)
 
 
+# Git commands normally take seconds: a hung one gives up quickly instead of blocking
+# the worker.
+def _run_git(repo_dir: str, *args: str, timeout: int = 120) -> bytes:
+    return subprocess.run(
+        ["git", *args],
+        cwd=repo_dir,
+        check=True,
+        capture_output=True,
+        timeout=timeout,
+    ).stdout
+
+
+@tenacity.retry(
+    stop=tenacity.stop_after_attempt(3),
+    wait=tenacity.wait_exponential(multiplier=1, min=4, max=60),
+    reraise=True,
+    after=tenacity.after_log(logger, logging.DEBUG),
+    retry=tenacity.retry_if_exception_type(subprocess.CalledProcessError),
+)
+def _fetch_git_commit(repo_dir: str, url: str, rev: str, depth: int | None) -> None:
+    # Only the commits and trees are fetched: the contents of the files are fetched
+    # when needed. FETCH_HEAD is not written, so that the repository can be shared.
+    args = ["fetch", "--quiet", "--no-write-fetch-head", "--filter=blob:none"]
+    if depth is not None:
+        args.append(f"--depth={depth}")
+    _run_git(repo_dir, *args, url, rev)
+
+
+# The ref to the last base fetched by get_git_patch.
+GIT_BASE_REF = "refs/bugbug/base"
+
+
+def get_git_patch(repo_dir: str, url: str, base_rev: str, head_rev: str) -> bytes:
+    """Get the commits from `base_rev` (excluded) to `head_rev` of a remote git repository.
+
+    The commits are fetched in a local repository, which is created if needed and can be
+    reused for other commits. The patch is in git format-patch style, with a patch for
+    each commit.
+    """
+    if not os.path.exists(repo_dir):
+        _run_git(os.path.dirname(repo_dir) or ".", "init", "--quiet", repo_dir)
+
+    # The base is fetched even when it is already there, as checking whether it is would
+    # fetch it with its history if it isn't, with the other missing objects.
+    _fetch_git_commit(repo_dir, url, base_rev, depth=1)
+    # A ref to the last base lets GitHub know which trees the repository has, so that only
+    # the ones which changed are fetched with the next base, rather than the whole tree.
+    # The objects which are not reachable from it anymore are pruned when the repository is
+    # garbage collected.
+    _run_git(repo_dir, "update-ref", GIT_BASE_REF, base_rev)
+
+    # The local repository is shallow at the base, so only the commits after it are
+    # fetched.
+    _fetch_git_commit(repo_dir, url, head_rev, depth=None)
+
+    if (
+        subprocess.run(
+            ["git", "merge-base", "--is-ancestor", base_rev, head_rev], cwd=repo_dir
+        ).returncode
+        != 0
+    ):
+        raise ValueError(f"{base_rev} is not an ancestor of {head_rev}")
+
+    return _run_git(
+        repo_dir,
+        "format-patch",
+        "--binary",
+        "--no-signature",
+        "--stdout",
+        f"{base_rev}..{head_rev}",
+    )
+
+
 def import_commits(repo_dir: str, base_rev: str, patch: bytes) -> list[bytes]:
     """Import commits from a git format-patch style patches into a Mercurial repository."""
     with hglib.open(repo_dir) as hg:
