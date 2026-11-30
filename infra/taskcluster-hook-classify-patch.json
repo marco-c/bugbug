@@ -19,7 +19,7 @@
       "description": "",
       "name": "BugBug classify patch",
       "owner": "mcastelluccio@mozilla.com",
-      "source": "https://github.com/mozilla/bugbug"
+      "source": "https://github.com/mozilla/ai-dev"
     },
     "payload": {
       "artifacts": {

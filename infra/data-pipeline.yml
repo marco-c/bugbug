@@ -7,7 +7,7 @@ tasks:
     hour: { $eval: "now[11:13]" }
     minute: { $eval: "now[14:16]" }
     second: { $eval: "now[17:19]" }
-    repository: https://github.com/mozilla/bugbug
+    repository: https://github.com/mozilla/ai-dev
     taskboot_image: mozilla/taskboot:0.5.3
   in:
     - ID: microannotate-generate-tokenize
@@ -2132,7 +2132,7 @@ tasks:
           - "/bin/sh"
           - "-cxe"
           - 'taskboot push-artifact &&
-            taskboot github-workflow-dispatch mozilla/bugbug docker-push.yml ${version} --inputs ''{"image_tag": "${version}"}'''
+            taskboot github-workflow-dispatch mozilla/ai-dev docker-push.yml ${version} --inputs ''{"image_tag": "${version}"}'''
       routes:
         - notify.email.bugbug-team@mozilla.com.on-failed
       metadata:

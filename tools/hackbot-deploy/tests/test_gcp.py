@@ -28,7 +28,7 @@ def cloud_with(session: RecordingSession) -> GoogleCloud:
     [
         f"evil.example/bug-fix-agent@{D}",
         f"us-docker.pkg.dev.evil.example/x@{D}",
-        f"ghcr.io/mozilla/bugbug@{D}",
+        f"ghcr.io/mozilla/ai-dev@{D}",
     ],
 )
 def test_labels_are_only_read_from_artifact_registry(ref: str) -> None:

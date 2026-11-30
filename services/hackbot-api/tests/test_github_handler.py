@@ -447,17 +447,17 @@ def test_submit_patch_is_registered_as_a_patch_action():
 @pytest.mark.parametrize(
     ("url", "expected"),
     [
-        ("https://github.com/mozilla/bugbug.git", ("mozilla", "bugbug")),
-        ("https://github.com/mozilla/bugbug", ("mozilla", "bugbug")),
+        ("https://github.com/mozilla/ai-dev.git", ("mozilla", "ai-dev")),
+        ("https://github.com/mozilla/ai-dev", ("mozilla", "ai-dev")),
         (
             "https://github.com/mozilla-firefox/firefox.git/",
             ("mozilla-firefox", "firefox"),
         ),
-        ("git@github.com:mozilla/bugbug.git", ("mozilla", "bugbug")),
+        ("git@github.com:mozilla/ai-dev.git", ("mozilla", "ai-dev")),
         ("ssh://git@github.com/mozilla/web.compat.git", ("mozilla", "web.compat")),
         ("https://hg.mozilla.org/mozilla-central", None),
-        ("https://github.com.evil.example/mozilla/bugbug", None),
-        ("https://github.com/mozilla/bugbug/tree/main", None),
+        ("https://github.com.evil.example/mozilla/ai-dev", None),
+        ("https://github.com/mozilla/ai-dev/tree/main", None),
     ],
 )
 def test_parse_repo_url(url, expected):

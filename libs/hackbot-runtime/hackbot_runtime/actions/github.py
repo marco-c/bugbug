@@ -96,7 +96,7 @@ def _validated(model: type[BaseModel], **values: Any) -> dict[str, Any]:
 
 _Repo = Annotated[
     str,
-    Field(description='The repository, as "owner/name" (e.g. mozilla/bugbug).'),
+    Field(description='The repository, as "owner/name" (e.g. mozilla/ai-dev).'),
 ]
 _PullNumber = Annotated[int, Field(description="The pull request number.")]
 _Reasoning = Annotated[
