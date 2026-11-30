@@ -100,8 +100,8 @@ steps:
           release="$$release+$$(echo "$$sha" | cut -c1-12)"
           environment=development
         fi
-        commits="mozilla/bugbug@$COMMIT_SHA"
-        if [ "$$previous" != - ]; then commits="mozilla/bugbug@$$previous..$COMMIT_SHA"; fi
+        commits="mozilla/ai-dev@$COMMIT_SHA"
+        if [ "$$previous" != - ]; then commits="mozilla/ai-dev@$$previous..$COMMIT_SHA"; fi
         sentry-cli releases new "$$release"
         sentry-cli releases set-commits "$$release" --commit "$$commits"
         sentry-cli releases finalize "$$release"
