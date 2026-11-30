@@ -897,6 +897,7 @@ def _get_recent_failures(project: str, rev: str) -> tuple[set[str], set[str]]:
     """
     # mozci.data needs to be imported before mozci.task to avoid a circular import.
     import mozci.data  # noqa: F401
+    from mozci.push import Push
     from mozci.task import Task, TestTask
 
     utils.setup_mozci()
@@ -954,41 +955,39 @@ def _get_recent_failures(project: str, rev: str) -> tuple[set[str], set[str]]:
         url = data["next"]
         params = None
 
-    def get_group_results(push_id: int) -> dict[str, dict[str, bool]]:
-        response = session.get(
-            f"{TREEHERDER_API_URL}/project/{project}/push/group_results/",
-            params={"revision": push_revs[push_id]},
-            headers=headers,
-            timeout=30,
+    def get_failing_groups(push: Push, task_id: str, label: str) -> set[str]:
+        # mozci uses the tag to skip the suites which don't report group results
+        # (e.g. talos or gtest). It is set on all tasks rather than read from each
+        # task's definition, as those tasks have no group results anyway.
+        task = Task.create(
+            id=task_id, label=label, state="completed", tags={"tests_grouped": "1"}
         )
-        response.raise_for_status()
-        return response.json()
+        if not isinstance(task, TestTask):
+            return set()
 
-    # The group results of each push are retrieved in parallel, as there can be one
-    # request for each of the recent pushes.
+        # mozci takes the group results from Treeherder, or from the errorsummary
+        # artifacts of the task when Treeherder doesn't have them.
+        task.retrieve_results(push)
+        if task.results:
+            return {result.group for result in task.results if not result.ok}
+
+        # The group results are written when the suite ends, so they are missing
+        # when the task was aborted (e.g. it timed out). In this case, take the
+        # groups of the failing tests instead.
+        return set(task.failure_types)
+
+    pushes = {
+        push_id: Push(push_revs[push_id], branch=project) for push_id in labels_by_push
+    }
+    # There can be one artifact to download for each failing task, so they are
+    # retrieved in parallel.
     with concurrent.futures.ThreadPoolExecutor(max_workers=8) as executor:
-        group_results_by_push = dict(
-            zip(labels_by_push, executor.map(get_group_results, labels_by_push))
-        )
-
-    groups: set[str] = set()
-    for push_id, labels in labels_by_push.items():
-        group_results = group_results_by_push[push_id]
-        for task_id, label in labels.items():
-            if task_id in group_results:
-                groups.update(
-                    group for group, ok in group_results[task_id].items() if not ok
-                )
-                continue
-
-            # The group results are missing when the task did not report them (e.g.
-            # when it was aborted), or when Treeherder did not ingest them yet. In
-            # this case, take the groups of the failing tests from the errorsummary
-            # artifacts of the task. They are not used in general, as they also
-            # contain failures which passed on retry.
-            task = Task.create(id=task_id, label=label)
-            if isinstance(task, TestTask):
-                groups.update(task.failure_types)
+        futures = [
+            executor.submit(get_failing_groups, pushes[push_id], task_id, label)
+            for push_id, labels in labels_by_push.items()
+            for task_id, label in labels.items()
+        ]
+        groups: set[str] = set().union(*(future.result() for future in futures))
 
     known_tasks = set(test_scheduling.PastFailures("label", True).all_runnables)
     known_groups = set(test_scheduling.PastFailures("group", True).all_runnables)

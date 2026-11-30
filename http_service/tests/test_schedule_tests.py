@@ -233,6 +233,10 @@ JOB_PROPERTY_NAMES = [
 ]
 
 
+REV1 = "1" * 40
+REV2 = "2" * 40
+
+
 def mock_treeherder_recent_failures() -> None:
     responses.add(
         responses.GET,
@@ -240,8 +244,8 @@ def mock_treeherder_recent_failures() -> None:
         match=[matchers.query_param_matcher({"count": "20", "tochange": "rev"})],
         json={
             "results": [
-                {"id": 2, "revision": "rev2"},
-                {"id": 1, "revision": "rev1"},
+                {"id": 2, "revision": REV2},
+                {"id": 1, "revision": REV1},
             ]
         },
     )
@@ -268,6 +272,8 @@ def mock_treeherder_recent_failures() -> None:
                 [1, "test-linux1804-64/opt-mochitest-1", 1, "task7"],
                 # Not classified, without group results nor test paths.
                 [1, "build-linux64/opt", 1, "task8"],
+                # Not classified, on a WPT task.
+                [1, "test-linux1804-64/opt-web-platform-tests-1", 1, "task9"],
             ],
             "next": "https://treeherder.mozilla.org/api/jobs/?page=2",
         },
@@ -287,34 +293,78 @@ def mock_treeherder_recent_failures() -> None:
             "next": None,
         },
     )
-    responses.add(
-        responses.GET,
-        "https://treeherder.mozilla.org/api/project/autoland/push/group_results/",
-        match=[matchers.query_param_matcher({"revision": "rev1"})],
-        json={
-            "task1": {
-                "test-group1:test-group-parent": False,
-                "test-group2": True,
-                "/wpt-dir": False,
-                ":/_mozilla/wpt-dir": False,
+    # Treeherder doesn't have the group results.
+    for rev in (REV1, REV2):
+        responses.add(
+            responses.GET,
+            "https://treeherder.mozilla.org/api/project/autoland/push/group_results/",
+            match=[matchers.query_param_matcher({"revision": rev, "format": "json"})],
+            json={},
+        )
+    mock_errorsummary(
+        "task1",
+        [
+            {
+                "action": "test_groups",
+                "groups": [
+                    "test-group1:test-group-parent",
+                    "test-group2",
+                    "test-group3",
+                ],
             },
-            "task2": {"test-group2": False},
-            "task5": {"test-group2": False},
-            "task6": {"test-group2": False},
-        },
+            # A crash of a test which was retried and passed is still written, but
+            # its group passes.
+            {
+                "action": "crash",
+                "test": "test3.html",
+                "group": "test-group3",
+                "signature": "crash",
+            },
+            group_result("test-group1:test-group-parent", "ERROR"),
+            group_result("test-group2", "OK"),
+            group_result("test-group3", "OK"),
+        ],
     )
+    mock_errorsummary(
+        "task9",
+        [
+            {"action": "test_groups", "groups": ["/wpt-dir", ":/_mozilla/wpt-dir"]},
+            group_result("/wpt-dir", "ERROR"),
+            group_result(":/_mozilla/wpt-dir", "ERROR"),
+        ],
+    )
+    mock_errorsummary(
+        "task3",
+        [
+            {"action": "test_groups", "groups": ["test-unknown-group"]},
+            group_result("test-unknown-group", "ERROR"),
+        ],
+    )
+    # An aborted task, which didn't write the group results.
+    mock_errorsummary(
+        "task7",
+        [
+            # Groups which did not fail are not selected.
+            {"action": "test_groups", "groups": ["test-group2", "test-group3"]},
+            {
+                "action": "test_result",
+                "test": "test1.html",
+                "group": "test-group2",
+                "status": "FAIL",
+                "expected": "PASS",
+            },
+        ],
+    )
+
+
+def group_result(group: str, status: str) -> dict:
+    return {"action": "group_result", "group": group, "status": status, "duration": 1}
+
+
+def mock_errorsummary(task_id: str, lines: list[dict]) -> None:
     responses.add(
         responses.GET,
-        "https://treeherder.mozilla.org/api/project/autoland/push/group_results/",
-        match=[matchers.query_param_matcher({"revision": "rev2"})],
-        json={
-            "task3": {"test-unknown-group": False},
-            "task4": {"test-group2": False},
-        },
-    )
-    responses.add(
-        responses.GET,
-        "https://firefox-ci-tc.services.mozilla.com/api/queue/v1/task/task7/artifacts",
+        f"https://firefox-ci-tc.services.mozilla.com/api/queue/v1/task/{task_id}/artifacts",
         json={
             "artifacts": [
                 {"name": "public/logs/live_backing.log"},
@@ -324,21 +374,8 @@ def mock_treeherder_recent_failures() -> None:
     )
     responses.add(
         responses.GET,
-        "https://firefox-ci-tc.services.mozilla.com/api/queue/v1/task/task7/artifacts/public/test_info/mochitest-plain_errorsummary.log",
-        body=b"\n".join(
-            orjson.dumps(line)
-            for line in [
-                # Groups which did not fail are not selected.
-                {"action": "test_groups", "groups": ["test-group2", "test-group3"]},
-                {
-                    "action": "test_result",
-                    "test": "test1.html",
-                    "group": "test-group2",
-                    "status": "FAIL",
-                    "expected": "PASS",
-                },
-            ]
-        ),
+        f"https://firefox-ci-tc.services.mozilla.com/api/queue/v1/task/{task_id}/artifacts/public/test_info/mochitest-plain_errorsummary.log",
+        body=b"\n".join(orjson.dumps(line) for line in lines),
     )
 
 
