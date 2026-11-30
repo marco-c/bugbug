@@ -2815,6 +2815,7 @@ dependencies = [
 
 [package.optional-dependencies]
 dev = [
+    { name = "hackbot-runtime" },
     { name = "httpx" },
     { name = "pytest" },
     { name = "pytest-asyncio" },
@@ -2836,6 +2837,7 @@ requires-dist = [
     { name = "google-cloud-run", specifier = ">=0.10.0" },
     { name = "google-cloud-storage", specifier = ">=2.16.0" },
     { name = "hackbot-client", editable = "libs/hackbot-client" },
+    { name = "hackbot-runtime", marker = "extra == 'dev'", editable = "libs/hackbot-runtime" },
     { name = "httpx", specifier = ">=0.26.0" },
     { name = "httpx", marker = "extra == 'dev'", specifier = ">=0.26.0" },
     { name = "lando-client", editable = "libs/lando-client" },
