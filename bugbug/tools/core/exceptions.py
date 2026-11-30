@@ -23,7 +23,7 @@ class RunawayGenerationError(ModelResultError):
 
     This typically happens when the model gets stuck in a next-token loop and
     repeats the same word or phrase many times, or otherwise emits an
-    excessively long result (see https://github.com/mozilla/bugbug/issues/5995).
+    excessively long result (see https://github.com/mozilla/ai-dev/issues/5995).
     """
 
 

@@ -445,7 +445,7 @@ def get_config_select_regressions(
 
     A config the regressed group ran on without failing passed, both on the culprit push and on the
     following pushes up to the one with the fix (at most CONFIG_SELECT_MAX_LATER pushes later):
-    mozci blames failures in that window on the culprit (mozilla/bugbug#1858). Unless the config's first
+    mozci blames failures in that window on the culprit (mozilla/ai-dev#1858). Unless the config's first
     run after the culprit failed and the failure was attributed to a later push (e.g. because the config
     didn't run on the culprit): with no run in between, the attribution can't tell the pushes apart, so
     the config didn't verifiably pass. A failure after a pass doesn't matter (as in get_non_run_negatives).

@@ -3,7 +3,7 @@
 import pytest
 
 # bugzilla_quick_search is excluded: it's disabled via mcp.disable() due to
-# https://github.com/mozilla/bugbug/issues/5890, which hides it from get_tool()
+# https://github.com/mozilla/ai-dev/issues/5890, which hides it from get_tool()
 # too. Its @mcp.tool(annotations=...) is still set for when it's re-enabled.
 READ_ONLY_TOOLS = {
     "get_bugzilla_bug",

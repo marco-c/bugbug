@@ -1279,7 +1279,7 @@ class PhabricatorReviewData(ReviewData):
                     continue
 
                 if len(transaction["comments"]) != 1:
-                    # Follow up: https://github.com/mozilla/bugbug/issues/4218
+                    # Follow up: https://github.com/mozilla/ai-dev/issues/4218
                     logger.warning(
                         "Unexpected number of comments in transaction %s",
                         transaction["id"],

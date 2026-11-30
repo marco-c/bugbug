@@ -1064,7 +1064,7 @@ def _mock_search_client():
 async def test_search_text_accepts_double_encoded_tests_value():
     """Models sometimes send '"exclude"' (quotes included); it must validate.
 
-    Regression test for https://github.com/mozilla/bugbug/issues/6140.
+    Regression test for https://github.com/mozilla/ai-dev/issues/6140.
     """
     client = _mock_search_client()
     with patch.object(langchain_tools, "_get_client", return_value=client):

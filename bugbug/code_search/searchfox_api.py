@@ -111,7 +111,7 @@ def search(commit_hash, symbol_name):
     results = results.split("var results = ", 1)[1]
     results = results.split(";\n", 1)[0]
 
-    # A workaround to fix: https://github.com/mozilla/bugbug/issues/4448
+    # A workaround to fix: https://github.com/mozilla/ai-dev/issues/4448
     results = results.replace(r"<\s", r"<\\s")
     results = results.replace(r"<\!", r"<\\!")
 

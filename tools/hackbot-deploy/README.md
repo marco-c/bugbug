@@ -214,7 +214,7 @@ git push -f upstream HEAD:dev/agents/all                   # every agent, one af
 `all` is reserved: no agent can be called that.
 
 Dev is a shared sandbox: the last push wins. The branches have to be in
-mozilla/bugbug, not a fork.
+mozilla/ai-dev, not a fork.
 
 A stage trigger run by hand deploys regardless of version: `stage-agents`
 releases every agent, or just those in `_AGENTS=bug-fix,test-repair`, and a

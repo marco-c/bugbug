@@ -64,7 +64,7 @@ def detect_needinfo_request(
     if not matching_flags:
         return None
     if len(matching_flags) > 1:
-        # TODO: Handle all open requests (https://github.com/mozilla/bugbug/issues/6621).
+        # TODO: Handle all open requests (https://github.com/mozilla/ai-dev/issues/6621).
         log.warning(
             "Bug %s has %d open Hackbot needinfo requests (flag IDs: %s); "
             "only the newest will be processed",

@@ -124,7 +124,7 @@ async def start_agent_run_callback(
 
     FIXME: we trigger the run before we acknowledge, which has a short timeout
     of 3 seconds. We should queue the run and acknowledge immediately, this
-    should be fixed with https://github.com/mozilla/bugbug/issues/6468.
+    should be fixed with https://github.com/mozilla/ai-dev/issues/6468.
     """
     client: HackbotClient = context["hackbot_client"]
     user = body.user.id if body.user else None

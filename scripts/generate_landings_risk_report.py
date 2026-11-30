@@ -1864,7 +1864,7 @@ Last 3 months: {format_maintenance_effectiveness(relativedelta(months=3))}
 
 Find the full report with fancy charts at [https://changes.moz.tools/team.html?{report_url_querystring}](https://changes.moz.tools/team.html?{report_url_querystring}).
 
-Report bugs or enhancement requests on [https://github.com/mozilla/bugbug](https://github.com/mozilla/bugbug) or to [mcastelluccio@mozilla.com](mailto:mcastelluccio@mozilla.com).
+Report bugs or enhancement requests on [https://github.com/mozilla/ai-dev](https://github.com/mozilla/ai-dev) or to [mcastelluccio@mozilla.com](mailto:mcastelluccio@mozilla.com).
 """
             )
 

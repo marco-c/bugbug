@@ -21,7 +21,7 @@ from agent_tools.registry import ToolError, tool, tools_in
 # block via the built-in Read tool, or as text. Deliberately narrower than what
 # Bugzilla accepts: a screencast costs a full download and tens of thousands of
 # tokens and still comes back undecodable, which is what
-# https://github.com/mozilla/bugbug/issues/6701 was filed about. Anything absent
+# https://github.com/mozilla/ai-dev/issues/6701 was filed about. Anything absent
 # is refused, so a new video or archive format needs no matching reject list.
 ALLOWED_ATTACHMENT_TYPES = frozenset(
     {

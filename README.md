@@ -1,7 +1,7 @@
 # bugbug
 
-[![Task Status](https://community-tc.services.mozilla.com/api/github/v1/repository/mozilla/bugbug/master/badge.svg)](https://community-tc.services.mozilla.com/api/github/v1/repository/mozilla/bugbug/master/latest)
-[![codecov](https://codecov.io/gh/mozilla/bugbug/branch/master/graph/badge.svg)](https://codecov.io/gh/mozilla/bugbug)
+[![Task Status](https://community-tc.services.mozilla.com/api/github/v1/repository/mozilla/ai-dev/master/badge.svg)](https://community-tc.services.mozilla.com/api/github/v1/repository/mozilla/ai-dev/master/latest)
+[![codecov](https://codecov.io/gh/mozilla/ai-dev/branch/master/graph/badge.svg)](https://codecov.io/gh/mozilla/ai-dev)
 <a href="https://chat.mozilla.org/#/room/#bugbug:mozilla.org" target="_blank">
 <img src="https://img.shields.io/badge/chat%20on%20[m]-%23bugbug%3Amozilla.org-blue">
 </a>
@@ -121,7 +121,7 @@ Note: This section is only necessary if you want to perform changes to the repos
 
 1. Clone https://hg.mozilla.org/mozilla-central/.
 2. Run `./mach vcs-setup` in the directory where you have cloned mozilla-central.
-3. Enable the extensions mentioned in [infra/hgrc](https://github.com/mozilla/bugbug/blob/master/infra/hgrc). For example, if you are on Linux, you can add `firefoxtree` to the extensions section of the `~/.hgrc` file as:
+3. Enable the extensions mentioned in [infra/hgrc](https://github.com/mozilla/ai-dev/blob/master/infra/hgrc). For example, if you are on Linux, you can add `firefoxtree` to the extensions section of the `~/.hgrc` file as:
    ```
    firefoxtree = ~/.mozbuild/version-control-tools/hgext/firefoxtree
    ```

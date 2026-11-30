@@ -1057,7 +1057,7 @@ class CommitExtractor(BaseEstimator, TransformerMixin):
 
                 # FIXME: This is a workaround to pass the value to the
                 # union transformer independently. This will be dropped when we
-                # resolve https://github.com/mozilla/bugbug/issues/3876
+                # resolve https://github.com/mozilla/ai-dev/issues/3876
                 if isinstance(feature_extractor, (Files, FilesPathComponents)):
                     result[sys.intern(feature_extractor_name)] = res
                     continue

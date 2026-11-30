@@ -11,5 +11,5 @@ doi: 10.5281/zenodo.4911345
 identifiers:
   - type: doi
     value: 10.5281/zenodo.4911345
-repository-code: https://github.com/mozilla/bugbug
+repository-code: https://github.com/mozilla/ai-dev
 license: MPL-2.0

@@ -194,7 +194,7 @@ def _hb_with_source(tmp_path, monkeypatch):
 @pytest.mark.parametrize(
     ("actions", "message"),
     [
-        # The try push is recorded first, as in mozilla/bugbug#6773.
+        # The try push is recorded first, as in mozilla/ai-dev#6773.
         (
             [
                 ("try_server.push", {"tasks": ["t"], "title": "Bug 1 - verify"}),

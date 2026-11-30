@@ -13,7 +13,7 @@ def strip_enum_quotes(value):
 
     LLMs occasionally double-encode string arguments, sending e.g. the literal
     '"exclude"' (quotes included) instead of 'exclude', which then fails enum
-    validation. See https://github.com/mozilla/bugbug/issues/6140.
+    validation. See https://github.com/mozilla/ai-dev/issues/6140.
     """
     if isinstance(value, str):
         value = value.strip()

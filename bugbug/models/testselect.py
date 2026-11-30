@@ -1438,7 +1438,7 @@ class TestSelectModel(Model):
 
         with concurrent.futures.ProcessPoolExecutor(
             max_workers=utils.get_physical_cpu_count(),
-            # Fixing https://github.com/mozilla/bugbug/issues/3131
+            # Fixing https://github.com/mozilla/ai-dev/issues/3131
             mp_context=mp.get_context("fork"),
         ) as executor:
             scenarios = [

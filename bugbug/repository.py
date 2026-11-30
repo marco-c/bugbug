@@ -1709,7 +1709,7 @@ def download_commits(
             with concurrent.futures.ProcessPoolExecutor(
                 initializer=_init_process,
                 initargs=(repo_dir,),
-                # Fixing https://github.com/mozilla/bugbug/issues/3131
+                # Fixing https://github.com/mozilla/ai-dev/issues/3131
                 mp_context=mp.get_context("fork"),
             ) as executor:
                 # Large chunks reduce the overhead when mining many commits, but with few of them

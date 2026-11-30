@@ -7,7 +7,7 @@
 
 LLMs occasionally get stuck in a degenerate next-token loop and emit the same
 word or short phrase thousands of times (see
-https://github.com/mozilla/bugbug/issues/5995). When such output is posted as a
+https://github.com/mozilla/ai-dev/issues/5995). When such output is posted as a
 review comment it produces a massive, useless comment. The helpers here detect
 that pathological output so the caller can fail (and retry) instead of posting
 garbage.

@@ -23,7 +23,7 @@ ls -lh data
 rm data/commit*
 
 # Then generate a test dataset of fixed inline comments
-# FIXME: The test is disabled temporarily due to https://github.com/mozilla/bugbug/issues/5222
+# FIXME: The test is disabled temporarily due to https://github.com/mozilla/ai-dev/issues/5222
 # bugbug-fixed-comments --limit 150
 # ls -lh
 # ls -lh data
