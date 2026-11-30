@@ -33,7 +33,8 @@ fetches the Google identity token, writes it to the token-file env var's path
 and keeps it fresh in a background thread for as long as :func:`configure`'s
 context is open — Google identity tokens live ~1h, and the clients re-read the
 file on every exchange, so a periodically-rewritten file transparently keeps
-auth alive for runs longer than a token's lifetime.
+auth alive for runs longer than a token's lifetime. Weave also caches the W&B
+access token past the point W&B accepts it, so each W&B refresh drops that cache.
 
 When a provider's enabling env var is absent the runtime is in API-key mode and
 :func:`configure` is inert for it, so local/compose runs keep using the API key.
@@ -212,6 +213,28 @@ def _default_token_path(provider_id: str) -> Path:
     return Path(tempfile.mkdtemp(prefix=f"{provider_id}-wif-")) / "identity-token"
 
 
+def _drop_weave_cached_access_token() -> None:
+    """Make weave exchange the freshly written identity token on its next request.
+
+    weave keeps the W&B access token it exchanged, in memory and in its
+    credentials file, until its stated expiry, but W&B stops accepting it sooner.
+    """
+    try:
+        from weave.wandb_interface.auth import (
+            IdentityTokenCredentials,
+            get_wandb_credentials,
+        )
+
+        credentials = get_wandb_credentials()
+        if not isinstance(credentials, IdentityTokenCredentials):
+            return
+        with credentials._lock:
+            credentials._cached_access_token = None
+            credentials.credentials_file.unlink(missing_ok=True)
+    except Exception:
+        log.exception("Failed to drop weave's cached W&B access token")
+
+
 class TokenFileRefresher:
     """Keeps ``token_file`` populated with a fresh Google identity token.
 
@@ -267,6 +290,9 @@ class TokenFileRefresher:
                     self._name,
                     exc,
                 )
+                continue
+            if self._name == WandbWifSettings.name:
+                _drop_weave_cached_access_token()
 
     def start(self) -> None:
         self._write_token()
