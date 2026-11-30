@@ -81,8 +81,8 @@ perf-simulation = [
 
 [dependency-groups]
 test = [
-    "coverage==7.17.3",
-    "hypothesis==6.170.15",
+    "coverage==7.17.5",
+    "hypothesis==6.170.19",
     "igraph==1.0.0",
     "jsonschema==4.26.0",
     "pre-commit==4.7.0",
