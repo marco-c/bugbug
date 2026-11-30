@@ -73,7 +73,7 @@ nlp = [
 nn = []
 perf-regression-predictor = [
     "torch==2.15.0",
-    "transformers==5.22.2",
+    "transformers==5.24.0",
 ]
 perf-simulation = [
     "optuna>=5.0.0",
