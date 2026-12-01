@@ -65,16 +65,17 @@ def resolve_agent_name(entrypoint: Callable) -> str:
     return Path(source).parent.name.replace("_", "-")
 
 
-def _init_weave(config: wif.WandbWifSettings) -> bool:
+def _init_weave(config: wif.WandbWifSettings, project: str | None = None) -> bool:
     """Initialize Weave when credentials are available; return whether enabled.
 
     Credentials come from ``WANDB_API_KEY`` (local) or federation (deployment).
     No-op when neither is configured.
+    The project is ``WEAVE_PROJECT``, else ``project``, the agent's configured one.
     """
     if not (config.enabled or config.api_key):
         return False
 
-    project = os.environ.get("WEAVE_PROJECT", DEFAULT_WEAVE_PROJECT)
+    project = os.environ.get("WEAVE_PROJECT") or project or DEFAULT_WEAVE_PROJECT
     try:
         import weave
 
@@ -205,15 +206,18 @@ def _trace_subagents_as(agent: str) -> Iterator[None]:
 
 
 @contextlib.contextmanager
-def trace_agent(entrypoint: Callable, run_id: str) -> Iterator[None]:
+def trace_agent(
+    entrypoint: Callable, run_id: str, weave_project: str | None = None
+) -> Iterator[None]:
     """Trace the agent run, labelled with the agent's name and tagged with the run id.
 
-    Sets up W&B auth first. A no-op when tracing isn't configured (no W&B
-    credentials).
+    A no-op when tracing isn't configured (no W&B credentials). Sets up W&B auth
+    first. ``weave_project`` is the agent's ``[tracing]`` one, which
+    ``WEAVE_PROJECT`` overrides.
     """
     config = wif.WandbWifSettings.from_env()
     with wif.configure(config):
-        if not _init_weave(config):
+        if not _init_weave(config, weave_project):
             yield
             return
 
