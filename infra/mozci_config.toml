@@ -1,5 +1,9 @@
 [mozci]
 data_sources = ["treeherder_client", "hgmo", "taskcluster", "errorsummary"]
+# Retrieving the results of the tasks of a push mostly waits for HTTP requests, so use
+# more threads than mozci's default (the number of CPUs plus 4), which is small on our
+# workers.
+thread_pool_size = 64
 
 [mozci.cache]
 retention = 40320

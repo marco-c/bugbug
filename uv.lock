@@ -748,7 +748,7 @@ requires-dist = [
     { name = "matplotlib", specifier = ">=3.10.8,<3.12.0" },
     { name = "mercurial", specifier = "~=7.2" },
     { name = "microannotate", specifier = "~=0.0.24" },
-    { name = "mozci", specifier = "~=2.6.6" },
+    { name = "mozci", specifier = "~=2.6.7" },
     { name = "numpy", specifier = ">=2.4.3,<2.6.0" },
     { name = "optuna", marker = "extra == 'perf-simulation'", specifier = ">=5.0.0" },
     { name = "orjson", specifier = ">=3.11.7,<3.14.0" },
@@ -2705,7 +2705,7 @@ requires-dist = [
     { name = "claude-agent-sdk", specifier = ">=0.2.165" },
     { name = "hackbot-runtime", extras = ["claude-sdk", "phabricator"], editable = "libs/hackbot-runtime" },
     { name = "mcp", specifier = ">=1.0.0" },
-    { name = "mozci", specifier = "~=2.6.6" },
+    { name = "mozci", specifier = "~=2.6.7" },
     { name = "requests" },
 ]
 
@@ -2930,7 +2930,7 @@ requires-dist = [
     { name = "cachetools", specifier = ">=5.3.0" },
     { name = "httpx", specifier = ">=0.26.0" },
     { name = "kombu", specifier = ">=5.6,<6" },
-    { name = "mozci", specifier = "~=2.6.6" },
+    { name = "mozci", specifier = "~=2.6.7" },
     { name = "pydantic-settings", specifier = ">=2.1.0" },
     { name = "pytest", marker = "extra == 'dev'", specifier = ">=8.0.0" },
     { name = "sentry-sdk", specifier = ">=2.51.0" },
@@ -4265,7 +4265,7 @@ wheels = [
 
 [[package]]
 name = "mozci"
-version = "2.6.6"
+version = "2.6.7"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "appdirs" },
@@ -4284,9 +4284,9 @@ dependencies = [
     { name = "tomlkit" },
     { name = "validx" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/19/80/5d36d95e7cda6a726ec7a645c67e53161177dc83282d0023d3b2701729c0/mozci-2.6.6.tar.gz", hash = "sha256:62ad9f35c35c2836c729514adc43b280f49615f9e2592930b37d78c3c5017ede", size = 79990, upload-time = "2026-11-30T15:17:35.621Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/24/f4/528ed4a01990a9ec67374c2476a187c099f7e0be0b7bcb67c93964023414/mozci-2.6.7.tar.gz", hash = "sha256:61f14de2207a7a17fb400f73adbb140624cf0db0705fd78150581119aa6fe6eb", size = 80539, upload-time = "2026-12-01T12:07:13.27Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/37/0b/a21fb894b8e6585d934d90cb398756853fd6c35e78b4096fd1bf3eb757dd/mozci-2.6.6-py3-none-any.whl", hash = "sha256:a7d3eedf7b8f99a8b6c73804459dfa5629c464e8567ad386674d285a10f00e5d", size = 93466, upload-time = "2026-11-30T15:17:36.746Z" },
+    { url = "https://files.pythonhosted.org/packages/77/ae/636f8c3ed4050f3698c32519cf513a04987ecdc6d6eeb310110dfa3d6957/mozci-2.6.7-py3-none-any.whl", hash = "sha256:9faac92bcf75cf9cc0942390b476fabb09c3150be5e506bcbde3a68ba9509694", size = 94170, upload-time = "2026-12-01T12:07:14.376Z" },
 ]
 
 [[package]]

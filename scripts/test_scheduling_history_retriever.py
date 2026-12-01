@@ -10,7 +10,7 @@ import math
 import os
 import random
 import traceback
-from datetime import datetime
+from datetime import datetime, timedelta
 from logging import INFO, basicConfig, getLogger
 from typing import Any, Generator
 
@@ -178,8 +178,11 @@ class Retriever(object):
             # Run in batches of 7 days to avoid running out of memory (given that mozci pushes
             # consume a lot of memory, and they all have references to each other through "parent"
             # and "child" links so they are basically never released while we run this).
+            # Use batches of 1 day for the last 14 days, whose pushes are usually not analyzed
+            # yet, as the pushes analyzed in a batch keep their tasks in memory.
             while from_date < to_date:
-                next_from_date = from_date + relativedelta(days=7)
+                batch_days = 1 if to_date - from_date <= timedelta(days=14) else 7
+                next_from_date = from_date + relativedelta(days=batch_days)
                 if next_from_date > to_date:
                     next_from_date = to_date
 
