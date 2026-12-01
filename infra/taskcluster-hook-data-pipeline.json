@@ -51,6 +51,7 @@
       "notify.email.bugbug-team@mozilla.com.on-failed",
       "index.project.bugbug.data-pipeline-start"
     ],
+    "projectId": "bugbug",
     "schedulerId": "-",
     "scopes": ["assume:hook-id:project-bugbug/bugbug"],
     "tags": {},

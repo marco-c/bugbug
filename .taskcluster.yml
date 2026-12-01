@@ -53,6 +53,7 @@ tasks:
       default_task_definition:
         created: { $fromNow: "" }
         deadline: { $fromNow: "1 hour" }
+        projectId: bugbug
         provisionerId: proj-bugbug
         workerType: batch
         payload:

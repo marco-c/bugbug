@@ -66,7 +66,7 @@ def main():
         task_group_id = decision_task_id
     else:
         task_group_id = taskcluster.utils.slugId()
-    keys = {"taskGroupId": task_group_id}
+    keys = {"taskGroupId": task_group_id, "projectId": "bugbug"}
 
     id_mapping = {}
 

@@ -66,6 +66,7 @@
       "index.project.bugbug.classify_patch.latest",
       "index.project.bugbug.classify_patch.diff.${payload['DIFF_ID']}"
     ],
+    "projectId": "bugbug",
     "schedulerId": "-",
     "scopes": ["assume:hook-id:project-bugbug/bugbug-classify-patch"],
     "tags": {},

@@ -42,6 +42,7 @@
     "provisionerId": "proj-bugbug",
     "retries": 5,
     "routes": ["notify.email.bugbug-team@mozilla.com.on-failed"],
+    "projectId": "bugbug",
     "schedulerId": "-",
     "scopes": ["assume:hook-id:project-bugbug/bugbug-landings-risk-report"],
     "tags": {},
