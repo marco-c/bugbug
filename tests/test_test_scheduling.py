@@ -1331,6 +1331,10 @@ class _Finder:
             finally:
                 hg.update(rev=b"tip")
 
+    def gradle_paths(self) -> list[str]:
+        with self._rev() as rev:
+            return test_scheduling.find_gradle_paths(self.repo_dir, rev)
+
     def manifests(self, paths: list[str]) -> set[str]:
         with self._rev() as rev:
             return test_scheduling.find_manifests_for_paths(self.repo_dir, paths, rev)
@@ -1666,6 +1670,24 @@ def test_approximate_tasks_for_paths() -> None:
     assert approximate(["testing/runcppunittests.py"]) == {
         "test-linux2404-64/opt-cppunit-1proc"
     }
+
+
+def test_find_gradle_paths(tmp_path) -> None:
+    find = _Finder(tmp_path)
+    (tmp_path / "mobile" / "android" / "feature").mkdir(parents=True)
+    (tmp_path / "mobile" / "android" / "feature" / "build.gradle").write_text(
+        'def extension = "${gradle.mozconfig.topsrcdir}/browser/extensions/webcompat"\n'
+    )
+    (tmp_path / "mobile" / "android" / "settings.gradle.kts").write_text(
+        'include("${topsrcdir}/mobile/android/geckoview")\n'
+    )
+    # Not an Android Gradle file.
+    (tmp_path / "third_party").mkdir()
+    (tmp_path / "third_party" / "build.gradle").write_text(
+        'srcDir "${topsrcdir}/third_party/other"\n'
+    )
+
+    assert find.gradle_paths() == ["browser/extensions/webcompat"]
 
 
 def test_find_tasks_for_paths(tmp_path) -> None:

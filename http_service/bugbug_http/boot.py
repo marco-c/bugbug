@@ -415,9 +415,45 @@ def retrieve_schedulable_tasks() -> None:
     update_config_selection_tasks(revs, known_tasks)
 
 
-def retrieve_build_platforms() -> None:
-    # The files built on each platform, see build_platforms.
+def _read_build_platforms() -> dict:
+    """The files built on each platform, as previously retrieved (empty if they weren't)."""
+    try:
+        with open("build_platforms.json", "rb") as f:
+            return orjson.loads(f.read())
+    except FileNotFoundError, orjson.JSONDecodeError:
+        return {}
+
+
+def retrieve_build_platforms(
+    repository_ready: concurrent.futures.Future | None = None,
+) -> None:
+    """Retrieve the files built on each platform (see build_platforms).
+
+    The files the Android Gradle builds use are found in the repository, once `repository_ready` (if
+    given) is done. If they can't be, the previous ones are kept.
+    """
     built = build_platforms.retrieve_built_files()
+    previous = _read_build_platforms()
+    try:
+        if repository_ready is not None:
+            repository_ready.result()
+        with hglib.open(REPO_DIR) as hg:
+            tip = hg.log(revrange=b"tip")[0].node.decode("ascii")
+        gradle = test_scheduling.find_gradle_paths(REPO_DIR, tip)
+        # The Gradle files always refer to some paths: none means they couldn't be parsed.
+        if not gradle:
+            raise ValueError("No paths found in the Gradle files")
+        removed = sorted(set(previous.get("gradle", ())) - set(gradle))
+        if removed:
+            logger.warning("Paths not used by the Gradle builds anymore: %s", removed)
+        built["gradle"] = gradle
+    except Exception:
+        logger.exception("Failed to find the files used by the Gradle builds")
+        if "gradle" in previous:
+            built["gradle"] = previous["gradle"]
+    # Keep the previous shared files, if they can't be retrieved (see build_platforms).
+    if "shared" not in built and "shared" in previous:
+        built["shared"] = previous["shared"]
     _write("build_platforms.json", json.dumps(built))
     logger.info("Retrieved the files built on %s.", ", ".join(sorted(built)))
 
@@ -644,7 +680,9 @@ def boot_worker() -> None:
 
         retrieve_schedulable_tasks_future = executor.submit(retrieve_schedulable_tasks)
 
-        retrieve_build_platforms_future = executor.submit(retrieve_build_platforms)
+        retrieve_build_platforms_future = executor.submit(
+            retrieve_build_platforms, clone_autoland_future
+        )
 
         commits_db_extracted = extract_commits()
         extract_commit_experiences()

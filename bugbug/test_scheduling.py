@@ -41,7 +41,7 @@ from typing import (
 import orjson
 from tqdm import tqdm
 
-from bugbug import db, repository
+from bugbug import build_platforms, db, repository
 from bugbug.utils import ExpQueue, LMDBDict, get_session, get_user_agent
 
 logging.basicConfig(level=logging.INFO)
@@ -1886,6 +1886,23 @@ def approximate_manifests_for_paths(
             break
 
     return result
+
+
+def find_gradle_paths(repo_dir: str, rev: str) -> list[str]:
+    """The paths out of mobile/ which the Android Gradle builds use, at revision `rev`.
+
+    See build_platforms.find_gradle_paths. The files are read with Mercurial, as by
+    find_manifests_for_paths.
+    """
+    gradle_files = [
+        path
+        for path in _get_files(repo_dir, rev)
+        if path.startswith("mobile/") and path.endswith((".gradle", ".gradle.kts"))
+    ]
+    return build_platforms.find_gradle_paths(
+        content.decode("utf-8", "replace")
+        for content in _read_files(repo_dir, rev, gradle_files).values()
+    )
 
 
 _GTEST_RE = re.compile(rb"^[ \t]*(?:TEST|TEST_F)\(", re.MULTILINE)

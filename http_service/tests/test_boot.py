@@ -8,7 +8,9 @@ import fcntl
 import json
 import os
 import re
+import subprocess
 from pathlib import Path
+from typing import Callable
 
 # mozci.data needs to be imported before mozci.task to avoid a circular import.
 import mozci.data  # noqa: F401
@@ -32,12 +34,88 @@ def test_retrieve_build_platforms(
         lambda: {"macosx": ["widget/cocoa/nsCocoaWindow.mm"]},
     )
 
+    mock_gradle_paths(
+        monkeypatch,
+        lambda repo_dir, rev: (
+            ["browser/extensions/webcompat"] if rev == "abcdef" else []
+        ),
+    )
+
     boot.retrieve_build_platforms()
 
     with open("build_platforms.json") as f:
-        assert json.load(f) == {"macosx": ["widget/cocoa/nsCocoaWindow.mm"]}
+        assert json.load(f) == {
+            "macosx": ["widget/cocoa/nsCocoaWindow.mm"],
+            "gradle": ["browser/extensions/webcompat"],
+        }
     # The file is written atomically, through a temporary file.
     assert not any(name.endswith(".tmp") for name in os.listdir())
+
+
+def mock_gradle_paths(
+    monkeypatch: pytest.MonkeyPatch, find_gradle_paths: Callable[[str, str], list[str]]
+) -> None:
+    class Hg:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            pass
+
+        def log(self, revrange):
+            assert revrange == b"tip"
+            return [type("Rev", (), {"node": b"abcdef"})]
+
+    monkeypatch.setattr(boot.hglib, "open", lambda repo_dir: Hg())
+    monkeypatch.setattr(boot.test_scheduling, "find_gradle_paths", find_gradle_paths)
+
+
+def test_retrieve_build_platforms_gradle_failures(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(boot.build_platforms, "retrieve_built_files", lambda: {})
+    with open("build_platforms.json", "w") as f:
+        json.dump({"gradle": ["browser/extensions/webcompat", "widget/android"]}, f)
+
+    # Paths the Gradle builds don't use anymore are reported.
+    mock_gradle_paths(monkeypatch, lambda repo_dir, rev: ["widget/android"])
+    boot.retrieve_build_platforms()
+    with open("build_platforms.json") as f:
+        assert json.load(f) == {"gradle": ["widget/android"]}
+    assert (
+        "Paths not used by the Gradle builds anymore: ['browser/extensions/webcompat']"
+        in (caplog.text)
+    )
+
+    # If the paths can't be found (or none are, e.g. if the Gradle files can't be parsed anymore), the
+    # previous ones are kept.
+    def fail(repo_dir, rev):
+        raise subprocess.CalledProcessError(255, "hg")
+
+    finders: list[Callable[[str, str], list[str]]] = [fail, lambda repo_dir, rev: []]
+    for find_gradle_paths in finders:
+        caplog.clear()
+        mock_gradle_paths(monkeypatch, find_gradle_paths)
+        boot.retrieve_build_platforms()
+        with open("build_platforms.json") as f:
+            assert json.load(f) == {"gradle": ["widget/android"]}
+        assert "Failed to find the files used by the Gradle builds" in caplog.text
+
+
+def test_retrieve_build_platforms_keeps_shared_files(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    with open("build_platforms.json", "w") as f:
+        json.dump({"shared": ["dom/metrics.yaml"], "gradle": ["widget/android"]}, f)
+    mock_gradle_paths(monkeypatch, lambda repo_dir, rev: ["widget/android"])
+
+    # The shared files can't be retrieved.
+    monkeypatch.setattr(boot.build_platforms, "retrieve_built_files", lambda: {})
+    boot.retrieve_build_platforms()
+    with open("build_platforms.json") as f:
+        assert json.load(f)["shared"] == ["dom/metrics.yaml"]
 
 
 def test_refresh_data_keeps_going_after_a_failure(
