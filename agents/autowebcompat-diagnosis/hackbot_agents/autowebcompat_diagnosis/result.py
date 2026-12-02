@@ -271,6 +271,16 @@ class DiagnosisResult(BaseModel):
         ),
     ]
 
+    existing_bugs: Annotated[
+        list[int],
+        Field(
+            description=(
+                "List of bug ids from bugzilla.mozilla.org that may correspond to the root "
+                "cause identified by diagnosis. Empty if no candidate bugs were found."
+            ),
+        ),
+    ]
+
     @field_validator("diagnosis_path", "testcase_path", mode="after")
     @classmethod
     def validate_paths(cls, path: Path | None) -> Path | None:
