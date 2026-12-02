@@ -711,3 +711,121 @@ def test_failing_tests_fails_soft_on_error(monkeypatch):
 
     monkeypatch.setattr(treeherder, "bug_suggestions", boom)
     assert treeherder.failing_tests("autoland", _failing_job()) is None
+
+
+def test_named_tests_ignore_lines_naming_no_test(monkeypatch):
+    # A leak next to the failures must not hide which tests failed.
+    monkeypatch.setattr(
+        treeherder,
+        "bug_suggestions",
+        lambda project, job_id: [
+            {"search": "TEST-UNEXPECTED-FAIL | dom/a/test_a.html | boom"},
+            {"search": "TEST-UNEXPECTED-FAIL | ShutdownLeaks | leaked"},
+            {"search": "[taskcluster:error] exit status 1"},
+        ],
+    )
+    assert treeherder.named_tests("autoland", {"id": 1}) == {"dom/a/test_a.html"}
+
+
+def test_named_tests_of_a_missing_job_are_empty():
+    assert treeherder.named_tests("autoland", None) == set()
+
+
+def _failing_jobs(monkeypatch, jobs, tests_by_job):
+    """``jobs`` is the failing jobs of push "rev", or a {revision: jobs} mapping."""
+    urls = []
+    by_rev = jobs if isinstance(jobs, dict) else {"rev": jobs}
+    ids = {rev: i for i, rev in enumerate(by_rev)}
+    monkeypatch.setattr(treeherder, "push_id", lambda project, rev: ids.get(rev))
+
+    def fake_get(path):
+        urls.append(path)
+        push = int(path.split("push_id=")[1].split("&")[0])
+        return {"results": list(by_rev.values())[push]}
+
+    monkeypatch.setattr(treeherder, "_get", fake_get)
+    monkeypatch.setattr(
+        treeherder, "named_tests", lambda project, job: tests_by_job[job["id"]]
+    )
+    return urls
+
+
+def _failed(job_id, platform, option="opt", classification=1, tier=1):
+    return {
+        "id": job_id,
+        "platform": platform,
+        "platform_option": option,
+        "failure_classification_id": classification,
+        "tier": tier,
+    }
+
+
+def test_the_same_test_failing_in_another_config_is_found(monkeypatch):
+    other = _failed(2, "windows11-64")
+    urls = _failing_jobs(
+        monkeypatch,
+        [_failed(1, "linux64"), other],
+        {1: {"a.html"}, 2: {"a.html", "b.html"}},
+    )
+    assert treeherder.failing_elsewhere(
+        "autoland", ["rev"], ("linux64", "opt"), {"a.html"}
+    ) == ("rev", other, {"a.html"})
+    assert urls == ["autoland/jobs/?push_id=0&result=testfailed&count=2000"]
+
+
+def test_another_build_option_is_another_config(monkeypatch):
+    debug = _failed(2, "linux64", "debug")
+    _failing_jobs(monkeypatch, [debug], {2: {"a.html"}})
+    assert treeherder.failing_elsewhere(
+        "autoland", ["rev"], ("linux64", "opt"), {"a.html"}
+    ) == ("rev", debug, {"a.html"})
+
+
+@pytest.mark.parametrize(
+    "job",
+    [
+        # The same configuration, e.g. another chunk of the task.
+        _failed(2, "linux64"),
+        # Other tests.
+        _failed(3, "windows11-64"),
+        # Already judged by a sheriff.
+        _failed(2, "windows11-64", classification=4),
+        # Not sheriffed.
+        _failed(2, "windows11-64", tier=3),
+    ],
+)
+def test_no_corroborating_failure_elsewhere(monkeypatch, job):
+    _failing_jobs(monkeypatch, [job], {2: {"a.html"}, 3: {"b.html"}})
+    assert (
+        treeherder.failing_elsewhere(
+            "autoland", ["rev"], ("linux64", "opt"), {"a.html"}
+        )
+        is None
+    )
+
+
+def test_the_oldest_push_failing_elsewhere_is_returned(monkeypatch):
+    # Linux failed it on the grandparent, windows on the parent: the culprit is at or
+    # before the grandparent.
+    windows = _failed(2, "windows11-64")
+    linux = _failed(3, "linux64", "debug")
+    _failing_jobs(
+        monkeypatch,
+        {"head": [], "parent": [windows], "grandparent": [linux]},
+        {2: {"a.html"}, 3: {"a.html"}},
+    )
+    assert treeherder.failing_elsewhere(
+        "autoland", ["head", "parent", "grandparent"], ("linux64", "opt"), {"a.html"}
+    ) == ("grandparent", linux, {"a.html"})
+
+
+def test_an_ancestor_failing_in_the_same_config_is_no_evidence(monkeypatch):
+    _failing_jobs(
+        monkeypatch, {"head": [], "parent": [_failed(2, "linux64")]}, {2: {"a.html"}}
+    )
+    assert (
+        treeherder.failing_elsewhere(
+            "autoland", ["head", "parent"], ("linux64", "opt"), {"a.html"}
+        )
+        is None
+    )

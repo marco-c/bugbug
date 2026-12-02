@@ -16,6 +16,7 @@ def setup_function():
     consumer._seen.clear()
     consumer._seen_tests.clear()
     consumer._seen_groups.clear()
+    consumer._backfilled.clear()
     consumer._test_run_times.clear()
 
 
@@ -332,7 +333,23 @@ def env(monkeypatch):
         is_new_task_failure=MagicMock(return_value=True),
         hg_to_git=MagicMock(return_value="gitH"),
         trigger_run=MagicMock(return_value="tr-1"),
+        named_tests=MagicMock(return_value=set()),
+        failing_elsewhere=MagicMock(return_value=None),
+        backfill=MagicMock(return_value="bk-1"),
+        failing_manifests=MagicMock(return_value={_GROUP}),
+        ran_on_parent=MagicMock(return_value=False),
+        since_backstop=MagicMock(side_effect=lambda project, rev: [rev]),
     )
+    monkeypatch.setattr(consumer.regression, "since_backstop", mocks.since_backstop)
+    monkeypatch.setattr(
+        consumer.taskcluster, "failing_manifests", mocks.failing_manifests
+    )
+    monkeypatch.setattr(consumer.regression, "ran_on_parent", mocks.ran_on_parent)
+    monkeypatch.setattr(consumer.treeherder, "named_tests", mocks.named_tests)
+    monkeypatch.setattr(
+        consumer.treeherder, "failing_elsewhere", mocks.failing_elsewhere
+    )
+    monkeypatch.setattr(consumer.taskcluster, "backfill", mocks.backfill)
     monkeypatch.setattr(consumer.taskcluster, "get_task", mocks.get_task)
     monkeypatch.setattr(consumer.treeherder, "failing_groups", mocks.failing_groups)
     monkeypatch.setattr(consumer.treeherder, "job_for_task", mocks.job_for_task)
@@ -1147,3 +1164,346 @@ def test_the_history_check_reads_the_task_suite_and_label(env):
     assert tests == ["dom/base/test/test_a.html"]
     assert suite == "mochitest-browser-chrome"
     assert label == "test-linux1804-64/opt-mochitest-browser-chrome-1"
+
+
+_WINDOWS_LABEL = "test-windows11-64/opt-mochitest-browser-chrome-3"
+_WINDOWS_JOB = {
+    "platform": "windows11-64",
+    "platform_option": "opt",
+    "job_type_name": _WINDOWS_LABEL,
+}
+
+
+def test_a_test_failing_in_another_config_is_backfilled(env):
+    env.named_tests.return_value = {"dom/base/test/test_a.html"}
+    env.failing_elsewhere.return_value = (
+        "hgrev",
+        _WINDOWS_JOB,
+        {"dom/base/test/test_a.html"},
+    )
+
+    assert consumer.process(_test_msg()) == "tr-1"
+
+    env.failing_elsewhere.assert_called_once_with(
+        "autoland",
+        ["hgrev"],
+        ("linux1804-64", "opt"),
+        {"dom/base/test/test_a.html"},
+    )
+    env.backfill.assert_called_once_with(DECISION_TASK_ID, "TT")
+
+
+def test_a_failure_in_one_config_only_is_not_backfilled(env):
+    env.named_tests.return_value = {"dom/base/test/test_a.html"}
+    assert consumer.process(_test_msg()) == "tr-1"
+    env.failing_elsewhere.assert_called_once()
+    env.backfill.assert_not_called()
+
+
+def test_a_failure_naming_no_test_is_not_compared(env):
+    assert consumer.process(_test_msg()) == "tr-1"
+    env.failing_elsewhere.assert_not_called()
+    env.backfill.assert_not_called()
+
+
+def test_a_later_task_in_another_config_backfills_the_claimed_task(env):
+    # The other configuration's job often fails well after the push was handed off.
+    env.named_tests.return_value = {"dom/base/test/test_a.html"}
+    assert consumer.process(_test_msg(task_id="A")) == "tr-1"
+    env.backfill.assert_not_called()
+
+    env.failing_elsewhere.return_value = (
+        "hgrev",
+        _WINDOWS_JOB,
+        {"dom/base/test/test_a.html"},
+    )
+    env.await_skip_reason.reset_mock()
+    assert consumer.process(_test_msg(task_id="B")) is None
+
+    # The task that was handed to test-repair is the one backfilled, and the later
+    # task skips the gates: only its job is waited for.
+    env.backfill.assert_called_once_with(DECISION_TASK_ID, "A")
+    env.job_for_task.assert_called_with("autoland", "B")
+    env.await_skip_reason.assert_not_called()
+    env.trigger_run.assert_called_once()
+
+
+def test_a_push_is_backfilled_once(env):
+    env.named_tests.return_value = {"dom/base/test/test_a.html"}
+    env.failing_elsewhere.return_value = (
+        "hgrev",
+        _WINDOWS_JOB,
+        {"dom/base/test/test_a.html"},
+    )
+    assert consumer.process(_test_msg(task_id="A")) == "tr-1"
+    assert consumer.process(_test_msg(task_id="B")) is None
+    assert consumer.process(_test_msg(task_id="C")) is None
+    env.backfill.assert_called_once()
+
+
+def test_a_failed_backfill_is_retried_and_keeps_the_run(env):
+    env.named_tests.return_value = {"dom/base/test/test_a.html"}
+    env.failing_elsewhere.return_value = (
+        "hgrev",
+        _WINDOWS_JOB,
+        {"dom/base/test/test_a.html"},
+    )
+    env.backfill.side_effect = [RuntimeError("boom"), "bk-1"]
+
+    assert consumer.process(_test_msg(task_id="A")) == "tr-1"
+    assert consumer.process(_test_msg(task_id="B")) is None
+
+    assert env.backfill.call_count == 2
+
+
+def test_an_unreadable_comparison_keeps_the_run(env):
+    env.named_tests.return_value = {"dom/base/test/test_a.html"}
+    env.failing_elsewhere.side_effect = RuntimeError("502")
+    assert consumer.process(_test_msg()) == "tr-1"
+    env.backfill.assert_not_called()
+
+
+def test_a_push_not_handed_to_test_repair_is_not_backfilled(env):
+    env.named_tests.return_value = {"dom/base/test/test_a.html"}
+    env.failing_elsewhere.return_value = (
+        "hgrev",
+        _WINDOWS_JOB,
+        {"dom/base/test/test_a.html"},
+    )
+    env.await_skip_reason.return_value = "intermittent"
+    assert consumer.process(_test_msg()) is None
+    env.backfill.assert_not_called()
+
+
+def _grouped_msg(**kwargs):
+    body = _test_msg(**kwargs)
+    body["task"]["tags"]["tests_grouped"] = "1"
+    return body
+
+
+def _across_configs(env):
+    env.named_tests.return_value = {"dom/base/test/test_a.html"}
+    env.failing_elsewhere.return_value = (
+        "hgrev",
+        _WINDOWS_JOB,
+        {"dom/base/test/test_a.html"},
+    )
+
+
+def test_a_grouped_task_is_compared_by_its_failing_manifests(env):
+    _across_configs(env)
+    assert consumer.process(_grouped_msg()) == "tr-1"
+
+    env.failing_manifests.assert_called_once_with("TT", {"dom/base/test/test_a.html"})
+    env.ran_on_parent.assert_called_once_with(
+        "autoland",
+        "hgrev",
+        [
+            (
+                ("linux1804-64", "opt"),
+                "test-linux1804-64/opt-mochitest-browser-chrome-1",
+            ),
+            (("windows11-64", "opt"), _WINDOWS_LABEL),
+        ],
+        {_GROUP},
+    )
+    env.backfill.assert_called_once()
+
+
+def test_a_task_chunked_at_runtime_is_compared_by_label(env):
+    _across_configs(env)
+    assert consumer.process(_test_msg()) == "tr-1"
+    env.failing_manifests.assert_not_called()
+    assert env.ran_on_parent.call_args.args[3] is None
+    env.backfill.assert_called_once()
+
+
+def test_what_the_parent_already_ran_is_not_backfilled(env):
+    # Its result already says whether this push broke it, and a backfill done before
+    # (by a sheriff, before a restart, for an earlier push) shows up there too.
+    _across_configs(env)
+    env.ran_on_parent.return_value = True
+    assert consumer.process(_grouped_msg(task_id="A")) == "tr-1"
+    assert consumer.process(_grouped_msg(task_id="B")) is None
+    env.backfill.assert_not_called()
+    # The answer does not change, so later tasks of the push do not ask again.
+    env.ran_on_parent.assert_called_once()
+
+
+def test_an_unanswered_parent_check_still_backfills(env):
+    _across_configs(env)
+    env.failing_manifests.side_effect = RuntimeError("404")
+    assert consumer.process(_grouped_msg()) == "tr-1"
+    env.backfill.assert_called_once()
+
+
+def test_a_failure_moving_to_other_configs_on_the_next_push_is_not_backfilled_again(
+    env,
+):
+    # Real case: the parent failed a manifest on windows and macOS, the next push
+    # failed it on two linux configurations the parent never ran it in.
+    _across_configs(env)
+    assert consumer.process(_test_msg(task_id="A")) == "tr-1"
+    # Another task arrives first there, so the manifest dedupe does not stop it.
+    env.get_task.return_value = _task_def(revision="hgrev2")
+    env.failing_groups.return_value = ["browser/base/content/test/browser.toml"]
+    assert consumer.process(_test_msg(task_id="B")) == "tr-1"
+    env.backfill.assert_called_once_with(DECISION_TASK_ID, "A")
+
+
+def test_a_new_test_failing_across_configs_is_still_backfilled(env):
+    _across_configs(env)
+    assert consumer.process(_test_msg(task_id="A")) == "tr-1"
+    env.get_task.return_value = _task_def(revision="hgrev2")
+    env.failing_groups.return_value = ["browser/base/content/test/browser.toml"]
+    env.named_tests.return_value = {"dom/base/test/test_b.html"}
+    env.failing_elsewhere.return_value = (
+        "hgrev2",
+        _WINDOWS_JOB,
+        {"dom/base/test/test_b.html"},
+    )
+    assert consumer.process(_test_msg(task_id="B")) == "tr-1"
+    assert env.backfill.call_count == 2
+
+
+_ANCESTOR_JOB = dict(_WINDOWS_JOB, task_id="PARENT_TASK")
+
+
+def test_another_config_failing_on_an_earlier_push_backfills_that_push(env):
+    # Windows failed the test on the parent, linux fails it here: the culprit is at
+    # or before the parent, so its task is the one backfilled.
+    env.named_tests.return_value = {"dom/base/test/test_a.html"}
+    env.since_backstop.side_effect = lambda project, rev: [rev, "parent", "backstop"]
+    env.failing_elsewhere.return_value = (
+        "parent",
+        _ANCESTOR_JOB,
+        {"dom/base/test/test_a.html"},
+    )
+    env.get_task.side_effect = lambda task_id: (
+        dict(_task_def(), taskGroupId="PARENT_DECISION")
+        if task_id == "PARENT_TASK"
+        else _task_def()
+    )
+
+    assert consumer.process(_test_msg()) == "tr-1"
+
+    assert env.failing_elsewhere.call_args.args[1] == ["hgrev", "parent", "backstop"]
+    env.backfill.assert_called_once_with("PARENT_DECISION", "PARENT_TASK")
+    assert env.ran_on_parent.call_args.args[1] == "parent"
+
+
+def test_a_failure_deduped_against_an_earlier_push_can_still_backfill_it(env):
+    # The parent's run already covered the manifest, so this push gets no agent run,
+    # but its configuration is what makes the parent's failure cross-platform.
+    env.named_tests.return_value = {"dom/base/test/test_a.html"}
+    assert consumer.process(_test_msg(task_id="A")) == "tr-1"
+    env.backfill.assert_not_called()
+
+    env.get_task.side_effect = lambda task_id: (
+        _task_def() if task_id == "PARENT_TASK" else _task_def(revision="hgrev2")
+    )
+    env.failing_elsewhere.return_value = (
+        "hgrev",
+        _ANCESTOR_JOB,
+        {"dom/base/test/test_a.html"},
+    )
+    assert consumer.process(_test_msg(task_id="B")) is None
+
+    env.trigger_run.assert_called_once()
+    env.backfill.assert_called_once_with(DECISION_TASK_ID, "PARENT_TASK")
+
+
+def _rarely_intermittent(env):
+    env.named_tests.return_value = {"dom/base/test/test_a.html"}
+    env.has_clean_history.return_value = True
+
+
+def test_a_rarely_intermittent_failure_is_backfilled_in_one_config(env):
+    _rarely_intermittent(env)
+    assert consumer.process(_test_msg()) == "tr-1"
+
+    env.backfill.assert_called_once_with(DECISION_TASK_ID, "TT")
+    # Only its own configuration failed, so only that one is looked for on the parent.
+    assert env.ran_on_parent.call_args.args[1:3] == (
+        "hgrev",
+        [(("linux1804-64", "opt"), "test-linux1804-64/opt-mochitest-browser-chrome-1")],
+    )
+
+
+def test_a_failure_with_a_failure_history_in_one_config_is_not_backfilled(env):
+    env.named_tests.return_value = {"dom/base/test/test_a.html"}
+    env.has_clean_history.return_value = False
+    assert consumer.process(_test_msg()) == "tr-1"
+    env.backfill.assert_not_called()
+
+
+def test_a_rarely_intermittent_failure_is_backfilled_once_per_push(env):
+    _rarely_intermittent(env)
+    assert consumer.process(_test_msg(task_id="A")) == "tr-1"
+    assert consumer.process(_test_msg(task_id="B")) is None
+    env.backfill.assert_called_once_with(DECISION_TASK_ID, "A")
+
+
+def test_a_rarely_intermittent_failure_the_parent_ran_is_not_backfilled(env):
+    _rarely_intermittent(env)
+    env.ran_on_parent.return_value = True
+    assert consumer.process(_test_msg()) == "tr-1"
+    env.backfill.assert_not_called()
+
+
+def test_an_earlier_config_failing_it_beats_its_clean_history(env):
+    # The earlier push is nearer the culprit, so it is the one backfilled.
+    _rarely_intermittent(env)
+    env.failing_elsewhere.return_value = (
+        "parent",
+        dict(_WINDOWS_JOB, task_id="PARENT_TASK"),
+        {"dom/base/test/test_a.html"},
+    )
+    assert consumer.process(_test_msg()) == "tr-1"
+    env.backfill.assert_called_once_with(DECISION_TASK_ID, "PARENT_TASK")
+
+
+def test_an_unreadable_comparison_still_backfills_a_rarely_intermittent_failure(env):
+    _rarely_intermittent(env)
+    env.failing_elsewhere.side_effect = RuntimeError("502")
+    assert consumer.process(_test_msg()) == "tr-1"
+    env.backfill.assert_called_once_with(DECISION_TASK_ID, "TT")
+
+
+def test_a_clean_history_alone_does_not_backfill_a_deduped_failure(env):
+    # The failure was already there on the earlier push that was investigated.
+    env.named_tests.return_value = {"dom/base/test/test_a.html"}
+    assert consumer.process(_test_msg(task_id="A")) == "tr-1"
+    env.backfill.assert_not_called()
+
+    env.has_clean_history.return_value = True
+    env.get_task.return_value = _task_def(revision="hgrev2")
+    assert consumer.process(_test_msg(task_id="B")) is None
+
+    env.trigger_run.assert_called_once()
+    env.backfill.assert_not_called()
+
+
+def test_a_push_breaking_many_tests_is_backfilled_once(env):
+    # Push 2 fails other tests than push 1, but traced back to the same earlier push.
+    env.named_tests.return_value = {"dom/base/test/test_a.html"}
+    env.failing_elsewhere.return_value = (
+        "hgrev",
+        dict(_WINDOWS_JOB, task_id="FIRST"),
+        {"dom/base/test/test_a.html"},
+    )
+    assert consumer.process(_test_msg(task_id="A")) == "tr-1"
+    env.backfill.assert_called_once()
+
+    env.get_task.side_effect = lambda task_id: (
+        _task_def() if task_id == "FIRST" else _task_def(revision="hgrev2")
+    )
+    env.failing_groups.return_value = ["browser/base/content/test/browser.toml"]
+    env.named_tests.return_value = {"dom/base/test/test_b.html"}
+    env.failing_elsewhere.return_value = (
+        "hgrev",
+        dict(_WINDOWS_JOB, task_id="FIRST"),
+        {"dom/base/test/test_b.html"},
+    )
+    assert consumer.process(_test_msg(task_id="B")) == "tr-1"
+    env.backfill.assert_called_once()

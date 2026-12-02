@@ -173,6 +173,7 @@ def _summarize(job: dict) -> dict:
         "state": job.get("state"),
         "task_id": job.get("task_id"),
         "platform_option": job.get("platform_option"),
+        "job_type_name": job.get("job_type_name"),
     }
 
 
@@ -461,6 +462,62 @@ def failing_tests(project: str, job: dict | None) -> list[str] | None:
         )
         return None
     return list(dict.fromkeys(tests))
+
+
+def named_tests(project: str, job: dict | None) -> set[str]:
+    """The tests a job's unexpected-failure lines name, ignoring lines naming none.
+
+    Unlike ``failing_tests`` a crash or a leak alongside the test failures does not
+    void the result, since it only has to show which tests failed. Empty on any
+    error.
+    """
+    job_id = (job or {}).get("id")
+    if job_id is None:
+        return set()
+    try:
+        suggestions = bug_suggestions(project, job_id)
+    except Exception:
+        logger.exception(
+            "Could not read the bug suggestions of job %s -- %s",
+            job_id,
+            job_url(project, None, (job or {}).get("task_id") or ""),
+        )
+        return set()
+    tests = {
+        _failure_line_test(line.get("search") or "")
+        for line in suggestions
+        if (line.get("search") or "").startswith(_FAILURE_LINE_PREFIX)
+    }
+    return tests - {None}
+
+
+def failing_elsewhere(
+    project: str, revisions: list[str], config: tuple[str, str], tests: set[str]
+) -> tuple[str, dict, set[str]] | None:
+    """A failing job in another configuration that failed one of ``tests``.
+
+    ``revisions`` are searched newest first, and the match on the oldest push is
+    returned, with its revision and the tests it shares: the culprit is at or before
+    it. Jobs a sheriff already ruled out as regressions, and tier-3 jobs, which
+    nobody sheriffs, do not count. Not cached: it is asked again as each failing task
+    of the push arrives, and must see the jobs ingested since.
+    """
+    found = None
+    for revision in revisions:
+        push = push_id(project, revision)
+        if push is None:
+            continue
+        jobs = _get(f"{project}/jobs/?push_id={push}&result=testfailed&count=2000")
+        for job in jobs.get("results") or []:
+            if (job.get("platform"), job.get("platform_option")) == config:
+                continue
+            if job.get("tier") == 3 or skip_reason(job):
+                continue
+            shared = tests & named_tests(project, job)
+            if shared:
+                found = revision, job, shared
+                break
+    return found
 
 
 @dataclass(frozen=True)

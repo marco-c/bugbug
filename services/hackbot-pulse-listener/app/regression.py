@@ -19,7 +19,7 @@ from mozci import config as mozci_config
 from mozci.errors import ParentPushNotFound
 from mozci.push import MAX_DEPTH, Push
 
-from app import treeherder
+from app import taskcluster, treeherder
 
 logger = logging.getLogger(__name__)
 
@@ -400,3 +400,60 @@ def new_test_failures(
         should_abort,
         look_past_pending=True,
     )
+
+
+def ran_on_parent(
+    project: str,
+    rev: str,
+    runs: list[tuple[tuple[str, str], str]],
+    manifests: set[str] | None,
+) -> bool:
+    """Whether the parent push already ran what failed here, by any task.
+
+    ``runs`` are the (configuration, label) of the failing tasks. A task carries
+    different manifests on each push, so for a suite whose manifests the taskgraph
+    assigns, the parent's tasks of the same suite and configuration are searched for
+    any of ``manifests``; a retrigger or backfill on the parent counts, since it
+    carries the manifests of the push it came from. With no manifests (``None``) the
+    label itself is looked for, but only when unchunked: a chunk of a suite chunked
+    at runtime covers different tests on each push.
+    """
+    try:
+        parent = Push(rev, branch=project).parent.rev
+    except ParentPushNotFound:
+        return False
+    for (platform, option), label in runs:
+        for job in treeherder.config_jobs(project, parent, platform, option):
+            name = job.get("job_type_name") or ""
+            if manifests is None:
+                if name == label and not _CHUNKED_LABEL.search(label):
+                    return True
+            elif unchunked(name) == unchunked(label) and (
+                taskcluster.test_manifests(job["task_id"]) & manifests
+            ):
+                return True
+    return False
+
+
+# Backstops come every 20 pushes or 4 hours, and the push after a backstop whose
+# decision task failed is one too; this only bounds the walk if none can be read.
+_MAX_SINCE_BACKSTOP = 40
+
+
+def since_backstop(project: str, rev: str) -> list[str]:
+    """``rev`` and its ancestors back to the most recent backstop push, included.
+
+    A backstop runs every task, so a failure still present by then shows on it in
+    every configuration, and one gone by then is unrelated to later ones.
+    """
+    revs = [rev]
+    push = Push(rev, branch=project)
+    for _ in range(_MAX_SINCE_BACKSTOP):
+        try:
+            push = push.parent
+        except ParentPushNotFound:
+            break
+        revs.append(push.rev)
+        if taskcluster.is_backstop(project, push.rev):
+            break
+    return revs

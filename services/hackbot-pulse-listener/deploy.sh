@@ -19,6 +19,8 @@
 # `gcloud secrets versions add`):
 #   PULSE_PASSWORD    -> secret `pulse-password`
 #   HACKBOT_API_KEY   -> secret `external-api-key` (shared with hackbot-api)
+#   TASKCLUSTER_ACCESS_TOKEN -> secret `taskcluster-access-token`, only when
+#     TASKCLUSTER_CLIENT_ID is set (backfills are logged, not triggered, without it)
 #
 # Usage:
 #   source .env   # provides PULSE_PASSWORD, HACKBOT_API_KEY, etc.
@@ -37,6 +39,7 @@ HACKBOT_API_URL="${HACKBOT_API_URL:?set HACKBOT_API_URL to the hackbot-api base 
 PULSE_USER="${PULSE_USER:?set PULSE_USER (https://pulseguardian.mozilla.org)}"
 WATCHED_REPOS="${WATCHED_REPOS:-autoland}"
 SENTRY_DSN="${SENTRY_DSN:-}"
+TASKCLUSTER_CLIENT_ID="${TASKCLUSTER_CLIENT_ID:-}"
 
 SA_NAME="${SA_NAME:-hackbot-pulse-listener-run}"
 SA_EMAIL="${SA_EMAIL:-${SA_NAME}@${PROJECT}.iam.gserviceaccount.com}"
@@ -44,11 +47,13 @@ SA_EMAIL="${SA_EMAIL:-${SA_NAME}@${PROJECT}.iam.gserviceaccount.com}"
 # Secret Manager secret names (where the values live).
 PULSE_SECRET="${PULSE_SECRET:-pulse-password}"
 API_KEY_SECRET="${API_KEY_SECRET:-external-api-key}"
+TC_TOKEN_SECRET="${TC_TOKEN_SECRET:-taskcluster-access-token}"
 
 # Secret values, using the same names as the app's .env so `source .env` works.
 # Used only to seed a secret that does not exist yet (never overwrites).
 PULSE_PASSWORD="${PULSE_PASSWORD:-}"
 HACKBOT_API_KEY="${HACKBOT_API_KEY:-}"
+TASKCLUSTER_ACCESS_TOKEN="${TASKCLUSTER_ACCESS_TOKEN:-}"
 
 IMAGE="${REGION}-docker.pkg.dev/${PROJECT}/${REPO}/${SERVICE}:latest"
 # Build context is the repo root (the Dockerfile needs the workspace lock files).
@@ -73,9 +78,16 @@ ensure_secret() {  # secret_name value
 }
 ensure_secret "${PULSE_SECRET}" "${PULSE_PASSWORD}"
 ensure_secret "${API_KEY_SECRET}" "${HACKBOT_API_KEY}"
+SECRETS=("${PULSE_SECRET}" "${API_KEY_SECRET}")
+SET_SECRETS="PULSE_PASSWORD=${PULSE_SECRET}:latest,HACKBOT_API_KEY=${API_KEY_SECRET}:latest"
+if [ -n "${TASKCLUSTER_CLIENT_ID}" ]; then
+  ensure_secret "${TC_TOKEN_SECRET}" "${TASKCLUSTER_ACCESS_TOKEN}"
+  SECRETS+=("${TC_TOKEN_SECRET}")
+  SET_SECRETS="${SET_SECRETS},TASKCLUSTER_ACCESS_TOKEN=${TC_TOKEN_SECRET}:latest"
+fi
 
 echo "==> Granting the SA read access to its secrets"
-for s in "${PULSE_SECRET}" "${API_KEY_SECRET}"; do
+for s in "${SECRETS[@]}"; do
   gcloud secrets add-iam-policy-binding "$s" \
     --member="serviceAccount:${SA_EMAIL}" \
     --role=roles/secretmanager.secretAccessor >/dev/null
@@ -95,6 +107,7 @@ echo "==> Deploying worker pool"
 ENV_VARS="HACKBOT_API_URL=${HACKBOT_API_URL},ENVIRONMENT=production"
 ENV_VARS="${ENV_VARS},PULSE_USER=${PULSE_USER},WATCHED_REPOS=${WATCHED_REPOS}"
 ENV_VARS="${ENV_VARS},SENTRY_DSN=${SENTRY_DSN}"
+ENV_VARS="${ENV_VARS},TASKCLUSTER_CLIENT_ID=${TASKCLUSTER_CLIENT_ID}"
 
 gcloud beta run worker-pools deploy "${SERVICE}" \
   --image "${IMAGE}" \
@@ -103,6 +116,6 @@ gcloud beta run worker-pools deploy "${SERVICE}" \
   --memory 2Gi \
   --service-account "${SA_EMAIL}" \
   --set-env-vars "${ENV_VARS}" \
-  --set-secrets "PULSE_PASSWORD=${PULSE_SECRET}:latest,HACKBOT_API_KEY=${API_KEY_SECRET}:latest"
+  --set-secrets "${SET_SECRETS}"
 
 echo "==> Deployed worker pool '${SERVICE}'"

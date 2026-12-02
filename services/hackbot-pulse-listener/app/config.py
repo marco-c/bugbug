@@ -64,6 +64,16 @@ class Settings(BaseSettings):
     # to ~75 runs, so 50 would have dropped the afternoon's regressions unread.
     max_test_repairs_per_day: int = 100
 
+    # Backfill of a test failure that also fails in another configuration of its push
+    # (see the README). Triggering the action hook needs a Firefox CI client with
+    # ``hooks:trigger-hook:project-gecko/in-tree-action-3-backfill/*``; without one
+    # the backfill is only logged.
+    taskcluster_client_id: str = ""
+    taskcluster_access_token: str = ""
+    # How many pushes before the failing one the backfill runs the task on (the
+    # action allows 1 to 25).
+    backfill_depth: int = 19
+
     # Worker pool for message processing. A regression check may block for a few
     # minutes waiting for a parent build to settle, so the pool is sized well above
     # the number of builds in flight at once. Threads are cheap and mostly idle

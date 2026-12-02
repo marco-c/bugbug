@@ -2930,6 +2930,7 @@ source = { editable = "services/hackbot-pulse-listener" }
 dependencies = [
     { name = "cachetools" },
     { name = "httpx" },
+    { name = "json-e" },
     { name = "kombu" },
     { name = "mozci" },
     { name = "pydantic-settings" },
@@ -2947,6 +2948,7 @@ dev = [
 requires-dist = [
     { name = "cachetools", specifier = ">=5.3.0" },
     { name = "httpx", specifier = ">=0.26.0" },
+    { name = "json-e", specifier = "~=4.8" },
     { name = "kombu", specifier = ">=5.6,<6" },
     { name = "mozci", specifier = "~=2.6.7" },
     { name = "pydantic-settings", specifier = ">=2.1.0" },

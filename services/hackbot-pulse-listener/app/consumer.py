@@ -4,6 +4,7 @@ import threading
 import time
 from collections import deque
 from concurrent.futures import Executor
+from dataclasses import dataclass, replace
 
 from cachetools import TTLCache
 from kombu import Connection, Exchange, Queue
@@ -52,6 +53,58 @@ _seen_tests: TTLCache = TTLCache(
     maxsize=settings.dedupe_max_size, ttl=settings.dedupe_ttl_seconds
 )
 _seen_tests_lock = threading.Lock()
+
+
+@dataclass(frozen=True)
+class _ClaimedTask:
+    """The task a push was handed to test-repair for, kept for its backfill."""
+
+    task_id: str
+    task_group_id: str
+    label: str
+    # Whether the taskgraph assigned its manifests (see regression.ran_on_parent).
+    grouped: bool
+    config: tuple[str, str]
+    tests: set[str]
+    # Every failing test is rarely intermittent (flakiness.has_clean_history).
+    clean_history: bool = False
+
+
+# Tests recently backfilled (or found already run on the parent), so a failure is
+# backfilled once however many tasks, configurations and pushes it shows up on: the
+# following pushes often fail it in configurations their parent did not run. Pushes
+# recently backfilled are recorded too (keyed by revision), so a push breaking many
+# tests is backfilled once: its failures share a culprit, and the tasks the
+# cross-push dedupe skips would otherwise each backfill it for their own tests.
+_backfilled: TTLCache = TTLCache(
+    maxsize=settings.dedupe_max_size, ttl=settings.group_dedupe_ttl_seconds
+)
+_backfilled_lock = threading.Lock()
+
+
+def _all_backfilled(project: str, tests: set[str]) -> bool:
+    with _backfilled_lock:
+        return all((project, test) in _backfilled for test in tests)
+
+
+def _claim_backfill(
+    project: str, tests: set[str], revision: str | None = None
+) -> list[tuple] | None:
+    """Record ``tests``, and the push backfilled; None if already done.
+
+    Already done means every one of the tests, or the push itself, was backfilled.
+    """
+    keys: list[tuple] = [(project, test) for test in tests]
+    push_key = ("push", project, revision)
+    with _backfilled_lock:
+        if all(key in _backfilled for key in keys) or push_key in _backfilled:
+            return None
+        if revision is not None:
+            keys.append(push_key)
+        for key in keys:
+            _backfilled[key] = True
+    return keys
+
 
 # A manifest stays broken on the pushes following the one that broke it, so per-push
 # dedupe alone still mails a near-identical analysis for each.
@@ -282,6 +335,7 @@ def _process_test(body: dict, tags: dict) -> str | None:
             task_id,
             job_link,
         )
+        _maybe_backfill(project, hg_revision, task_id)
         return None
 
     if _test_budget_spent():
@@ -314,7 +368,7 @@ def _process_test(body: dict, tags: dict) -> str | None:
         return None
 
     tests = treeherder.failing_tests(project, job)
-    reason = _skip_reason(
+    reason, clean_history = _skip_reason(
         project, task_id, job, tests, tags.get("test-suite") or "", label, job_link
     )
     if reason:
@@ -330,7 +384,16 @@ def _process_test(body: dict, tags: dict) -> str | None:
     def claimed_elsewhere() -> bool:
         return _push_claimed(hg_revision)
 
-    trigger = (project, hg_revision, task_id, label)
+    claimed = _ClaimedTask(
+        task_id,
+        task.get("taskGroupId"),
+        label,
+        tags.get("tests_grouped") == "1",
+        config,
+        treeherder.named_tests(project, job),
+        clean_history,
+    )
+    trigger = (project, hg_revision, label, claimed)
     whole_task = False
     try:
         groups = treeherder.failing_groups(project, hg_revision, task_id)
@@ -405,6 +468,7 @@ def _process_test(body: dict, tags: dict) -> str | None:
             task_id,
             job_link,
         )
+        _maybe_backfill(project, hg_revision, task_id)
         return None
 
     if _groups_claimed(project, _dedupe_units(fresh, label)):
@@ -413,6 +477,12 @@ def _process_test(body: dict, tags: dict) -> str | None:
             "push; skipping -- %s",
             task_id,
             job_link,
+        )
+        # Not this push's to investigate, but possibly the other configuration
+        # that makes the earlier push's failure worth backfilling. Its clean history
+        # alone is not: the failure was already there on that earlier push.
+        _maybe_backfill(
+            project, hg_revision, task_id, replace(claimed, clean_history=False)
         )
         return None
 
@@ -441,8 +511,11 @@ def _skip_reason(
     suite: str,
     label: str,
     job_link: str,
-) -> str | None:
+) -> tuple[str | None, bool]:
     """Treeherder's reason not to investigate, waiting for one unless it is moot.
+
+    Also returns whether every failing test has a clean run history, which makes the
+    failure worth a backfill too.
 
     The wait exists to catch an intermittent before the ancestor walk, so it is worth
     nothing on a task whose every failing test has weeks of CI runs behind it and next
@@ -452,7 +525,7 @@ def _skip_reason(
     """
     reason = treeherder.skip_reason(job)
     if job is None or reason:
-        return reason
+        return reason, False
     if tests and flakiness.has_clean_history(tests, suite, label):
         logger.info(
             "Every test failing in task %s has a clean run history; not waiting for "
@@ -460,8 +533,8 @@ def _skip_reason(
             task_id,
             job_link,
         )
-        return None
-    return treeherder.await_skip_reason(project, task_id, job)
+        return None, True
+    return treeherder.await_skip_reason(project, task_id, job), False
 
 
 def _build_claimed(hg_revision: str) -> bool:
@@ -476,8 +549,8 @@ def _push_claimed(hg_revision: str) -> bool:
         return hg_revision in _seen_tests
 
 
-def _claim_push(hg_revision: str) -> bool:
-    """Claim the push, or False if another task claimed it first.
+def _claim_push(hg_revision: str, claimed: _ClaimedTask | None = None) -> bool:
+    """Claim the push for ``claimed``, or False if another task claimed it first.
 
     Deliberately taken at the moment of triggering rather than before the checks:
     sibling tasks may then repeat those checks, which is affordable because the
@@ -487,7 +560,7 @@ def _claim_push(hg_revision: str) -> bool:
     with _seen_tests_lock:
         if hg_revision in _seen_tests:
             return False
-        _seen_tests[hg_revision] = True
+        _seen_tests[hg_revision] = claimed
         return True
 
 
@@ -586,9 +659,10 @@ def _trigger_test_repair(
     test_groups: list[str],
     project: str,
     hg_revision: str,
-    task_id: str,
     label: str,
+    claimed: _ClaimedTask,
 ) -> str | None:
+    task_id = claimed.task_id
     job_link = treeherder.job_url(project, hg_revision, task_id)
     if not _reserve_test_run():
         logger.info(
@@ -600,7 +674,7 @@ def _trigger_test_repair(
         )
         return None
 
-    if not _claim_push(hg_revision):
+    if not _claim_push(hg_revision, claimed):
         logger.info(
             "Push %s was claimed while task %s was being checked; skipping -- %s",
             hg_revision,
@@ -608,6 +682,7 @@ def _trigger_test_repair(
             job_link,
         )
         _release_test_run()
+        _maybe_backfill(project, hg_revision, task_id)
         return None
 
     group_keys = _claim_groups(project, _dedupe_units(test_groups, label))
@@ -635,7 +710,137 @@ def _trigger_test_repair(
         hg_revision,
         job_link,
     )
+    _maybe_backfill(project, hg_revision, task_id)
     return run_id
+
+
+def _maybe_backfill(
+    project: str,
+    hg_revision: str,
+    task_id: str,
+    claimed: _ClaimedTask | None = None,
+) -> None:
+    """Backfill a failure whose culprit is worth pinning down, at most once per test.
+
+    Two kinds of failure are rarely an intermittent or an infrastructure problem
+    (bug 2098611), so their culprit is worth finding on the pushes the task was
+    coalesced away from:
+
+    - its tests also fail in another configuration, on this push or on an earlier one
+      back to the last backstop. The oldest such failure is backfilled, since the
+      culprit is at or before it;
+    - every one of its tests has a clean run history, and the task is backfilled.
+
+    ``claimed`` is the failing task judged worth investigating, by default the one
+    this push was handed off for. Asked when the run is triggered and again as each
+    later failing task of the push arrives (``task_id``), since the other
+    configuration's job often finishes well after the first. Errors are logged and
+    swallowed: a missed backfill must not cost the agent run.
+    """
+    if claimed is None:
+        with _seen_tests_lock:
+            claimed = _seen_tests.get(hg_revision)
+    if not claimed or not claimed.tests or _all_backfilled(project, claimed.tests):
+        return
+
+    push_link = treeherder.push_url(project, hg_revision)
+    match = None
+    try:
+        # Wait for this task's job, so the push's failing jobs below include it.
+        treeherder.await_bug_suggestions(
+            project, treeherder.job_for_task(project, task_id)
+        )
+        match = treeherder.failing_elsewhere(
+            project,
+            regression.since_backstop(project, hg_revision),
+            claimed.config,
+            claimed.tests,
+        )
+    except Exception:
+        logger.exception(
+            "Could not compare the failures of %s across configurations -- %s",
+            hg_revision,
+            push_link,
+        )
+
+    runs = [(claimed.config, claimed.label)]
+    if match is not None:
+        match_rev, job, shared = match
+        other = (job.get("platform"), job.get("platform_option"))
+        runs.append((other, job.get("job_type_name")))
+        why = f"also fail(s) on {other[0]}/{other[1]} at {match_rev}"
+        if match_rev == hg_revision:
+            target_rev, target_id = hg_revision, claimed.task_id
+        else:
+            target_rev, target_id = match_rev, job["task_id"]
+    elif claimed.clean_history:
+        shared = claimed.tests
+        why = "rarely fail(s) intermittently"
+        target_rev, target_id = hg_revision, claimed.task_id
+    else:
+        return
+    target_link = treeherder.job_url(project, target_rev, target_id)
+
+    # The parent's run already tells whether this push broke it, and a backfill
+    # already done in these configurations -- by a sheriff, or by us before a
+    # restart -- shows up there too. Fails open: an unanswered check costs a
+    # backfill, not a missed culprit.
+    try:
+        manifests = (
+            taskcluster.failing_manifests(claimed.task_id, shared)
+            if claimed.grouped
+            else None
+        )
+        ran = regression.ran_on_parent(project, target_rev, runs, manifests)
+        group_id = (
+            claimed.task_group_id
+            if target_id == claimed.task_id
+            else taskcluster.get_task(target_id)["taskGroupId"]
+        )
+    except Exception:
+        logger.exception(
+            "Could not check what the parent of %s ran; backfilling -- %s",
+            target_rev,
+            target_link,
+        )
+        ran = False
+        group_id = claimed.task_group_id if target_id == claimed.task_id else None
+    if ran:
+        logger.info(
+            "The parent of %s already ran what task %s failed; not backfilling -- %s",
+            target_rev,
+            target_id,
+            target_link,
+        )
+        # The answer holds for the following pushes too, so they need not ask.
+        _claim_backfill(project, shared)
+        return
+
+    if group_id is None:
+        return
+    keys = _claim_backfill(project, shared, target_rev)
+    if keys is None:
+        return
+    try:
+        action_task = taskcluster.backfill(group_id, target_id)
+    except Exception:
+        logger.exception(
+            "Failed to backfill task %s at %s -- %s", target_id, target_rev, target_link
+        )
+        _release(_backfilled, _backfilled_lock, keys)
+        return
+    logger.info(
+        "%s task %s at %s: %s, failing on %s/%s at %s, %s -- %s",
+        f"Backfilled ({action_task})" if action_task else "Would backfill",
+        target_id,
+        target_rev,
+        ", ".join(sorted(shared)),
+        claimed.config[0],
+        claimed.config[1],
+        hg_revision,
+        why,
+        target_link,
+    )
 
 
 def make_handler(executor: Executor):

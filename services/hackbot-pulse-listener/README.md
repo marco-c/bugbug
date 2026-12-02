@@ -62,8 +62,74 @@ Failed **build** tasks go to `build-repair`; failed **test** tasks go to `test-r
    for test-repair, a Slack message), which hackbot-api applies once the run has
    succeeded. See [docs/hackbot/actions.md](../../docs/hackbot/actions.md).
 
+8. **Backfill** ([bug 2098611](https://bugzilla.mozilla.org/show_bug.cgi?id=2098611)).
+   When a test the handed-off task failed also fails in another configuration, or every
+   test it failed is rarely intermittent, the failure is backfilled. See
+   [Backfilling](#backfilling).
+
 The dedupe caches, the daily budget and pending-run tracking are all in-memory, so
 a restart resets them.
+
+## Backfilling
+
+Two kinds of failure are rarely an intermittent or an infrastructure problem, so the
+push that broke them is worth pinning down:
+
+- **Across configurations:** a test failing in two configurations (another platform, or
+  another build option of the same platform). Over 65 recent autoland pushes, the tests
+  failing in two or more configurations were classified fixed-by-commit or
+  expected-fail nearly every time.
+- **Rarely intermittent:** every test the task failed has a
+  [clean run history](#skipping-the-classification-wait) in the tests.firefox.dev data:
+  at least `FLAKINESS_MIN_RUNS` runs and a failure rate no higher than
+  `FLAKINESS_MAX_FAILURE_RATE`. The task itself is backfilled. This is only judged for
+  the task the push is handed off for, not for one skipped because a recent push
+  already covered its failure, which was then already there on that push. If the
+  failure also crosses configurations, that wins, since it may point at an older
+  push.
+
+The other configuration can fail the test on the same push or on an earlier one: a
+test failing on linux on one push and on windows on the next is just as
+cross-platform. The search goes back to the most recent backstop push, included (the
+`backstop` parameter of each push's decision task). A backstop runs every task, so a
+failure still present by then shows on it in every configuration, and one gone by then
+is unrelated to later ones. That bounds it to about 20 pushes or 4 hours.
+
+The check runs when the test-repair run is triggered, again as each later failing task
+of the push arrives, since the other configuration's job often finishes well after the
+first, and on a task skipped because a recent push already covered its failure, which
+may be the other configuration that push was missing. It compares the tests named by
+the task's failure lines with those of the failing jobs in that window, leaving out
+jobs in the same configuration, tier-3 jobs and jobs a sheriff already classified. On a
+match, the oldest failing push's task is backfilled, since the culprit is at or before
+it. Either way the backfill is skipped when:
+
+- **That push's parent already ran it** in one of the failing configurations: its result
+  already says whether this push broke it, and a backfill already done there, by a
+  sheriff or by the listener before a restart, shows up the same way. A task carries
+  different manifests on each push, so for a task tagged `tests_grouped` (the
+  taskgraph assigned its manifests) the parent's tasks of the same suite and
+  configuration are searched for the failing manifests, which come from the task's
+  errorsummary, in their `MOZHARNESS_TEST_PATHS`. Without the tag the suite is
+  chunked at runtime, so only an unchunked label can be compared, by name.
+- **The failing tests were backfilled in the last `GROUP_DEDUPE_TTL_SECONDS`.** The
+  pushes after a breakage often fail it in configurations their parent never ran it
+  in, so the parent check alone would backfill each of them again.
+- **The target push was backfilled in that time.** A push that breaks many tests is
+  backfilled once: its failures share a culprit. Replayed over 14 days of autoland
+  (2026-11-18 to 2026-12-02), this limit cut the backfills from 174 to 120.
+
+Over those 14 days, before the parent check (which needs data not kept after the
+fact), the rules give about 9 backfills a day: 102 across configurations and 18 rarely
+intermittent. 108 of the 120 targets were eventually classified fixed-by-commit.
+
+The backfill is the push's own `backfill` action, triggered through its hook with
+`depth` = `BACKFILL_DEPTH` (default 19) and the action's other defaults. It runs the
+task once on each of the 19 pushes before this one, including those that already ran
+it. Triggering the hook needs a Firefox CI client with
+`hooks:trigger-hook:project-gecko/in-tree-action-3-backfill/*` in
+`TASKCLUSTER_CLIENT_ID`/`TASKCLUSTER_ACCESS_TOKEN`. Without those, or in `DRY_RUN`, the
+backfill is only logged.
 
 ## Skipping the classification wait
 

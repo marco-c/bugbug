@@ -306,3 +306,115 @@ def test_a_walk_stops_when_the_caller_stops_caring():
 
 def test_a_walk_runs_normally_without_an_abort_signal():
     assert _run(_chain(passed())) is True
+
+
+_PLATFORM = ("linux2404-64", "opt")
+_CHROME = "test-linux2404-64/opt-mochitest-browser-chrome-9"
+_MANIFEST = "dom/base/test/browser.toml"
+
+
+def _ran_on_parent(parent_jobs, manifests_by_task, manifests, label=_CHROME):
+    head = FakePush("head", parent=FakePush("parent"))
+    calls = []
+
+    def config_jobs(project, rev, platform, option):
+        calls.append((rev, platform, option))
+        return parent_jobs
+
+    with (
+        patch.object(regression, "Push", return_value=head),
+        patch.object(regression.treeherder, "config_jobs", config_jobs),
+        patch.object(
+            regression.taskcluster,
+            "test_manifests",
+            lambda task_id: frozenset(manifests_by_task.get(task_id, ())),
+        ),
+    ):
+        ran = regression.ran_on_parent(
+            "autoland", "head", [(_PLATFORM, label)], manifests
+        )
+    assert calls == [("parent", *_PLATFORM)]
+    return ran
+
+
+def _parent_job(task_id, name):
+    return {"task_id": task_id, "job_type_name": name}
+
+
+def test_another_chunk_of_the_parent_that_ran_the_manifest_counts():
+    # Chunk assignments drift: the parent ran the manifest in chunk 4, not 9.
+    jobs = [
+        _parent_job("P9", _CHROME),
+        _parent_job("P4", "test-linux2404-64/opt-mochitest-browser-chrome-4"),
+    ]
+    manifests = {"P9": ["other/browser.toml"], "P4": [_MANIFEST]}
+    assert _ran_on_parent(jobs, manifests, {_MANIFEST}) is True
+
+
+def test_the_same_chunk_without_the_manifest_does_not_count():
+    jobs = [_parent_job("P9", _CHROME)]
+    assert _ran_on_parent(jobs, {"P9": ["other/browser.toml"]}, {_MANIFEST}) is False
+
+
+def test_another_suite_with_the_manifest_does_not_count():
+    jobs = [_parent_job("PX", "test-linux2404-64/opt-mochitest-plain-9")]
+    assert _ran_on_parent(jobs, {"PX": [_MANIFEST]}, {_MANIFEST}) is False
+
+
+def test_an_unchunked_label_is_compared_by_name():
+    label = "test-linux2404-64/opt-gtest-1proc"
+    assert _ran_on_parent([_parent_job("G", label)], {}, None, label=label) is True
+
+
+def test_a_runtime_chunked_label_is_never_taken_as_run():
+    assert _ran_on_parent([_parent_job("P9", _CHROME)], {}, None) is False
+
+
+def test_no_parent_push_has_run_nothing():
+    with patch.object(regression, "Push", return_value=FakePush("head")):
+        assert (
+            regression.ran_on_parent("autoland", "head", [(_PLATFORM, _CHROME)], set())
+            is False
+        )
+
+
+def _pushes(*revs):
+    push = None
+    for rev in reversed(revs):
+        push = FakePush(rev, parent=push)
+    return push
+
+
+def test_the_window_ends_at_the_last_backstop_included():
+    with (
+        patch.object(
+            regression, "Push", return_value=_pushes("head", "p1", "bs", "p3")
+        ),
+        patch.object(
+            regression.taskcluster, "is_backstop", lambda project, rev: rev == "bs"
+        ),
+    ):
+        assert regression.since_backstop("autoland", "head") == ["head", "p1", "bs"]
+
+
+def test_the_window_is_bounded_without_a_backstop():
+    revs = [f"p{i}" for i in range(60)]
+    with (
+        patch.object(regression, "Push", return_value=_pushes("head", *revs)),
+        patch.object(regression.taskcluster, "is_backstop", lambda project, rev: False),
+    ):
+        window = regression.since_backstop("autoland", "head")
+    assert len(window) == regression._MAX_SINCE_BACKSTOP + 1
+
+
+def test_a_backstop_push_still_looks_back_to_the_previous_one():
+    # Its own tasks ran everything, but an earlier push may hold the other config.
+    with (
+        patch.object(regression, "Push", return_value=_pushes("bs1", "p1", "bs0")),
+        patch.object(
+            regression.taskcluster,
+            "is_backstop",
+            lambda project, rev: rev.startswith("bs"),
+        ),
+    ):
+        assert regression.since_backstop("autoland", "bs1") == ["bs1", "p1", "bs0"]
