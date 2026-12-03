@@ -9,7 +9,7 @@ dependencies = [
     "claude-agent-sdk>=0.2.165",
     "pydantic-settings",
     "anthropic",
-    "openai-codex==0.167.0",
+    "openai-codex>=0.168.0",
     "deepseek-harness-runtime-bin==0.2.2rc2",
     "starlette",
     "uvicorn",
