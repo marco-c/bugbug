@@ -29,7 +29,32 @@ def test_calculator_and_rankings_are_passed_through():
     env = _env()
     assert "PERF_TRIAGE_PATH" in env
     assert "PERF_TRIAGE_TOP_SITES" not in env
-    assert env["PERF_PLUGIN_DIR"] == "/plugins/perf"
+
+
+def test_the_build_token_never_reaches_the_container():
+    spec = yaml.safe_load(COMPOSE.read_text())
+    agent = spec["services"]["perf-triage-agent"]
+    assert agent["build"]["secrets"] == ["github_token"]
+    assert spec["secrets"]["github_token"] == {"environment": "GITHUB_TOKEN"}
+    # Blanked, so a GITHUB_TOKEN in ../../.env (env_file) can't reach the model.
+    assert _env()["GITHUB_TOKEN"] == ""
+
+
+def test_the_dockerfile_copies_from_a_repository_the_build_table_names():
+    import tomllib
+
+    agent = Path(__file__).resolve().parents[1]
+    build = tomllib.loads((agent / "hackbot.toml").read_text())["build"]
+    assert [d["repository"] for d in build["github"]] == [
+        "mozilla/internal-aidev-plugins"
+    ]
+    dockerfile = (agent / "Dockerfile").read_text()
+    assert (
+        "COPY --from=repo-fetch /repos/internal-aidev-plugins/plugins/perf"
+        in dockerfile
+    )
+    assert "source=agents/perf-triage/hackbot.toml" in dockerfile
+    assert (agent.parents[1] / "tools/hackbot-deploy/scripts/fetch_repos.py").is_file()
 
 
 def test_every_module_the_dockerfile_runs_exists():

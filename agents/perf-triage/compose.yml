@@ -26,6 +26,9 @@ services:
       target: agent
       args:
         SOURCE_REF: ${SOURCE_REF:-dev}
+      # Fetches the internal perf plugin at build time; never in a layer.
+      secrets:
+        - github_token
     env_file:
       - path: ../../.env
         required: false
@@ -38,17 +41,24 @@ services:
       - EFFORT
       # Unset or empty means the installed calculator package.
       - PERF_TRIAGE_PATH
-      # Production clones the internal perf plugin with GITHUB_TOKEN; locally the
-      # host checkout in $PERF_PLUGIN_DIR is mounted below instead.
+      # The perf plugin is baked into the image (Dockerfile, repo-fetch stage).
       # PERF_TRIAGE_TOP_SITES is deliberately not passed: a host path is wrong in
       # here, and the plugin supplies the rankings.
-      - PERF_PLUGIN_DIR=/plugins/perf
       - BROKER_URL=http://perf-triage-broker:8765
       - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY:?error}
       - ARTIFACTS_DIR=/artifacts
+      # The build's token, never the run's: blanked here in case it is in
+      # ../../.env, which env_file would otherwise pass in for the model to see.
+      - GITHUB_TOKEN=
     volumes:
       - ${HOME}/hackbot/artifacts:/artifacts
-      - ${PERF_PLUGIN_DIR:?set PERF_PLUGIN_DIR to an internal-aidev-plugins checkout's plugins/perf}:/plugins/perf:ro
     depends_on:
       perf-triage-broker:
         condition: service_started
+
+secrets:
+  # A token that can read the repositories hackbot.toml's [build] table names
+  # (mozilla/internal-aidev-plugins): a personal access token, or your gh login:
+  #   GITHUB_TOKEN=$(gh auth token) docker compose build
+  github_token:
+    environment: GITHUB_TOKEN

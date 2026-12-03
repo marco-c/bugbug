@@ -13,15 +13,16 @@ RUN --mount=type=cache,target=/root/.cache/uv \
     uv sync --frozen --no-dev --no-install-workspace --package hackbot-agent-perf-triage
 
 # The agent's own source enters the image through this bind mount rather than a
-# COPY, so its contents are NOT part of this layer's cache key: editing agent.py
-# or anything under agents/perf-triage does not invalidate the layer, and a plain
-# rebuild silently ships the previously-built code. That is harmless in CI
-# (every build starts cold) but wrong for local iteration — it cost three real
-# agent runs against a stale image before it was spotted in perf-repro.
+# COPY. A plain local rebuild has shipped previously-built code from this step:
+# it cost three real agent runs against a stale image before it was spotted in
+# perf-repro. Docker documents bind-mounted files as part of a step's cache key,
+# so the cause is likely elsewhere (e.g. uv's cache reusing a wheel it built for
+# the same version), and was never pinned down. Harmless in CI, where every
+# build starts cold.
 #
-# SOURCE_REF busts the cache without needing --no-cache (which would also
-# discard the apt layers). compose.yml passes the current git HEAD, so any
-# commit rebuilds the source layer and nothing else.
+# SOURCE_REF makes it moot without --no-cache (which would also discard the apt
+# layers): compose.yml passes the current git HEAD, so any commit reruns this
+# step and nothing else.
 ARG SOURCE_REF=unknown
 RUN --mount=type=cache,target=/root/.cache/uv \
     --mount=type=bind,target=/app,rw \
@@ -35,6 +36,24 @@ WORKDIR /app
 ENV PYTHONUNBUFFERED=1
 ENV PYTHONDONTWRITEBYTECODE=1
 ENV PATH="/opt/venv/bin:$PATH"
+
+# The internal repositories hackbot.toml's [build] table names, each at the
+# commit it pins, fetched whole into /repos/<repo> by the shared
+# tools/hackbot-deploy/scripts/fetch_repos.py. They are private, so the fetch
+# takes a BuildKit secret, `github_token`, mounted for this one step and never
+# in a layer: a developer's own GITHUB_TOKEN locally
+# (compose.yml), a read token from the build's GitHub connection in Cloud Build
+# (agents/cloudbuild.yaml). Bind-mounted files are part of the step's cache key
+# (Docker's build cache docs), so a change to the table refetches.
+#
+# Its own stage, so the broker target never needs the secret, and the agent
+# stage copies only what it uses.
+FROM base AS repo-fetch
+
+RUN --mount=type=secret,id=github_token,required=true \
+    --mount=type=bind,source=agents/perf-triage/hackbot.toml,target=/build/hackbot.toml \
+    --mount=type=bind,source=tools/hackbot-deploy/scripts/fetch_repos.py,target=/build/fetch_repos.py \
+    python /build/fetch_repos.py /build/hackbot.toml /run/secrets/github_token /repos
 
 FROM base AS agent
 
@@ -75,9 +94,10 @@ RUN set -eux; \
     rm -rf /tmp/searchfox-cli.tar.gz /tmp/searchfox-cli-*; \
     searchfox-cli --version
 
-# The skills and the top-sites rankings come from the `perf` plugin in the
-# internal mozilla/internal-aidev-plugins, which the job clones at start-up
-# (hackbot_agents/perf_triage/plugin.py), not into this image.
+# The `perf` plugin: the skills and the internal top-sites rankings the
+# calculator's --classify-domain reads, where hackbot_agents/perf_triage/plugin.py
+# looks for them by default.
+COPY --from=repo-fetch /repos/internal-aidev-plugins/plugins/perf /opt/perf-plugin
 
 # hackbot.toml lives at the agent root; the runtime discovers it in the cwd.
 COPY agents/perf-triage/hackbot.toml /app/hackbot.toml

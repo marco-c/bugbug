@@ -17,3 +17,13 @@ timeout_seconds = 1800
 [deploy.broker]
 cpu = "1"
 memory = "512Mi"
+
+# Internal repositories the image fetches at build time, each at a pinned
+# commit (the Dockerfile's repo-fetch stage, with
+# tools/hackbot-deploy/scripts/fetch_repos.py). Cloud Build gives the build a
+# read token for them; locally it is your GITHUB_TOKEN (compose.yml).
+# internal-aidev-plugins carries the `perf` plugin: bump rev to take a newer
+# skill or newer rankings, and re-run the eval when you do.
+[[build.github]]
+repository = "mozilla/internal-aidev-plugins"
+rev = "855215814ae71f7dd4012ebdb1cb56b55aa0b431"

@@ -74,3 +74,9 @@ def test_related_defaults_empty_and_parses():
     assert TriageResult(**base).related == []
     r = TriageResult(**base, related=[{"bug": 2084175, "settled": ["platforms"]}])
     assert r.related[0].bug == 2084175 and r.related[0].settled == ["platforms"]
+
+
+def test_the_models_shell_never_gets_a_github_token(monkeypatch):
+    monkeypatch.setenv("GITHUB_TOKEN", "ghp_secret")
+    opts = make_triage().agent_options()
+    assert opts.env["GITHUB_TOKEN"] == ""

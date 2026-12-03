@@ -25,13 +25,22 @@ BUGZILLA_API_URL=https://bugzilla.mozilla.org/rest
 BUGZILLA_API_KEY=...
 ```
 
-`BUGZILLA_API_URL` must end in `/rest`. Then build and run from this directory:
+`BUGZILLA_API_URL` must end in `/rest`.
+
+The image bakes in the `perf` plugin from the internal
+mozilla/internal-aidev-plugins, at the commit `hackbot.toml`'s `[build]` table
+pins, so the build needs a `GITHUB_TOKEN` that can read that repository:
+a personal access token, or `gh auth token` if your `gh` login has access. It
+is passed as a BuildKit secret and never lands in the image, and compose blanks
+it in the agent container, so the model never sees it even if it is in `.env`.
+
+Then build and run from this directory:
 
 ```sh
 cd agents/perf-triage
 set -a; . ../../.env; set +a
 export SOURCE_REF=$(git rev-parse HEAD)   # a build arg; without it the image ships stale code
-docker compose build
+GITHUB_TOKEN=$(gh auth token) docker compose build
 BUG_ID=1839859 docker compose run --rm perf-triage-agent
 ```
 
@@ -48,21 +57,20 @@ whole in the container (deployed with 8Gi for that reason).
 `compose.yml`, or the command line. Every `AgentInputs` field must also be listed
 in `compose.yml`, or Docker drops it and the default applies silently.
 
-| Env var             | Required | Meaning                                                                                                                                                       |
-| ------------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `BUG_ID`            | yes      | The Bugzilla bug to triage                                                                                                                                    |
-| `ANTHROPIC_API_KEY` | yes      | Drives the agent (billed per token, roughly $0.25-0.85 a bug)                                                                                                 |
-| `BUGZILLA_API_URL`  | yes      | e.g. `https://bugzilla.mozilla.org/rest`. **Broker container only**                                                                                           |
-| `BUGZILLA_API_KEY`  | yes      | **Broker container only.** The agent reads Bugzilla through the broker and never sees the key                                                                 |
-| `BROKER_URL`        | yes      | Broker base URL; the agent appends `/mcp`. `compose.yml` sets it                                                                                              |
-| `SOURCE_REF`        | build    | Build arg naming the commit the image is built from. Defaults to `dev`                                                                                        |
-| `PERF_TRIAGE_PATH`  | no       | The calculator script. Defaults to the installed `performance-triage-calculator` package; point it at a checkout to test an unreleased calculator             |
-| `PERF_PLUGIN_DIR`   | local    | An internal-aidev-plugins checkout's `plugins/perf`, used instead of cloning; `compose.yml` mounts it. Carries the skills and the internal top-sites rankings |
-| `GITHUB_TOKEN`      | prod     | Repo-scoped GitHub App token to clone internal-aidev-plugins at start-up; removed from the environment before the model runs                                  |
-| `MODEL`             | no       | Model override; unset uses the SDK default                                                                                                                    |
-| `MAX_TURNS`         | no       | Hard cap on loop iterations, a runaway guard                                                                                                                  |
-| `EFFORT`            | no       | `low` \| `medium` \| `high` \| `xhigh` \| `max`                                                                                                               |
-| `BLIND_BUG_ID`      | no       | Evaluation only: the broker serves that bug as it stood before it was triaged (`hackbot_agents/perf_triage/blind.py`)                                         |
+| Env var             | Required | Meaning                                                                                                                                           |
+| ------------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `BUG_ID`            | yes      | The Bugzilla bug to triage                                                                                                                        |
+| `ANTHROPIC_API_KEY` | yes      | Drives the agent (billed per token, roughly $0.25-0.85 a bug)                                                                                     |
+| `BUGZILLA_API_URL`  | yes      | e.g. `https://bugzilla.mozilla.org/rest`. **Broker container only**                                                                               |
+| `BUGZILLA_API_KEY`  | yes      | **Broker container only.** The agent reads Bugzilla through the broker and never sees the key                                                     |
+| `BROKER_URL`        | yes      | Broker base URL; the agent appends `/mcp`. `compose.yml` sets it                                                                                  |
+| `SOURCE_REF`        | build    | Build arg naming the commit the image is built from. Defaults to `dev`                                                                            |
+| `PERF_TRIAGE_PATH`  | no       | The calculator script. Defaults to the installed `performance-triage-calculator` package; point it at a checkout to test an unreleased calculator |
+| `GITHUB_TOKEN`      | build    | Token that can read internal-aidev-plugins, for the build secret that fetches the `perf` plugin. Blanked in the agent container                   |
+| `MODEL`             | no       | Model override; unset uses the SDK default                                                                                                        |
+| `MAX_TURNS`         | no       | Hard cap on loop iterations, a runaway guard                                                                                                      |
+| `EFFORT`            | no       | `low` \| `medium` \| `high` \| `xhigh` \| `max`                                                                                                   |
+| `BLIND_BUG_ID`      | no       | Evaluation only: the broker serves that bug as it stood before it was triaged (`hackbot_agents/perf_triage/blind.py`)                             |
 
 ## Output
 

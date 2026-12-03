@@ -97,6 +97,10 @@ class PerfTriage(Task):
         }
         if not self.analyse_profile:
             env[PERF_TRIAGE_SKIP_PROFILE_ENV] = "1"
+        # The CLI and the model's shell inherit this process's environment.
+        # GITHUB_TOKEN is only ever a build credential, so whatever reached the
+        # container (compose blanks it too) is blanked here as well.
+        env["GITHUB_TOKEN"] = ""
         options.env = env
         # The skills come from the `perf` plugin. The SDK sets setting_sources
         # itself and adds the Skill tool when `skills` is given, so clear it
