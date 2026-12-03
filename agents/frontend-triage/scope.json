@@ -122,16 +122,6 @@
       "channel": "#smart-window-bug-triage"
     },
     {
-      "product": "Toolkit",
-      "component": "Application Update",
-      "channel": "#installer-updater-bug-triage"
-    },
-    {
-      "product": "Firefox",
-      "component": "Installer",
-      "channel": "#installer-updater-bug-triage"
-    },
-    {
       "product": "Firefox",
       "component": "PDF Viewer",
       "channel": "#pdfjs-triage"

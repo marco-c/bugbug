@@ -47,7 +47,7 @@ def test_the_system_prompt_renders():
     # The component list reaches the prompt as full routing keys, since a bare component
     # name would not say which product it belongs to.
     assert "Firefox :: New Tab Page" in prompt
-    assert "Toolkit :: Application Update" in prompt
+    assert "Toolkit :: Password Manager" in prompt
 
 
 def test_the_scope_lists_every_component_in_registry_order():
@@ -154,8 +154,9 @@ def test_a_nested_owner_wins_over_the_component_that_contains_it():
         for o in owners_for_path(f"{fenix}/home/toolbar/HomeToolbarComposable.kt")
     ] == ["Toolbar"]
     assert [
-        o.component for o in owners_for_path("browser/installer/windows/nsis/stub.nsi")
-    ] == ["Installer"]
+        o.component
+        for o in owners_for_path("toolkit/components/pdfjs/content/PdfJsParent.sys.mjs")
+    ] == ["PDF Viewer"]
 
 
 def test_a_path_no_component_owns_belongs_to_no_component():

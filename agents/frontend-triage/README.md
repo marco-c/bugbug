@@ -39,8 +39,6 @@ and the channel each reports to:
 | `Firefox for Android :: History`                                | `#firefox-android-dev-info`                |
 | `Firefox for Android :: Toolbar`                                | `#firefox-android-dev-info`                |
 | `Firefox for Android :: Homepage`                               | `#firefox-android-dev-info`                |
-| `Toolkit :: Application Update`                                 | `#installer-updater-bug-triage`            |
-| `Firefox :: Installer`                                          | `#installer-updater-bug-triage`            |
 | `Firefox :: General`                                            | `#fx-toolkit-general-triage-notifications` |
 | `Toolkit :: General`                                            | `#fx-toolkit-general-triage-notifications` |
 | `Firefox :: Untriaged`                                          | `#fx-toolkit-general-triage-notifications` |
@@ -293,8 +291,7 @@ sends a New Tab Page run to `#hnt-dev-triage`.
 Four things about that which are not obvious from reading the registry:
 
 - **The key is the component, not the team**, so two components may share a channel, as
-  the installer and the updater do and as site permissions and data sanitization do,
-  without either knowing about the other.
+  site permissions and data sanitization do, without either knowing about the other.
 - **There is deliberately no default channel**, since posting one team's triage into
   another team's channel is worse than silence.
 - **`TRIAGE_SCOPE` is narrower than what the agent will triage.** It is the routing

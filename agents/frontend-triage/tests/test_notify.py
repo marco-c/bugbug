@@ -138,12 +138,12 @@ def test_every_channel_is_a_channel_name():
         assert " " not in entry.channel, entry.key
 
 
-def test_the_installer_and_the_updater_share_a_channel():
+def test_site_permissions_and_data_sanitization_share_a_channel():
     # One team triages both, and a key that is off by a character notifies nobody
     # rather than failing, so each one is asserted rather than assumed from the other.
-    triage = "#installer-updater-bug-triage"
-    assert channel_for("Toolkit", "Application Update") == triage
-    assert channel_for("Firefox", "Installer") == triage
+    triage = "#privacy-team-automation"
+    assert channel_for("Firefox", "Site Permissions") == triage
+    assert channel_for("Toolkit", "Data Sanitization") == triage
 
 
 def test_an_unowned_component_has_no_channel():

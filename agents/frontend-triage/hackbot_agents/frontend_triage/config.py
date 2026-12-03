@@ -1326,51 +1326,6 @@ TRIAGE_SCOPE = (
             "be; do not retitle or re-scope it to match."
         ),
     ),
-    # The installer and the updater are triaged by the same team, so two components
-    # share a channel. Keying by product-and-component rather than by channel is what
-    # lets them, without either one having to know about the other.
-    ScopedComponent(
-        "Toolkit",
-        "Application Update",
-        "#installer-updater-bug-triage",
-        trees=(
-            "toolkit/mozapps/update/",
-            "toolkit/components/maintenanceservice/",
-        ),
-        # The maintenance service is a separate tree, and the notes send the agent there.
-        owns=(
-            "toolkit/mozapps/update/",
-            "toolkit/components/maintenanceservice/",
-        ),
-        notes=(
-            "The layers the docs above describe write **separate** logs -- "
-            "`update.log`, `update-elevated.log`, and the maintenance service's own "
-            "`maintenanceservice.log`, the last from outside this tree "
-            "(`toolkit/components/maintenanceservice/`). A reporter attaches whichever "
-            "one they found, so check which log you are reading before trusting it to "
-            "describe the failure, and say which layer you localized to: a status code "
-            "from the updater binary is not a bug in the service that invoked it."
-        ),
-    ),
-    ScopedComponent(
-        "Firefox",
-        "Installer",
-        "#installer-updater-bug-triage",
-        trees=("browser/installer/",),
-        owns=("browser/installer/",),
-        notes=(
-            "The docs above list the installers; the triage question is which one the "
-            "reporter ran, because they share almost no code. Note also that not all of "
-            "it is NSIS: the stub's progress UI is HTML driven by JS in "
-            "`browser/installer/windows/nsis/content/`, so a bug about that screen's "
-            "text, layout, or high-contrast handling is localized there rather than in a "
-            "`.nsi`. Coverage is thin and specific: one xpcshell test drives the "
-            "**stub** only, and nothing exercises the full installer or the uninstaller. "
-            "So for most Installer bugs an empty `relevant_tests` is the correct answer; "
-            "say the area is uncovered rather than leaving the reader to wonder whether "
-            "you looked."
-        ),
-    ),
     # Password Manager and about:logins are triaged by the same team, and about:logins is a
     # view over Password Manager's storage, so each ships with the other's guidance.
     ScopedComponent(

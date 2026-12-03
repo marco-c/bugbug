@@ -1,11 +1,11 @@
 """Frontend triage tool -- a read-only Bugzilla triage + fix-planning agent.
 
 Orchestrates a Claude agent that triages user-facing Firefox bugs -- the desktop
-frontend, Firefox for Android, and the Windows installer and application updater --
-according to rulesets in the rules/ directory. The agent investigates the
-source repository READ-ONLY (no build, no source edits, no reproduction) and
-produces a root-cause analysis plus a proposed fix plan, which it records as a
-Bugzilla comment for a human (or a downstream execution agent) to act on.
+frontend and Firefox for Android -- according to rulesets in the rules/
+directory. The agent investigates the source repository READ-ONLY (no build, no
+source edits, no reproduction) and produces a root-cause analysis plus a
+proposed fix plan, which it records as a Bugzilla comment for a human (or a
+downstream execution agent) to act on.
 
 It reaches Bugzilla via an out-of-process MCP broker (HTTP transport) that holds
 the Bugzilla token -- the agent process itself never sees it.

@@ -51,7 +51,7 @@ async def load_component_guidance(
         Field(
             description=(
                 "Bugzilla component, exactly as listed in the system prompt's component "
-                "index -- e.g. 'Installer', 'Site Permissions'."
+                "index -- e.g. 'Sidebar', 'Site Permissions'."
             )
         ),
     ],

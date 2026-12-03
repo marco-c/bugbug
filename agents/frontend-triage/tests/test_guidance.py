@@ -17,8 +17,8 @@ from hackbot_agents.frontend_triage.guidance import (
 
 _KNOWN = (
     DocRef(
-        tree="browser/installer/windows/docs",
-        path="browser/installer/windows/installer/",
+        tree="browser/components/sidebar/docs",
+        path="browser/components/sidebar/docs/",
     ),
 )
 
@@ -36,41 +36,39 @@ async def test_loading_a_component_records_it_for_the_hook():
     # The shared-set contract. `hooks.component_guidance_hook` reads this same object, so
     # this is what makes the retry after a refused comment succeed.
     ctx = _ctx("Firefox :: New Tab Page")
-    result = await load_component_guidance(
-        ctx, product="Firefox", component="Installer"
-    )
-    assert result["component"] == "Firefox :: Installer"
-    assert ctx.loaded == {"Firefox :: New Tab Page", "Firefox :: Installer"}
+    result = await load_component_guidance(ctx, product="Firefox", component="Sidebar")
+    assert result["component"] == "Firefox :: Sidebar"
+    assert ctx.loaded == {"Firefox :: New Tab Page", "Firefox :: Sidebar"}
 
 
 async def test_the_result_carries_the_notes_and_the_doc_url():
     result = await load_component_guidance(
-        ctx := _ctx(), product="Firefox", component="Installer"
+        ctx := _ctx(), product="Firefox", component="Sidebar"
     )
-    assert "empty `relevant_tests`" in result["notes"]
+    assert "Two sidebars ship at once" in result["notes"]
     assert result["docs"] == [
         {
-            "tree": "browser/installer/windows/docs",
-            "url": "https://firefox-source-docs.mozilla.org/browser/installer/windows/installer/",
+            "tree": "browser/components/sidebar/docs",
+            "url": "https://firefox-source-docs.mozilla.org/browser/components/sidebar/docs/",
         }
     ]
-    assert ctx.loaded == {"Firefox :: Installer"}
+    assert ctx.loaded == {"Firefox :: Sidebar"}
 
 
 async def test_the_product_and_component_are_matched_case_insensitively():
     # The model is copying two fields out of Bugzilla and the prompt, and a case
     # mismatch is not a reason to make it retry a lookup it got substantively right.
     result = await load_component_guidance(
-        _ctx(), product="firefox", component="installer"
+        _ctx(), product="firefox", component="sidebar"
     )
-    assert result["component"] == "Firefox :: Installer"
+    assert result["component"] == "Firefox :: Sidebar"
 
 
 async def test_surrounding_whitespace_is_ignored():
     result = await load_component_guidance(
-        _ctx(), product=" Firefox ", component=" Installer "
+        _ctx(), product=" Firefox ", component=" Sidebar "
     )
-    assert result["component"] == "Firefox :: Installer"
+    assert result["component"] == "Firefox :: Sidebar"
 
 
 def test_a_context_cannot_be_built_without_resolved_docs():
@@ -88,9 +86,7 @@ def test_a_context_cannot_be_built_without_resolved_docs():
 
 async def test_a_checkout_with_no_docs_yields_no_links():
     ctx = GuidanceContext(repo=Path("/nonexistent"), loaded=set(), known_docs=())
-    result = await load_component_guidance(
-        ctx, product="Firefox", component="Installer"
-    )
+    result = await load_component_guidance(ctx, product="Firefox", component="Sidebar")
     assert result["docs"] == []
     assert result["notes"]
 
@@ -104,5 +100,5 @@ async def test_an_untriaged_component_is_refused_with_the_list_of_real_ones():
         await load_component_guidance(ctx, product="Core", component="Graphics")
     assert e.value.payload["error"] == "unknown_component"
     assert e.value.payload["requested"] == "Core :: Graphics"
-    assert "Firefox :: Installer" in e.value.payload["known_components"]
+    assert "Firefox :: Sidebar" in e.value.payload["known_components"]
     assert ctx.loaded == set()

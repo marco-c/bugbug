@@ -116,13 +116,13 @@ def _guidance_hook(*loaded: str):
 
 
 def test_a_comment_citing_an_unloaded_component_is_refused():
-    # A New Tab Page bug that turns out to be the installer. The agent acts on this
+    # A New Tab Page bug that turns out to be the sidebar. The agent acts on this
     # in-run, so the message has to name the component and the tool.
     with pytest.raises(ToolError) as e:
         _guidance_hook("Firefox :: New Tab Page")(
-            _cite("browser/installer/windows/nsis/installer.nsi")
+            _cite("browser/components/sidebar/browser-sidebar.js")
         )
-    assert "Firefox :: Installer" in str(e.value)
+    assert "Firefox :: Sidebar" in str(e.value)
     assert "load_component_guidance" in str(e.value)
 
 
@@ -138,10 +138,10 @@ def test_a_component_loaded_mid_run_passes():
     # cannot exit and the run would burn its turns.
     loaded = {"Firefox :: New Tab Page"}
     hook = component_guidance_hook(loaded)
-    body = _cite("browser/installer/windows/nsis/installer.nsi")
+    body = _cite("browser/components/sidebar/browser-sidebar.js")
     with pytest.raises(ToolError):
         hook({"params": {"bug_id": BUG, "text": body}})
-    loaded.add("Firefox :: Installer")
+    loaded.add("Firefox :: Sidebar")
     hook({"params": {"bug_id": BUG, "text": body}})
 
 
