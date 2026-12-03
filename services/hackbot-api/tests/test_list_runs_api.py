@@ -11,7 +11,7 @@ from types import SimpleNamespace
 
 import pytest
 from app.routers import runs as runs_router
-from app.schemas import RunStatus
+from app.schemas import RunStatus, Source
 from sqlalchemy.dialects import postgresql
 
 
@@ -20,6 +20,9 @@ class _Result:
         self._rows = rows
 
     def scalars(self):
+        return self._rows
+
+    def all(self):
         return self._rows
 
 
@@ -149,3 +152,22 @@ def test_list_runs_ignores_blank_requested_by(client, db, raw):
     # A blank param means "no filter", not "runs with an empty requester".
     assert client.get("/runs", params={"requested_by": raw}).status_code == 200
     assert "WHERE" not in _sql(db.stmt)
+
+
+@pytest.mark.parametrize(
+    "source, username, origin_note",
+    [
+        (Source.bugzilla, "jdoe", "Bugzilla by jdoe"),
+        (Source.ui, "someone@mozilla.com", "Hackbot UI by someone"),
+        (Source.phabricator, None, "Phabricator"),
+        (None, None, "Hackbot"),
+    ],
+)
+async def test_list_bug_runs_returns_what_bugzilla_shows(source, username, origin_note):
+    run = _fake_run(bug_id=1846789, source=source)
+    db = _CapturingDB([(run, username)])
+    result = await runs_router.list_bug_runs(bug_id=1846789, db=db)
+    assert "runs.bug_id =" in _sql(db.stmt)
+    assert 1846789 in db.stmt.compile(dialect=postgresql.dialect()).params.values()
+    (bug_run,) = result.runs
+    assert bug_run.origin_note == origin_note
