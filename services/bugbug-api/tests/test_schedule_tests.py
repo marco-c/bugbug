@@ -907,6 +907,37 @@ def test_select_configs_very_likely_and_build_platforms(
     ) == {"test-group1": ["test-linux1804-64/opt-*", "test-windows10/opt-*"]}
 
 
+def test_filter_tasks_by_platforms() -> None:
+    tasks = {
+        "build-android-aarch64/opt": 0.9,
+        "ui-test-apk-fenix-arm-debug": 0.8,
+        "test-linux1804-64/opt-mochitest-1": 0.7,
+        "build-win64/opt": 0.6,
+        "build-ios-sim/debug": 0.5,
+        "build-unknown/opt": 0.4,
+    }
+
+    # Without the files built on each platform, all the tasks are kept.
+    models.get_build_platforms.cache_clear()
+    assert models.filter_tasks_by_platforms(tasks, ["browser/foo.js"]) == tasks
+
+    built = {"windows": ["widget/windows/a.cpp", "dom/foo.cpp"]}
+    for platform in ("android", "linux", "macosx"):
+        built[platform] = ["dom/foo.cpp"]
+    with open("build_platforms.json", "w") as f:
+        json.dump(built, f)
+    models.get_build_platforms.cache_clear()
+
+    # A patch only touching files built on Windows can't break the tasks of the other OS families
+    # (but the ones of other OSes are kept).
+    assert models.filter_tasks_by_platforms(tasks, ["widget/windows/a.cpp"]) == {
+        "build-win64/opt": 0.6,
+        "build-ios-sim/debug": 0.5,
+        "build-unknown/opt": 0.4,
+    }
+    assert models.filter_tasks_by_platforms(tasks, ["dom/foo.cpp"]) == tasks
+
+
 @pytest.mark.parametrize(
     "base_desc, pulled", [("Base history 3", False), ("Pulled from remote", True)]
 )

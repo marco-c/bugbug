@@ -21,7 +21,15 @@ import zstandard
 from redis import Redis
 from urllib3.util.retry import Retry
 
-from bugbug import bugzilla, build_platforms, db, repository, test_scheduling, utils
+from bugbug import (
+    bugzilla,
+    build_platforms,
+    db,
+    repository,
+    test_scheduling,
+    test_scheduling_features,
+    utils,
+)
 from bugbug.github import Github
 from bugbug.model import Model
 from bugbug.models import testconfigselect, testselect
@@ -750,6 +758,27 @@ def get_build_platforms() -> build_platforms.BuildPlatforms | None:
         return None
 
 
+def filter_tasks_by_platforms(
+    tasks: dict[str, float], modified_paths: Collection[str]
+) -> dict[str, float]:
+    """The tasks of the OS families building some of the modified files (see build_platforms).
+
+    The other tasks can't be broken by the patch, e.g. the Android builds and UI tests by a patch
+    only modifying the desktop browser. The tasks of other OSes (e.g. iOS) are kept.
+    """
+    index = get_build_platforms()
+    if index is None:
+        return tasks
+    platforms = index.find_platforms_for_paths(modified_paths)
+    return {
+        task: confidence
+        for task, confidence in tasks.items()
+        if (os_ := test_scheduling_features.get_task_os(task))
+        not in build_platforms.ALL_PLATFORMS
+        or os_ in platforms
+    }
+
+
 def select_configs(
     groups: dict[str, float],
     modified_paths: list[str],
@@ -1206,8 +1235,11 @@ def _analyze_patch(
     head_rev = revs[-1].decode("ascii")
 
     tasks = (
-        testlabelselect_model.select_tests(
-            commits, min([test_selection_threshold, *tasks_thresholds.values()])
+        filter_tasks_by_platforms(
+            testlabelselect_model.select_tests(
+                commits, min([test_selection_threshold, *tasks_thresholds.values()])
+            ),
+            modified_paths,
         )
         if commits
         else {}
