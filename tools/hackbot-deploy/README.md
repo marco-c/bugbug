@@ -53,6 +53,21 @@ rev = "855215814ae71f7dd4012ebdb1cb56b55aa0b431" # a full commit
 ```
 
 Internal repositories the image fetches at build time, each at a pinned commit.
+The agent's Dockerfile does the fetch, reading this table with the shared
+`scripts/fetch_repos.py` in a `repo-fetch` stage, with one BuildKit secret,
+`github_token`, and copies the part it needs:
+
+```dockerfile
+COPY --from=repo-fetch /repos/internal-aidev-plugins/plugins/perf /opt/perf-plugin
+```
+
+Locally that is your `GITHUB_TOKEN` (the agent's `compose.yml`). In Cloud Build,
+the Tokens step (`agents/cloudbuild.yaml`) runs `build-tokens`, which gets a
+short-lived read token from the build's GitHub connection for each planned
+agent with this table, and the Build step passes it on. Each repository must be
+in that connection's GitHub App installation and linked in webservices-infra
+(`local.build_github_repositories`).
+
 `check-build` checks every agent's table, and the `hackbot-build-tables`
 pre-commit hook runs it whenever a `hackbot.toml` changes, so a bad table fails
 review rather than a release. The table isn't part of the agent's shape, and

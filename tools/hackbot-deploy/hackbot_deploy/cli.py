@@ -311,6 +311,42 @@ def check_build(agents_dir: AgentsDir = Path("agents")) -> None:
         raise typer.Exit(1)
 
 
+@app.command("build-tokens")
+def build_tokens_(
+    plan: Annotated[Path, typer.Option(help="The release plan.")],
+    output: Annotated[
+        Path, typer.Option(help="Where to write one token file per agent.")
+    ],
+    connection: Annotated[
+        str, typer.Option(help="The build's GitHub connection.")
+    ] = "github-mozilla",
+    project: Annotated[str, typer.Option(envvar="PROJECT_ID")] = "",
+    location: Annotated[str, typer.Option(envvar="LOCATION")] = "",
+    root: Root = Path("."),
+) -> None:
+    """Get read tokens for the agents in a plan whose [build] table names a repository.
+
+    Cloud Build only (build_tokens.py). An agent that gets none fails to build,
+    and the release reports it; the rest carry on.
+    """
+    agents = [
+        item.name
+        for line in plan.read_text().splitlines()
+        if line.strip()
+        for item in [release.Planned.parse(line)]
+        if item.name.startswith(f"{deploy.AGENTS}/")
+    ]
+    configs = {a: build_tokens.load(root / a / "hackbot.toml") for a in agents}
+    needing = {a: c for a, c in configs.items() if c.github}
+    if not needing:
+        print("no agent needs a token", file=sys.stderr)
+        return
+    if not (project and location):
+        raise build_tokens.BuildTokensError("needs PROJECT_ID and LOCATION")
+    token = build_tokens.cloud_build_token(project, location, connection)
+    build_tokens.write_tokens(needing, output, token)
+
+
 @app.command("release")
 def release_(
     env: EnvOption,

@@ -42,25 +42,52 @@ steps:
       - -c
       - uv run --frozen --package hackbot-deploy python -m hackbot_deploy release-plan --env "${_ENV}" --output /workspace/plan.txt
 
+  # A read token for each planned agent whose hackbot.toml [build] table names
+  # an internal repository, from the build's GitHub connection
+  # (hackbot_deploy/build_tokens.py), so no GitHub credential of ours is ever in
+  # the build. One file per agent in the github-tokens volume, which only this
+  # step and Build mount: never under /workspace, the build context every
+  # agent's Dockerfile can read (they bind-mount it to install dependencies).
+  - id: Tokens
+    name: ghcr.io/astral-sh/uv:python3.14-bookworm-slim
+    entrypoint: bash
+    env:
+      - PROJECT_ID=$PROJECT_ID
+      - LOCATION=$LOCATION
+    volumes:
+      - name: github-tokens
+        path: /github-tokens
+    args:
+      - -c
+      - uv run --frozen --package hackbot-deploy python -m hackbot_deploy build-tokens --plan /workspace/plan.txt --output /github-tokens
+
   # Every image carries the shape it was built for (hackbot.config_hash) and
   # its version. An agent whose images don't build gets no digest files, and
-  # `release` reports it.
+  # `release` reports it. An agent with a token gets it as the `github_token`
+  # BuildKit secret; the tokens are removed once the images are built.
   - id: Build
     name: gcr.io/cloud-builders/docker
     entrypoint: bash
     env:
       - DOCKER_BUILDKIT=1
+    volumes:
+      - name: github-tokens
+        path: /github-tokens
     args:
       - -c
       - |
         set -uo pipefail
+        trap 'rm -f /github-tokens/*' EXIT
         while read -r name version _ config_hash broker; do
           agent="$${name#agents/}"
           targets=agent
           if [ "$$broker" = broker ]; then targets="agent broker"; fi
+          secret=()
+          token="/github-tokens/$$agent"
+          if [ -f "$$token" ]; then secret=(--secret "id=github_token,src=$$token"); fi
           for target in $$targets; do
             image="${_AR_HOSTNAME}/${_AR_PROJECT_ID}/${_AR_REPOSITORY}/$$agent-$$target:$COMMIT_SHA"
-            if ! { docker build -f "agents/$$agent/Dockerfile" --target "$$target" \
+            if ! { docker build -f "agents/$$agent/Dockerfile" --target "$$target" "$${secret[@]}" \
                      --label "hackbot.config_hash=$$config_hash" \
                      --label "org.opencontainers.image.version=$$version" \
                      --label "org.opencontainers.image.revision=$COMMIT_SHA" \
