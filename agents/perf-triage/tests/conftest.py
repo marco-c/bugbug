@@ -8,9 +8,11 @@ from hackbot_agents.perf_triage import plugin
 def _perf_plugin_env(monkeypatch):
     """Run every test as the agent runs, after ensure_perf_plugin().
 
-    The plugin is in place, with no rankings override. Going through
-    monkeypatch also undoes what ensure_perf_plugin() writes to os.environ.
+    The plugin is chosen, with no rankings override and no local plugin. Going
+    through monkeypatch also undoes what ensure_perf_plugin() writes to
+    os.environ.
     """
-    monkeypatch.setattr(plugin, "BAKED_PERF_PLUGIN_DIR", Path("/plugins/perf"))
-    monkeypatch.setenv("PERF_TRIAGE_TOP_SITES", "")
-    monkeypatch.delenv("PERF_TRIAGE_TOP_SITES")
+    monkeypatch.setattr(plugin, "selected", lambda: Path("/plugins/perf"))
+    for v in ("PERF_TRIAGE_TOP_SITES", "PERF_PLUGIN_LOCAL_DIR"):
+        monkeypatch.setenv(v, "")
+        monkeypatch.delenv(v)

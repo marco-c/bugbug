@@ -47,11 +47,19 @@ services:
       - BROKER_URL=http://perf-triage-broker:8765
       - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY:?error}
       - ARTIFACTS_DIR=/artifacts
+      # Only whether it is set matters in here: it opts in to the
+      # /plugins-local/perf mount below.
+      - PERF_PLUGIN_LOCAL_DIR
       # The build's token, never the run's: blanked here in case it is in
       # ../../.env, which env_file would otherwise pass in for the model to see.
       - GITHUB_TOKEN=
     volumes:
       - ${HOME}/hackbot/artifacts:/artifacts
+      # Set PERF_PLUGIN_LOCAL_DIR to a local internal-aidev-plugins checkout's
+      # plugins/perf to run against it instead of the plugin baked into the
+      # image (plugin.py). Unset, an empty placeholder is mounted, which
+      # plugin.py never reads.
+      - ${PERF_PLUGIN_LOCAL_DIR:-${HOME}/hackbot/no-local-plugin}:/plugins-local/perf:ro
     depends_on:
       perf-triage-broker:
         condition: service_started

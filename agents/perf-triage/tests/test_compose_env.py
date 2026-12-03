@@ -57,6 +57,19 @@ def test_the_dockerfile_copies_from_a_repository_the_build_table_names():
     assert (agent.parents[1] / "tools/hackbot-deploy/scripts/fetch_repos.py").is_file()
 
 
+def test_a_local_checkout_is_mounted_where_plugin_py_looks():
+    from hackbot_agents.perf_triage import plugin
+
+    spec = yaml.safe_load(COMPOSE.read_text())
+    volumes = spec["services"]["perf-triage-agent"]["volumes"]
+    assert (
+        "${PERF_PLUGIN_LOCAL_DIR:-${HOME}/hackbot/no-local-plugin}"
+        f":{plugin.MOUNTED_PERF_PLUGIN_DIR}:ro"
+    ) in volumes
+    # Passed through so plugin.py knows it was asked for.
+    assert _env()["PERF_PLUGIN_LOCAL_DIR"] is None
+
+
 def test_every_module_the_dockerfile_runs_exists():
     # Left out of the first split from perf-repro-agent: every run then failed
     # closed as "bug lookup failed", which no other test noticed.
