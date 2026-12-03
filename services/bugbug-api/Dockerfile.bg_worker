@@ -15,7 +15,7 @@ RUN --mount=type=bind,target=/tmp/workspace,rw \
 	cd /tmp/workspace && uv sync --locked --no-dev --package bugbug-http-service --extra perf-regression-predictor --no-editable
 
 # Copy the model loading script
-COPY http_service/ensure_models.sh /code/http_service/ensure_models.sh
+COPY services/bugbug-api/ensure_models.sh /code/http_service/ensure_models.sh
 
 # Load the models
 WORKDIR /code/

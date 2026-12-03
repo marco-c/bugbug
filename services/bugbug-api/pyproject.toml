@@ -45,7 +45,7 @@ bugbug-http-refresh-data = "bugbug_http.refresh:main"
 bugbug = { workspace = true }
 
 [tool.hatch.version]
-path = "../VERSION"
+path = "../../VERSION"
 pattern = "(?P<version>.+)"
 
 [tool.hatch.build.targets.sdist]

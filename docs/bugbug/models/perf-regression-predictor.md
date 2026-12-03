@@ -103,7 +103,7 @@ transient error or a lagging mirror) nothing is cached and the next poll
 schedules a new attempt, like the test scheduling endpoint. A push with no
 commits to analyze yields `{"available": false}`.
 
-See [HTTP service local development](../../../http_service/README.perf-regression-predictor.md)
+See [HTTP service local development](../../../services/bugbug-api/README.perf-regression-predictor.md)
 for the complete Docker Compose setup, including the local model mount.
 
 Example result:

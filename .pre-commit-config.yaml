@@ -60,8 +60,8 @@ repos:
           - types-requests==2.33.0.20261030
       - id: mypy
         name: mypy-bugbug-http
-        files: ^http_service/
-        entry: mypy http_service/
+        files: ^services/bugbug-api/
+        entry: mypy services/bugbug-api/
         pass_filenames: false
         additional_dependencies:
           - types-pkg_resources==0.1.2

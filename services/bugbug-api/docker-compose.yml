@@ -2,8 +2,8 @@ version: "3.2"
 services:
   bugbug-http-service:
     build:
-      context: ..
-      dockerfile: http_service/Dockerfile
+      context: ../..
+      dockerfile: services/bugbug-api/Dockerfile
     develop:
       watch:
         - action: sync+restart
@@ -30,8 +30,8 @@ services:
 
   bugbug-http-service-bg-worker:
     build:
-      context: ..
-      dockerfile: http_service/Dockerfile.bg_worker
+      context: ../..
+      dockerfile: services/bugbug-api/Dockerfile.bg_worker
     image: mozilla/bugbug-http-service-bg-worker
     environment:
       - BUGBUG_BUGZILLA_TOKEN
@@ -46,8 +46,8 @@ services:
 
   bugbug-http-service-rq-dasboard:
     build:
-      context: ..
-      dockerfile: http_service/Dockerfile
+      context: ../..
+      dockerfile: services/bugbug-api/Dockerfile
     image: mozilla/bugbug-http-service-bg-worker
     command:
       - rq-dashboard

@@ -8,7 +8,7 @@ Run Docker Compose commands from this directory, not the repository root. The
 root may have a different Compose application with unrelated credentials.
 
 ```sh
-cd /path/to/bugbug/http_service
+cd /path/to/bugbug/services/bugbug-api
 ```
 
 ## Services
@@ -40,7 +40,7 @@ value can be any non-empty string unless you are testing deployment-specific
 authentication behavior.
 
 If you need local secrets, create `.env` in this directory
-(`http_service/.env` from the repository root):
+(`services/bugbug-api/.env` from the repository root):
 
 ```dotenv
 BUGBUG_BUGZILLA_TOKEN=
@@ -145,7 +145,7 @@ credentials are required.
 
 ### Create The Compose Override
 
-Create `http_service/docker-compose.override.yml` and replace the source side
+Create `services/bugbug-api/docker-compose.override.yml` and replace the source side
 of the volume with the absolute path to your local Hugging Face checkpoint:
 
 ```yaml
@@ -201,4 +201,4 @@ The first request normally returns HTTP 202. Repeat the same request until it
 returns HTTP 200.
 
 For direct inference without Docker, Redis, or the HTTP API, see
-the [Perf Regression Predictor CLI documentation](../docs/bugbug/models/perf-regression-predictor.md#local-inference-with-the-cli).
+the [Perf Regression Predictor CLI documentation](../../docs/bugbug/models/perf-regression-predictor.md#local-inference-with-the-cli).

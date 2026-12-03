@@ -12,7 +12,7 @@ importance.html
 importances.json
 metrics.json
 probs.json
-http_service/models/*model*
+services/bugbug-api/models/*model*
 
 data/
 sheets/
@@ -52,7 +52,7 @@ node_modules/
 
 # Local env files
 .env
-/http_service/docker-compose.override.yml
+/services/bugbug-api/docker-compose.override.yml
 
 # Local files
 *.local.*

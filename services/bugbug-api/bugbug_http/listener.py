@@ -8,7 +8,7 @@ Call this script like:
   export PULSE_PASSWORD=generated_username
   # In case you want to hit the live server
   export BUGBUG_HTTP_SERVER=https://bugbug.moz.tools
-  cd http_service && docker-compose run bugbug-http-service
+  cd services/bugbug-api && docker-compose run bugbug-http-service
 """
 
 import logging

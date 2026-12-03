@@ -806,7 +806,7 @@ test = [
 
 [[package]]
 name = "bugbug-http-service"
-source = { editable = "http_service" }
+source = { editable = "services/bugbug-api" }
 dependencies = [
     { name = "apispec", extra = ["yaml"] },
     { name = "apispec-webframeworks" },

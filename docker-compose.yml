@@ -51,7 +51,7 @@ services:
   bugbug-http-service:
     build:
       context: .
-      dockerfile: http_service/Dockerfile
+      dockerfile: services/bugbug-api/Dockerfile
     image: mozilla/bugbug-http-service
     environment:
       - BUGBUG_BUGZILLA_TOKEN
@@ -66,7 +66,7 @@ services:
   bugbug-http-service-bg-worker:
     build:
       context: .
-      dockerfile: http_service/Dockerfile.bg_worker
+      dockerfile: services/bugbug-api/Dockerfile.bg_worker
     image: mozilla/bugbug-http-service-bg-worker
     environment:
       - BUGBUG_BUGZILLA_TOKEN
