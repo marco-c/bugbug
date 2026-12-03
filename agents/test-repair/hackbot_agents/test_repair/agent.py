@@ -370,6 +370,7 @@ async def run_test_repair(
         harness=investigation.harness,
         platform=investigation.platform or "unknown",
         label=investigation.label or "unknown",
+        suite_filter=re.sub(r"-\d+$", "", investigation.label or "unknown"),
         project=investigation.project,
         hg_revision=investigation.hg_revision,
         source_repo=source_repo,

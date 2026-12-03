@@ -85,8 +85,8 @@ TREEHERDER_STEP = r"""\
    The build failure logs, via `treeherder-cli`. This push is {project} revision
    {hg_revision}, and the failing task is '{task_name}'. Start with the error lines:
    `treeherder-cli {hg_revision} --repo {project} --filter '{task_name}'
-   --include-intermittent --fetch-logs --pattern '\b(?:ERROR|FATAL) -'
-   --cache-dir {scratch_out}/logs | head -100`
+   --match-filter failure --include-intermittent --fetch-logs
+   --pattern '\b(?:ERROR|FATAL) -' --cache-dir {scratch_out}/logs | head -100`
    Anchor short patterns on a word boundary: bare `ERROR -` also matches inside
    `-DHAVE_STRERROR -D...` and buries the real errors in compiler command lines.
    Each hit prints as `live_backing_log:<line>` and the full logs stay under

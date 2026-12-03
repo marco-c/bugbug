@@ -55,8 +55,8 @@ failure commit {failure_commit}.
    hg revision {hg_revision} -- an hg node, so pass it to treeherder-cli, never to
    git:
    `treeherder-cli {hg_revision} --repo {project} --filter '{label}'
-   --include-intermittent --fetch-logs --pattern 'TEST-UNEXPECTED-'
-   --cache-dir {scratch_out}/logs | head -100`
+   --match-filter failure --include-intermittent --fetch-logs
+   --pattern 'TEST-UNEXPECTED-' --cache-dir {scratch_out}/logs | head -100`
    Anchor short patterns on a word boundary: bare `ERROR -` also matches inside
    `-DHAVE_STRERROR -D...`. Each hit prints as `live_backing_log:<line>` and the
    full logs stay under {scratch_out}/logs, where those line numbers apply, so read
@@ -77,6 +77,9 @@ failure commit {failure_commit}.
    is meant to fail here.
 2. Place the failure in CI history before reading any diff. The same command
    answers every CI question; the revisions it prints are the ones to pass back.
+   Filter `--group-history` and `--suspects` with `--filter '{suite_filter}'`, the
+   task label without its chunk number: a manifest moves between chunks from push
+   to push, so the chunked label hides the pushes where it ran in another chunk.
    - `--group-history <manifest> --lookback 150` for each failing manifest listed
      above: one line per push with how many tasks passed or failed the manifest,
      and a header naming the first failing and last passing push. Chunks are
