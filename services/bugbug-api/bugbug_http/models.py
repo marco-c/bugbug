@@ -1004,30 +1004,33 @@ def _get_recent_failures(project: str, rev: str) -> tuple[set[str], set[str]]:
     tasks: set[str] = set()
     labels_by_push: dict[int, dict[str, str]] = defaultdict(dict)
     ignored_jobs = 0
-    # Push IDs are unique across all Treeherder projects, so filtering by them
-    # already restricts the jobs to the pushes of the given project.
-    url: str | None = f"{TREEHERDER_API_URL}/jobs/"
-    params: dict[str, str | int] | None = {
-        "push_id__in": ",".join(str(push_id) for push_id in push_revs),
-        "result": "testfailed",
-        "count": 2000,
-    }
-    while url is not None:
-        response = session.get(url, params=params, headers=headers, timeout=30)
-        response.raise_for_status()
-        data = response.json()
-        for values in data["results"]:
-            job = dict(zip(data["job_property_names"], values))
-            if job["failure_classification_id"] in IGNORED_CLASSIFICATION_IDS:
-                ignored_jobs += 1
-                continue
+    # Builds fail as "busted" rather than "testfailed". Treeherder can't filter
+    # jobs by several results at once, so they are retrieved separately.
+    for result in ("testfailed", "busted"):
+        # Push IDs are unique across all Treeherder projects, so filtering by them
+        # already restricts the jobs to the pushes of the given project.
+        url: str | None = f"{TREEHERDER_API_URL}/jobs/"
+        params: dict[str, str | int] | None = {
+            "push_id__in": ",".join(str(push_id) for push_id in push_revs),
+            "result": result,
+            "count": 2000,
+        }
+        while url is not None:
+            response = session.get(url, params=params, headers=headers, timeout=30)
+            response.raise_for_status()
+            data = response.json()
+            for values in data["results"]:
+                job = dict(zip(data["job_property_names"], values))
+                if job["failure_classification_id"] in IGNORED_CLASSIFICATION_IDS:
+                    ignored_jobs += 1
+                    continue
 
-            tasks.add(job["job_type_name"])
-            labels_by_push[job["push_id"]][job["task_id"]] = job["job_type_name"]
+                tasks.add(job["job_type_name"])
+                labels_by_push[job["push_id"]][job["task_id"]] = job["job_type_name"]
 
-        # The "next" URL already contains the query parameters.
-        url = data["next"]
-        params = None
+            # The "next" URL already contains the query parameters.
+            url = data["next"]
+            params = None
 
     def get_failing_groups(push: Push, task_id: str, label: str) -> set[str]:
         # mozci uses the tag to skip the suites which don't report group results

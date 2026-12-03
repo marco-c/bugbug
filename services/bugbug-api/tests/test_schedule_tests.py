@@ -297,6 +297,25 @@ def mock_treeherder_recent_failures() -> None:
             "next": None,
         },
     )
+    responses.add(
+        responses.GET,
+        "https://treeherder.mozilla.org/api/jobs/",
+        match=[
+            matchers.query_param_matcher(
+                {"push_id__in": "2,1", "result": "busted", "count": "2000"}
+            )
+        ],
+        json={
+            "job_property_names": JOB_PROPERTY_NAMES,
+            "results": [
+                # A failed build, not classified.
+                [1, "build-linux64-asan/opt", 2, "task10"],
+                # A failed build, classified as infra.
+                [5, "build-win64/opt", 1, "task11"],
+            ],
+            "next": None,
+        },
+    )
     # Treeherder doesn't have the group results.
     for rev in (REV1, REV2):
         responses.add(
@@ -395,6 +414,13 @@ def test_get_recent_failures(
         "testing/web-platform/mozilla/tests/wpt-dir",
     ]
     past_failures_data.close()
+    past_failures_data = test_scheduling.PastFailures("label", False)
+    past_failures_data.all_runnables = [
+        *past_failures_data.all_runnables,
+        "build-linux64-asan/opt",
+        "build-win64/opt",
+    ]
+    past_failures_data.close()
 
     mock_treeherder_recent_failures()
 
@@ -402,11 +428,11 @@ def test_get_recent_failures(
         tasks, groups = models._get_recent_failures("autoland", "rev")
 
     assert (
-        "5 failing jobs in 2 pushes (4 more classified as intermittent, infra or "
-        "expected): 5 tasks (4 unknown to the model) and 5 manifests (1 unknown to the "
+        "6 failing jobs in 2 pushes (5 more classified as intermittent, infra or "
+        "expected): 6 tasks (4 unknown to the model) and 5 manifests (1 unknown to the "
         "model)"
     ) in caplog.messages
-    assert tasks == {"test-linux1804-64-opt-label1"}
+    assert tasks == {"test-linux1804-64-opt-label1", "build-linux64-asan/opt"}
     assert groups == {
         "test-group1",
         "test-group2",
