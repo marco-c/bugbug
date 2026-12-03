@@ -13,7 +13,7 @@ from typing import Annotated, Any
 
 import typer
 
-from hackbot_deploy import deploy, manifest, release
+from hackbot_deploy import build_tokens, deploy, manifest, release
 from hackbot_deploy.gcp import GoogleCloud
 
 EXIT_WAITING_FOR_INFRA = 3
@@ -293,6 +293,24 @@ def release_plan(
     output.write_text("".join(f"{item.line()}\n" for item in planned))
 
 
+@app.command()
+def check_build(agents_dir: AgentsDir = Path("agents")) -> None:
+    """Check every agent's [build] table, as the Tokens step will read it.
+
+    Run by pre-commit, so a bad table fails review rather than a release, where
+    it would stop every agent in the build.
+    """
+    invalid = 0
+    for path in sorted(agents_dir.glob("*/hackbot.toml")):
+        try:
+            build_tokens.load(path)
+        except build_tokens.BuildTokensError as exc:
+            print(f"error: {exc}", file=sys.stderr)
+            invalid += 1
+    if invalid:
+        raise typer.Exit(1)
+
+
 @app.command("release")
 def release_(
     env: EnvOption,
@@ -458,7 +476,11 @@ def main(argv: list[str] | None = None) -> int:
     except deploy.WaitingForInfra as exc:
         print(f"waiting for infra: {exc}", file=sys.stderr)
         return EXIT_WAITING_FOR_INFRA
-    except (deploy.DeployError, manifest.ManifestError) as exc:
+    except (
+        deploy.DeployError,
+        manifest.ManifestError,
+        build_tokens.BuildTokensError,
+    ) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1
     return 0

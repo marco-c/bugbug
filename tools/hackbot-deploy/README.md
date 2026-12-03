@@ -44,6 +44,20 @@ pinning that).
 Any secret named here must be readable by the agent account in
 webservices-infra (`local.secret_readers`); its plan fails otherwise.
 
+## The `[build]` table
+
+```toml
+[[build.github]]                                 # one, for now
+repository = "mozilla/internal-aidev-plugins"    # a private repository
+rev = "855215814ae71f7dd4012ebdb1cb56b55aa0b431" # a full commit
+```
+
+Internal repositories the image fetches at build time, each at a pinned commit.
+`check-build` checks every agent's table, and the `hackbot-build-tables`
+pre-commit hook runs it whenever a `hackbot.toml` changes, so a bad table fails
+review rather than a release. The table isn't part of the agent's shape, and
+the runtime ignores it.
+
 ## Generating `agents.json`
 
 ```sh

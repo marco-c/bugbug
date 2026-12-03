@@ -80,6 +80,14 @@ repos:
         language: system
         pass_filenames: false
         files: ^agents/[^/]+/hackbot\.toml$|^\.github/workflows/hackbot-prod-deploy\.yml$|^tools/hackbot-deploy/hackbot_deploy/
+      - id: hackbot-build-tables
+        name: hackbot agent [build] tables
+        # The table the Tokens step reads at release, where a bad one would stop
+        # every agent in the build.
+        entry: uv run --frozen --package hackbot-deploy python -m hackbot_deploy check-build
+        language: system
+        pass_filenames: false
+        files: ^agents/[^/]+/hackbot\.toml$|^tools/hackbot-deploy/hackbot_deploy/build_tokens\.py$
   - repo: meta
     hooks:
       - id: check-useless-excludes
