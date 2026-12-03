@@ -4,6 +4,7 @@
 # You can obtain one at http://mozilla.org/MPL/2.0/.
 
 import json
+import logging
 import os
 import subprocess
 from typing import Callable
@@ -383,6 +384,7 @@ def mock_errorsummary(task_id: str, lines: list[dict]) -> None:
 
 
 def test_get_recent_failures(
+    caplog: pytest.LogCaptureFixture,
     mock_schedule_tests_classify: Callable[[dict[str, float], dict[str, float]], None],
 ) -> None:
     past_failures_data = test_scheduling.PastFailures("group", False)
@@ -396,8 +398,14 @@ def test_get_recent_failures(
 
     mock_treeherder_recent_failures()
 
-    tasks, groups = models._get_recent_failures("autoland", "rev")
+    with caplog.at_level(logging.INFO, logger=models.LOGGER.name):
+        tasks, groups = models._get_recent_failures("autoland", "rev")
 
+    assert (
+        "5 failing jobs in 2 pushes (4 more classified as intermittent, infra or "
+        "expected): 5 tasks (4 unknown to the model) and 5 manifests (1 unknown to the "
+        "model)"
+    ) in caplog.messages
     assert tasks == {"test-linux1804-64-opt-label1"}
     assert groups == {
         "test-group1",

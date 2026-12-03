@@ -1003,6 +1003,7 @@ def _get_recent_failures(project: str, rev: str) -> tuple[set[str], set[str]]:
 
     tasks: set[str] = set()
     labels_by_push: dict[int, dict[str, str]] = defaultdict(dict)
+    ignored_jobs = 0
     # Push IDs are unique across all Treeherder projects, so filtering by them
     # already restricts the jobs to the pushes of the given project.
     url: str | None = f"{TREEHERDER_API_URL}/jobs/"
@@ -1018,6 +1019,7 @@ def _get_recent_failures(project: str, rev: str) -> tuple[set[str], set[str]]:
         for values in data["results"]:
             job = dict(zip(data["job_property_names"], values))
             if job["failure_classification_id"] in IGNORED_CLASSIFICATION_IDS:
+                ignored_jobs += 1
                 continue
 
             tasks.add(job["job_type_name"])
@@ -1064,18 +1066,22 @@ def _get_recent_failures(project: str, rev: str) -> tuple[set[str], set[str]]:
     known_tasks = set(test_scheduling.PastFailures("label", True).all_runnables)
     known_groups = set(test_scheduling.PastFailures("group", True).all_runnables)
 
-    return (
-        {
-            task
-            for task in map(test_scheduling.rename_task, tasks)
-            if task in known_tasks
-        },
-        {
-            group
-            for group in map(test_scheduling.normalize_group, groups)
-            if group in known_groups
-        },
+    tasks = set(map(test_scheduling.rename_task, tasks))
+    groups = set(map(test_scheduling.normalize_group, groups))
+    LOGGER.info(
+        "%d failing jobs in %d pushes (%d more classified as intermittent, infra or "
+        "expected): %d tasks (%d unknown to the model) and %d manifests (%d unknown to "
+        "the model)",
+        sum(len(labels) for labels in labels_by_push.values()),
+        len(push_revs),
+        ignored_jobs,
+        len(tasks),
+        len(tasks - known_tasks),
+        len(groups),
+        len(groups - known_groups),
     )
+
+    return tasks & known_tasks, groups & known_groups
 
 
 def _analyze_patch(
