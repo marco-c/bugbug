@@ -245,7 +245,7 @@ def mock_treeherder_recent_failures() -> None:
     responses.add(
         responses.GET,
         "https://treeherder.mozilla.org/api/project/autoland/push/",
-        match=[matchers.query_param_matcher({"count": "20", "tochange": "rev"})],
+        match=[matchers.query_param_matcher({"count": "50", "tochange": "rev"})],
         json={
             "results": [
                 {"id": 2, "revision": REV2},
@@ -441,6 +441,47 @@ def test_get_recent_failures(
     }
 
 
+def test_get_recent_failures_since_backedout_push(
+    mock_schedule_tests_classify: Callable[[dict[str, float], dict[str, float]], None],
+) -> None:
+    responses.add(
+        responses.GET,
+        "https://treeherder.mozilla.org/api/project/autoland/push/",
+        match=[matchers.query_param_matcher({"commit_revision": "backedout"})],
+        json={"results": [{"id": 1, "revision": REV1}]},
+    )
+    responses.add(
+        responses.GET,
+        "https://treeherder.mozilla.org/api/project/autoland/push/",
+        match=[
+            matchers.query_param_matcher(
+                {"count": "50", "tochange": "rev", "fromchange": REV1}
+            )
+        ],
+        json={"results": [{"id": 2, "revision": REV2}, {"id": 1, "revision": REV1}]},
+    )
+    for result in ("testfailed", "busted"):
+        responses.add(
+            responses.GET,
+            "https://treeherder.mozilla.org/api/jobs/",
+            match=[
+                matchers.query_param_matcher(
+                    {"push_id__in": "2,1", "result": result, "count": "2000"}
+                )
+            ],
+            json={
+                "job_property_names": JOB_PROPERTY_NAMES,
+                "results": [],
+                "next": None,
+            },
+        )
+
+    assert models._get_recent_failures("autoland", "rev", "backedout") == (
+        set(),
+        set(),
+    )
+
+
 def add_backout(remote_repo_dir: str) -> bytes:
     """Back out the last commit of the remote repository, returning the backout node."""
     with hglib.open(str(remote_repo_dir)) as hg:
@@ -462,6 +503,8 @@ def test_schedule_backout(
     mock_schedule_tests_classify: Callable[[dict[str, float], dict[str, float]], None],
 ) -> None:
     _, remote_repo_dir = mock_repo
+    with hglib.open(str(remote_repo_dir)) as hg:
+        backedout = hg.log(limit=1)[0].node.decode("ascii")
     node = add_backout(remote_repo_dir)
     rev = node.decode("ascii")[:12]
     monkeypatch.setattr(
@@ -473,8 +516,13 @@ def test_schedule_backout(
         {"test-linux1804-64-opt-label2": 0.9}, {"test-group2": 0.9}
     )
 
-    def _get_recent_failures(project, r):
-        assert (project, r) == ("autoland", node.decode("ascii"))
+    def _get_recent_failures(project, r, backedout_node):
+        # The failures are looked for since the push of the backed-out commit.
+        assert (project, r, backedout_node) == (
+            "autoland",
+            node.decode("ascii"),
+            backedout,
+        )
         return {"test-linux1804-64/opt", "test-windows10/opt"}, {"test-group1"}
 
     monkeypatch.setattr(models, "_get_recent_failures", _get_recent_failures)
@@ -518,7 +566,7 @@ def test_schedule_backout_try(
         {"test-linux1804-64-opt-label2": 0.9}, {"test-group2": 0.9}
     )
 
-    def _get_recent_failures(project, r):
+    def _get_recent_failures(project, r, backedout_node):
         raise AssertionError("Recent failures should not be used on try")
 
     monkeypatch.setattr(models, "_get_recent_failures", _get_recent_failures)
@@ -609,7 +657,7 @@ def test_schedule_backout_treeherder_failure(
     )
 
     # Simulate an unexpected response from Treeherder.
-    def _get_recent_failures(project, r):
+    def _get_recent_failures(project, r, backedout_node):
         raise KeyError("results")
 
     monkeypatch.setattr(models, "_get_recent_failures", _get_recent_failures)

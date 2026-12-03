@@ -961,8 +961,14 @@ def schedule_tests_from_patch(base_rev: str, patch_hash: str) -> str:
     return "OK"
 
 
-def _get_recent_failures(project: str, rev: str) -> tuple[set[str], set[str]]:
+def _get_recent_failures(
+    project: str, rev: str, backedout_node: str | None = None
+) -> tuple[set[str], set[str]]:
     """Get the tasks and manifests which failed recently on a Treeherder project.
+
+    The failures are looked for in the pushes up to `rev`, back to the push of
+    `backedout_node` (the first backed-out commit) when it is known, as earlier
+    failures weren't caused by it, and at most BACKOUT_RECENT_PUSHES_COUNT pushes.
 
     Failures classified as intermittent, infra or expected are ignored, and only
     tasks and manifests known to the label and group models are returned.
@@ -987,12 +993,25 @@ def _get_recent_failures(project: str, rev: str) -> tuple[set[str], set[str]]:
     )
     headers = {"User-Agent": utils.get_user_agent()}
 
+    params: dict[str, str | int] = {
+        "count": os.environ.get("BACKOUT_RECENT_PUSHES_COUNT", "50"),
+        "tochange": rev,
+    }
+    if backedout_node is not None:
+        response = session.get(
+            f"{TREEHERDER_API_URL}/project/{project}/push/",
+            params={"commit_revision": backedout_node},
+            headers=headers,
+            timeout=30,
+        )
+        response.raise_for_status()
+        backedout_pushes = response.json()["results"]
+        if backedout_pushes:
+            params["fromchange"] = backedout_pushes[0]["revision"]
+
     response = session.get(
         f"{TREEHERDER_API_URL}/project/{project}/push/",
-        params={
-            "count": os.environ.get("BACKOUT_RECENT_PUSHES_COUNT", "20"),
-            "tochange": rev,
-        },
+        params=params,
         headers=headers,
         timeout=30,
     )
@@ -1010,13 +1029,13 @@ def _get_recent_failures(project: str, rev: str) -> tuple[set[str], set[str]]:
         # Push IDs are unique across all Treeherder projects, so filtering by them
         # already restricts the jobs to the pushes of the given project.
         url: str | None = f"{TREEHERDER_API_URL}/jobs/"
-        params: dict[str, str | int] | None = {
+        jobs_params: dict[str, str | int] | None = {
             "push_id__in": ",".join(str(push_id) for push_id in push_revs),
             "result": result,
             "count": 2000,
         }
         while url is not None:
-            response = session.get(url, params=params, headers=headers, timeout=30)
+            response = session.get(url, params=jobs_params, headers=headers, timeout=30)
             response.raise_for_status()
             data = response.json()
             for values in data["results"]:
@@ -1030,7 +1049,7 @@ def _get_recent_failures(project: str, rev: str) -> tuple[set[str], set[str]]:
 
             # The "next" URL already contains the query parameters.
             url = data["next"]
-            params = None
+            jobs_params = None
 
     def get_failing_groups(push: Push, task_id: str, label: str) -> set[str]:
         # mozci uses the tag to skip the suites which don't report group results
@@ -1087,6 +1106,28 @@ def _get_recent_failures(project: str, rev: str) -> tuple[set[str], set[str]]:
     return tasks & known_tasks, groups & known_groups
 
 
+def _get_first_backedout_node(
+    repo_dir: str, commits: Sequence[repository.CommitDict]
+) -> str | None:
+    """Get the full node of the first of the commits backed out by `commits`.
+
+    The commits are in the order they were pushed, so the first one is in the
+    earliest push. None is returned if they aren't in the local repository.
+    """
+    nodes = [node for commit in commits for node in commit["backsout"]]
+    if not nodes:
+        return None
+
+    try:
+        with hglib.open(repo_dir) as hg:
+            first = hg.log(revrange=f"first(sort({'+'.join(nodes)}))")
+    except hglib.error.CommandError:
+        LOGGER.warning("Could not find the backed-out commits %s", nodes)
+        return None
+
+    return first[0].node.decode("ascii") if first else None
+
+
 def _analyze_patch(
     revs: list[bytes], branch: str | None, treeherder_project: str | None = None
 ) -> dict:
@@ -1110,7 +1151,9 @@ def _analyze_patch(
         try:
             # The last revision is the head of the push.
             backout_tasks, backout_groups = _get_recent_failures(
-                treeherder_project, revs[-1].decode("ascii")
+                treeherder_project,
+                revs[-1].decode("ascii"),
+                _get_first_backedout_node(REPO_DIR, all_commits),
             )
         except Exception:
             # Treeherder failures should not prevent the scheduling of tests, so
