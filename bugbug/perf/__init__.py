@@ -9,5 +9,5 @@ Extracts Perfherder alerts, pushes and perf job coverage from the Treeherder
 replica exposed by STMO, task costs from BigQuery ``fxci`` and regression bugs
 from Bugzilla, and derives labeled datasets for performance test selection and
 performance regression prediction. Importing ``bugbug.perf.datasets`` registers
-every dataset with ``bugbug.db``; see ``docs/perf-alerts.md`` for the modules.
+every dataset with ``bugbug.db``; see ``docs/bugbug/perf-alerts.md`` for the modules.
 """

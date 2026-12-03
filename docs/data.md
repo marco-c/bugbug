@@ -61,7 +61,7 @@ for regression in datasets.get_perf_regressions():
     print(regression["summary_id"], regression["revision"], regression["outcome"])
 ```
 
-See [the performance alerts pipeline](perf-alerts.md) for the raw snapshots,
+See [the performance alerts pipeline](bugbug/perf-alerts.md) for the raw snapshots,
 the labeling policy and the commit level dataset used by the performance
 regression predictor.
 

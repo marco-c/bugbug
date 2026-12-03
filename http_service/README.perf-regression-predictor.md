@@ -201,4 +201,4 @@ The first request normally returns HTTP 202. Repeat the same request until it
 returns HTTP 200.
 
 For direct inference without Docker, Redis, or the HTTP API, see
-the [Perf Regression Predictor CLI documentation](../docs/models/perf-regression-predictor.md#local-inference-with-the-cli).
+the [Perf Regression Predictor CLI documentation](../docs/bugbug/models/perf-regression-predictor.md#local-inference-with-the-cli).

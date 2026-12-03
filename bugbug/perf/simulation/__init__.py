@@ -10,7 +10,7 @@ commit risk scores. ``timeline`` loads them, ``strategies`` takes the
 scheduling decisions, ``detection`` finds when each regression is caught,
 ``metrics`` measures cost and latency over a window, ``splits`` cuts the
 history into optimize and eval windows and ``optimize`` tunes parameters with
-optuna. See docs/perf-scheduling-simulation.md.
+optuna. See docs/bugbug/perf-scheduling-simulation.md.
 """
 
 from bugbug.perf.simulation.capacity import (

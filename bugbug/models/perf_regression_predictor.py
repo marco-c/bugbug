@@ -252,7 +252,7 @@ class PerfRegressionPredictorModel(Model):
     def train(self, importance_cutoff=0.15, limit=None):
         raise NotImplementedError(
             "This model is trained outside bugbug; see "
-            "docs/models/perf-regression-predictor.md"
+            "docs/bugbug/models/perf-regression-predictor.md"
         )
 
     def build_model_input(self, commit_message: str | None, raw_diff: str) -> str:
