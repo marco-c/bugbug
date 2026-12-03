@@ -177,7 +177,9 @@ _SUITE_FILES = (
 
 def get_task_os(name: str) -> str:
     """The OS of a task (android, ios, macosx, windows or linux), or "other"."""
-    platform = re.sub(r"^(build-signing-|build-|test-)", "", name).partition("/")[0]
+    platform = re.sub(r"^(build-signing-|build-|test-|ui-test-)", "", name).partition(
+        "/"
+    )[0]
     return next(
         (os_ for os_, pattern in _OS_PATTERNS if pattern.search(platform)), "other"
     )
@@ -197,7 +199,7 @@ def get_task_source_dir(name: str) -> str | None:
     m = re.match(r"^build-samples-(.+)$", name)
     if m:
         return f"mobile/android/android-components/samples/{m.group(1)}/"
-    m = re.match(r"^(?:build|test)-apk-(fenix|focus|klar)", name)
+    m = re.match(r"^(?:build|test|ui-test)-apk-(fenix|focus|klar)", name)
     if m:
         return (
             "mobile/android/fenix/"

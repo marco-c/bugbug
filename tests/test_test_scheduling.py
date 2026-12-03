@@ -1245,6 +1245,17 @@ def test_filter_runnables_ignores_jstests() -> None:
     ) == (config_groups[1],)
 
 
+def test_filter_runnables_labels() -> None:
+    tasks = (
+        Task("test-linux1804-64/opt-gtest-1proc"),
+        Task("build-linux64/opt"),
+        Task("ui-test-apk-fenix-arm-debug"),
+        Task("source-test-mozlint-eslint"),
+        Task("test-linux1804-64-shippable/opt-talos-tp5o"),
+    )
+    assert test_scheduling.filter_runnables(tasks, set(tasks), "label") == tasks[:3]
+
+
 def test_get_runnable_dirs() -> None:
     assert test_scheduling.get_runnable_dirs("dom/base/test/mochitest.toml") == (
         "dom/base/test",

@@ -261,6 +261,9 @@ def test_get_task_source_dir():
     assert get_task_source_dir("test-apk-focus-debug") == (
         "mobile/android/focus-android/"
     )
+    assert get_task_source_dir("ui-test-apk-fenix-arm-debug-smoke") == (
+        "mobile/android/fenix/"
+    )
     assert get_task_source_dir("build-win64/opt") is None
 
 
@@ -273,6 +276,7 @@ def test_get_task_os():
     assert get_task_os("test-android-em-14-x86_64/debug-geckoview-junit-nofis") == (
         "android"
     )
+    assert get_task_os("ui-test-apk-focus-arm-debug") == "android"
     assert get_task_os("build-ios-non-unified/plain") == "ios"
     assert get_task_os("build-unknown/opt") == "other"
 

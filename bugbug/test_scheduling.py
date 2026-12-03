@@ -122,7 +122,9 @@ PAST_FAILURES_LOOKBACK_WEEK = 700
 PAST_FAILURES_LOOKBACK_TWO_WEEKS = 1400
 PAST_FAILURES_LOOKBACK_MONTH = 2800
 
-JOBS_TO_CONSIDER = ("test-", "build-")
+# Android UI tests use the build optimization, which only runs them on the pushes the
+# label model selects them for (besides the expanded ones), so the model has to know them.
+JOBS_TO_CONSIDER = ("test-", "build-", "ui-test-apk-")
 JOBS_TO_IGNORE = (
     "docker-image-",
     "build-docker-image-",
