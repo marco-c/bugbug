@@ -146,7 +146,8 @@ override-dependencies = ["nvidia-nccl-cu13; sys_platform == 'never'"]
 [tool.uv.workspace]
 members = ["agents/*", "libs/*", "services/*", "tools/*"]
 exclude = [
-    # JavaScript package (no pyproject.toml).
+    # JavaScript packages (no pyproject.toml).
+    "services/bugbug-ui",
     "services/hackbot-ui",
     # Compose configuration, not a Python package.
     "services/github-mcp",

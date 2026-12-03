@@ -69,12 +69,12 @@ tasks:
           - "git clone --quiet ${repository} /ai-dev &&
             cd /ai-dev &&
             git -c advice.detachedHead=false checkout ${version} &&
-            cd ui/changes &&
+            cd services/bugbug-ui &&
             npm install --no-progress &&
             npm run release"
         artifacts:
           public/frontend:
-            path: /ai-dev/ui/changes/dist
+            path: /ai-dev/services/bugbug-ui/dist
             type: directory
       routes:
         - notify.email.bugbug-team@mozilla.com.on-failed

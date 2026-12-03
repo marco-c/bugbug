@@ -34,7 +34,8 @@ updates:
     allow:
       - dependency-type: direct
   - package-ecosystem: npm
-    directory: "/ui/changes"
+    directories:
+      - "/services/*"
     schedule:
       interval: weekly
     groups:
