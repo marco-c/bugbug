@@ -3,6 +3,7 @@
 # License, v. 2.0. If a copy of the MPL was not distributed with this file,
 # You can obtain one at http://mozilla.org/MPL/2.0/.
 
+import base64
 import glob
 import json
 import os
@@ -3608,3 +3609,32 @@ def test_get_git_patch_prefetches_blobs(
     assert "fetch.negotiationAlgorithm=noop" in fetches[2]
     # The old and new contents of file1, the old content of file2 and the content of file3.
     assert len(fetches[2]) - fetches[2].index(url) - 1 == 4
+
+
+def test_get_git_patch_token(
+    monkeypatch: pytest.MonkeyPatch, tmp_path, git_remote: tuple[str, str, str]
+) -> None:
+    url, base, head = git_remote
+
+    envs: dict[str, list[dict[str, str] | None]] = {}
+    orig_run_git = repository._run_git
+
+    def run_git(repo_dir, *args, env=None, **kwargs):
+        command = next(
+            arg for arg in args if not arg.startswith("-") and "=" not in arg
+        )
+        envs.setdefault(command, []).append(env)
+        return orig_run_git(repo_dir, *args, env=env, **kwargs)
+
+    monkeypatch.setattr(repository, "_run_git", run_git)
+
+    repository.get_git_patch(str(tmp_path / "local"), url, base, head, token="secret")
+
+    # The commands which can make requests to GitHub are authenticated.
+    credentials = base64.b64encode(b"x-access-token:secret").decode()
+    for command in ("fetch", "format-patch"):
+        assert envs[command]
+        for env in envs[command]:
+            assert env is not None
+            assert env["GIT_CONFIG_KEY_0"] == "http.https://github.com/.extraheader"
+            assert env["GIT_CONFIG_VALUE_0"] == f"AUTHORIZATION: basic {credentials}"

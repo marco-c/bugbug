@@ -4,6 +4,7 @@
 # You can obtain one at http://mozilla.org/MPL/2.0/.
 
 import json
+import os
 import subprocess
 from typing import Callable
 
@@ -934,9 +935,10 @@ def mock_git_try(
 
     orig_get_git_patch = models.repository.get_git_patch
 
-    def get_git_patch(repo_dir, url, base, head):
+    def get_git_patch(repo_dir, url, base, head, token):
         assert url == "https://github.com/mozilla-firefox/firefox-dev"
-        return orig_get_git_patch(repo_dir, f"file://{remote}", base, head)
+        assert token == (os.environ.get("BUGBUG_GITHUB_TOKEN") or None)
+        return orig_get_git_patch(repo_dir, f"file://{remote}", base, head, token)
 
     monkeypatch.setattr(models.repository, "get_git_patch", get_git_patch)
 
@@ -1048,3 +1050,17 @@ def test_schedule_git_try_without_base(
     assert (
         models.redis.get(f"bugbug:job_result:schedule_tests:firefox-dev_{rev}") is None
     )
+
+
+def test_schedule_git_try_token(
+    monkeypatch: pytest.MonkeyPatch,
+    mock_repo: tuple[str, str],
+    mock_git_try: tuple[str, Callable[[str | None], str]],
+) -> None:
+    # The requests to GitHub are authenticated, for private repositories.
+    monkeypatch.setenv("BUGBUG_GITHUB_TOKEN", "secret")
+    _, push = mock_git_try
+    rev = push(None)
+
+    assert models.schedule_tests("firefox-dev", rev) == "NOK"
+    assert responses.calls[-1].request.headers["Authorization"] == "token secret"

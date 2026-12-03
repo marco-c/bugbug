@@ -73,10 +73,19 @@ def mock_schedules():
     )
 
 
-def test_github_push() -> None:
-    assert on_message(github_push(), listener.GITHUB_PUSHES_EXCHANGE) == [
-        f"{listener.BUGBUG_HTTP_SERVER}/push/firefox-dev/{'a' * 40}/schedules"
-    ]
+@pytest.mark.parametrize("repository", ["firefox-dev", "firefox-dev-secure"])
+def test_github_push(repository: str) -> None:
+    assert on_message(
+        github_push(repository=repository), listener.GITHUB_PUSHES_EXCHANGE
+    ) == [f"{listener.BUGBUG_HTTP_SERVER}/push/{repository}/{'a' * 40}/schedules"]
+
+
+def test_github_pushes_bindings() -> None:
+    consumer = listener.PushesConsumer("user", "password", listener._on_message)
+    assert {b.routing_key for b in consumer.queues[1].bindings} == {
+        "primary.mozilla-firefox.firefox-dev",
+        "primary.mozilla-firefox.firefox-dev-secure",
+    }
 
 
 @pytest.mark.parametrize(

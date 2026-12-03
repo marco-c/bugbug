@@ -13,5 +13,9 @@ GIT_REPO_DIR = os.environ.get(
     "BUGBUG_GIT_REPO_DIR", os.path.join(tempfile.gettempdir(), "bugbug-git")
 )
 
-# The git try repositories (as Treeherder projects), with their GitHub repository.
-GIT_TRY_REPOSITORIES = {"firefox-dev": "mozilla-firefox/firefox-dev"}
+# The git try repositories (as Treeherder projects), with their GitHub repository. The
+# private ones need a GitHub token with read access (BUGBUG_GITHUB_TOKEN).
+GIT_TRY_REPOSITORIES = {
+    "firefox-dev": "mozilla-firefox/firefox-dev",
+    "firefox-dev-secure": "mozilla-firefox/firefox-dev-secure",
+}

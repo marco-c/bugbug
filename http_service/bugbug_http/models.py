@@ -816,10 +816,13 @@ def _import_git_push(repo: str, rev: str) -> list[bytes]:
     if not re.fullmatch(r"[0-9a-f]{40}", rev):
         raise ValueError(f"{rev} is not a full git hash")
 
+    # Private repositories (e.g. firefox-dev-secure) need a token.
+    token = utils.get_secret("GITHUB_TOKEN", "") or None
+
     # Github reports a null base revision for a push creating a branch, as try pushes do, so
     # `mach try` records the base in the try_task_config.json of the push.
     base_rev = (
-        utils.get_github_try_task_config(repo, rev)
+        utils.get_github_try_task_config(repo, rev, token)
         .get("parameters", {})
         .get("base_rev")
     )
@@ -828,7 +831,7 @@ def _import_git_push(repo: str, rev: str) -> list[bytes]:
 
     LOGGER.info("Fetching the commits from %s to %s...", base_rev, rev)
     patch = repository.get_git_patch(
-        GIT_REPO_DIR, f"https://github.com/{repo}", base_rev, rev
+        GIT_REPO_DIR, f"https://github.com/{repo}", base_rev, rev, token
     )
 
     hg_base_rev = utils.git2hg(base_rev)

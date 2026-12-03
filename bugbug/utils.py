@@ -664,11 +664,17 @@ def git2hg(hash: str) -> str:
     return r.json()["hg_hash"]
 
 
-def get_github_try_task_config(repo: str, rev: str) -> dict:
-    """Get the try_task_config.json of a revision of a GitHub repository (e.g. "mozilla-firefox/firefox-dev")."""
+def get_github_try_task_config(repo: str, rev: str, token: str | None = None) -> dict:
+    """Get the try_task_config.json of a revision of a GitHub repository (e.g. "mozilla-firefox/firefox-dev").
+
+    The request is authenticated with `token`, if any, e.g. for private repositories.
+    """
+    headers = {"User-Agent": get_user_agent()}
+    if token:
+        headers["Authorization"] = f"token {token}"
     r = get_session("github").get(
         f"https://raw.githubusercontent.com/{repo}/{rev}/try_task_config.json",
-        headers={"User-Agent": get_user_agent()},
+        headers=headers,
     )
     r.raise_for_status()
     return r.json()

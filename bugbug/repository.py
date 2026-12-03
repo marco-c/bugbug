@@ -4,6 +4,7 @@
 # You can obtain one at http://mozilla.org/MPL/2.0/.
 
 import argparse
+import base64
 import collections
 import concurrent.futures
 import copy
@@ -2059,14 +2060,33 @@ def get_commit_patches(repo_dir: str, revs: list[bytes]) -> Iterator[bytes]:
 
 # Git commands normally take seconds: a hung one gives up quickly instead of blocking
 # the worker.
-def _run_git(repo_dir: str, *args: str, timeout: int = 120) -> bytes:
+def _run_git(
+    repo_dir: str, *args: str, env: dict[str, str] | None = None, timeout: int = 120
+) -> bytes:
     return subprocess.run(
         ["git", *args],
         cwd=repo_dir,
         check=True,
         capture_output=True,
         timeout=timeout,
+        env=None if env is None else {**os.environ, **env},
     ).stdout
+
+
+def _git_auth_env(token: str | None) -> dict[str, str] | None:
+    """The environment authenticating git's requests to GitHub with a token, if any.
+
+    The token is sent as an HTTP header configured through the environment, so that it
+    doesn't appear on command lines, in error messages or in the repository configuration.
+    """
+    if not token:
+        return None
+    credentials = base64.b64encode(f"x-access-token:{token}".encode()).decode()
+    return {
+        "GIT_CONFIG_COUNT": "1",
+        "GIT_CONFIG_KEY_0": "http.https://github.com/.extraheader",
+        "GIT_CONFIG_VALUE_0": f"AUTHORIZATION: basic {credentials}",
+    }
 
 
 @tenacity.retry(
@@ -2076,20 +2096,24 @@ def _run_git(repo_dir: str, *args: str, timeout: int = 120) -> bytes:
     after=tenacity.after_log(logger, logging.DEBUG),
     retry=tenacity.retry_if_exception_type(subprocess.CalledProcessError),
 )
-def _fetch_git_commit(repo_dir: str, url: str, rev: str, depth: int | None) -> None:
+def _fetch_git_commit(
+    repo_dir: str, url: str, rev: str, depth: int | None, env: dict[str, str] | None
+) -> None:
     # Only the commits and trees are fetched: the contents of the files are fetched
     # when needed. FETCH_HEAD is not written, so that the repository can be shared.
     args = ["fetch", "--quiet", "--no-write-fetch-head", "--filter=blob:none"]
     if depth is not None:
         args.append(f"--depth={depth}")
-    _run_git(repo_dir, *args, url, rev)
+    _run_git(repo_dir, *args, url, rev, env=env)
 
 
 # The number of objects passed to a git command at once.
 GIT_OBJECTS_CHUNK_SIZE = 500
 
 
-def _prefetch_git_blobs(repo_dir: str, url: str, base_rev: str, head_rev: str) -> None:
+def _prefetch_git_blobs(
+    repo_dir: str, url: str, base_rev: str, head_rev: str, env: dict[str, str] | None
+) -> None:
     """Fetch the contents of the files changed from `base_rev` to `head_rev` at once.
 
     Otherwise, git fetches the contents one by one when they are read, with a request for
@@ -2139,6 +2163,7 @@ def _prefetch_git_blobs(repo_dir: str, url: str, base_rev: str, head_rev: str) -
                 "--filter=blob:none",
                 url,
                 *sorted_oids[i : i + GIT_OBJECTS_CHUNK_SIZE],
+                env=env,
             )
     except subprocess.SubprocessError:
         logger.warning("Failed to prefetch the file contents", exc_info=True)
@@ -2148,19 +2173,23 @@ def _prefetch_git_blobs(repo_dir: str, url: str, base_rev: str, head_rev: str) -
 GIT_BASE_REF = "refs/bugbug/base"
 
 
-def get_git_patch(repo_dir: str, url: str, base_rev: str, head_rev: str) -> bytes:
+def get_git_patch(
+    repo_dir: str, url: str, base_rev: str, head_rev: str, token: str | None = None
+) -> bytes:
     """Get the commits from `base_rev` (excluded) to `head_rev` of a remote git repository.
 
     The commits are fetched in a local repository, which is created if needed and can be
-    reused for other commits. The patch is in git format-patch style, with a patch for
-    each commit.
+    reused for other commits. The requests to GitHub are authenticated with `token`, if
+    any, e.g. for private repositories. The patch is in git format-patch style, with a
+    patch for each commit.
     """
+    env = _git_auth_env(token)
     if not os.path.exists(repo_dir):
         _run_git(os.path.dirname(repo_dir) or ".", "init", "--quiet", repo_dir)
 
     # The base is fetched even when it is already there, as checking whether it is would
     # fetch it with its history if it isn't, with the other missing objects.
-    _fetch_git_commit(repo_dir, url, base_rev, depth=1)
+    _fetch_git_commit(repo_dir, url, base_rev, depth=1, env=env)
     # A ref to the last base lets GitHub know which trees the repository has, so that only
     # the ones which changed are fetched with the next base, rather than the whole tree.
     # The objects which are not reachable from it anymore are pruned when the repository is
@@ -2169,7 +2198,7 @@ def get_git_patch(repo_dir: str, url: str, base_rev: str, head_rev: str) -> byte
 
     # The local repository is shallow at the base, so only the commits after it are
     # fetched.
-    _fetch_git_commit(repo_dir, url, head_rev, depth=None)
+    _fetch_git_commit(repo_dir, url, head_rev, depth=None, env=env)
 
     if (
         subprocess.run(
@@ -2179,8 +2208,10 @@ def get_git_patch(repo_dir: str, url: str, base_rev: str, head_rev: str) -> byte
     ):
         raise ValueError(f"{base_rev} is not an ancestor of {head_rev}")
 
-    _prefetch_git_blobs(repo_dir, url, base_rev, head_rev)
+    _prefetch_git_blobs(repo_dir, url, base_rev, head_rev, env)
 
+    # The missing contents are fetched lazily when the patch is generated, so the requests
+    # are authenticated too.
     return _run_git(
         repo_dir,
         "format-patch",
@@ -2188,6 +2219,7 @@ def get_git_patch(repo_dir: str, url: str, base_rev: str, head_rev: str) -> byte
         "--no-signature",
         "--stdout",
         f"{base_rev}..{head_rev}",
+        env=env,
     )
 
 
