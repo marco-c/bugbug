@@ -121,13 +121,13 @@ Note: This section is only necessary if you want to perform changes to the repos
 
 1. Clone https://hg.mozilla.org/mozilla-central/.
 2. Run `./mach vcs-setup` in the directory where you have cloned mozilla-central.
-3. Enable the extensions mentioned in [infra/hgrc](https://github.com/mozilla/ai-dev/blob/master/infra/hgrc). For example, if you are on Linux, you can add `firefoxtree` to the extensions section of the `~/.hgrc` file as:
+3. Enable the extensions mentioned in [infra/bugbug/hgrc](../../infra/bugbug/hgrc). For example, if you are on Linux, you can add `firefoxtree` to the extensions section of the `~/.hgrc` file as:
    ```
    firefoxtree = ~/.mozbuild/version-control-tools/hgext/firefoxtree
    ```
 4. Run the `repository.py` script, with the only argument being the path to the mozilla-central repository.
 
-Note: If you run into problems, it's possible the version of Mercurial you are using is not supported. Check the Docker definition at infra/dockerfile.commit_retrieval to see what we are using in production.
+Note: If you run into problems, it's possible the version of Mercurial you are using is not supported. Check the Docker definition at infra/bugbug/dockerfile.commit_retrieval to see what we are using in production.
 
 Note: the script will take a long time to run (on my laptop more than 7 hours). If you want to test a simple change and you don't intend to actually mine the data, you can modify the repository.py script to limit the number of analyzed commits. Simply add `limit=1024` to the call to the `log` command.
 

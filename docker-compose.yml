@@ -21,13 +21,13 @@ services:
   bugbug-base:
     build:
       context: .
-      dockerfile: infra/dockerfile.base
+      dockerfile: infra/bugbug/dockerfile.base
     image: mozilla/bugbug-base
 
   bugbug-commit-retrieval:
     build:
       context: .
-      dockerfile: infra/dockerfile.commit_retrieval
+      dockerfile: infra/bugbug/dockerfile.commit_retrieval
     image: mozilla/bugbug-commit-retrieval
     volumes:
       - type: bind
@@ -39,7 +39,7 @@ services:
   bugbug-perf-commit-risk:
     build:
       context: .
-      dockerfile: infra/dockerfile.perf_commit_risk
+      dockerfile: infra/bugbug/dockerfile.perf_commit_risk
     image: mozilla/bugbug-perf-commit-risk
     volumes:
       - type: bind
@@ -75,5 +75,5 @@ services:
   bugbug-spawn-pipeline:
     build:
       context: .
-      dockerfile: infra/dockerfile.spawn_pipeline
+      dockerfile: infra/bugbug/dockerfile.spawn_pipeline
     image: mozilla/bugbug-spawn-pipeline

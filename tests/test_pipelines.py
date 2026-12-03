@@ -61,8 +61,8 @@ def payload_schema():
 @pytest.mark.parametrize(
     "pipeline_file",
     (
-        os.path.realpath(os.path.join("infra", f))
-        for f in os.listdir("infra")
+        os.path.realpath(os.path.join("infra/bugbug", f))
+        for f in os.listdir("infra/bugbug")
         if f.endswith(".yml")
     ),
 )

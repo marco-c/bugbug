@@ -12,7 +12,7 @@ on:
     branches:
       - master
     paths:
-      - infra/deploy_metadata.toml
+      - infra/bugbug/deploy_metadata.toml
 
 jobs:
   resolve:
@@ -32,9 +32,9 @@ jobs:
         run: |
           # Read the prod version from master, as dispatches check out the release tag.
           git fetch --depth=1 origin master
-          git show FETCH_HEAD:infra/deploy_metadata.toml > "$RUNNER_TEMP/deploy_metadata.toml"
+          git show FETCH_HEAD:infra/bugbug/deploy_metadata.toml > "$RUNNER_TEMP/deploy_metadata.toml"
 
-          python3 infra/resolve_release_tag.py \
+          python3 infra/bugbug/resolve_release_tag.py \
             --metadata "$RUNNER_TEMP/deploy_metadata.toml" \
             ${IMAGE_TAG:+--image-tag "$IMAGE_TAG"} >> $GITHUB_OUTPUT
 

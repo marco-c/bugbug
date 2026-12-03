@@ -13,8 +13,8 @@ RUN --mount=type=bind,source=pyproject.toml,target=/tmp/bugbug/pyproject.toml \
 	--mount=type=bind,source=VERSION,target=/tmp/bugbug/VERSION \
 	cd /tmp/bugbug && uv sync --frozen --package bugbug --no-dev --only-group spawn-pipeline --no-install-workspace
 
-ADD infra/spawn_pipeline.py /code/
+ADD infra/bugbug/spawn_pipeline.py /code/
 
-ADD infra/*-pipeline.yml /code/
+ADD infra/bugbug/*-pipeline.yml /code/
 
 CMD python /code/spawn_pipeline.py

@@ -19,7 +19,7 @@ tasks:
       name: bugbug check component
       description: bugbug check component
       owner: bugbug-team@mozilla.com
-      source: https://github.com/mozilla/ai-dev/raw/master/infra/check-pipeline.yml
+      source: https://github.com/mozilla/ai-dev/raw/master/infra/bugbug/check-pipeline.yml
 
   - ID: shadow-scheduler-stats
     created: { $fromNow: "" }
@@ -83,4 +83,4 @@ tasks:
       name: bugbug shadow scheduler stats
       description: bugbug shadow scheduler stats
       owner: bugbug-team@mozilla.com
-      source: https://github.com/mozilla/ai-dev/raw/master/infra/check-pipeline.yml
+      source: https://github.com/mozilla/ai-dev/raw/master/infra/bugbug/check-pipeline.yml

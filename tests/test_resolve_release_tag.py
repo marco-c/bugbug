@@ -5,7 +5,7 @@
 
 import pytest
 
-from infra.resolve_release_tag import (
+from infra.bugbug.resolve_release_tag import (
     DEPLOY_METADATA_PATH,
     get_prod_version,
     resolve_tags,

@@ -44,7 +44,7 @@ COST_COVERAGE_DAYS = 30
 # window), so pushes start earlier than alerts; three weeks leaves a margin.
 PUSHES_LEAD_DAYS = 21
 
-# CLI flag defaults. The pipeline tasks in infra/data-pipeline.yml only pass
+# CLI flag defaults. The pipeline tasks in infra/bugbug/data-pipeline.yml only pass
 # export's --repo-dir and --refresh-repo, so these are the production values.
 DEFAULT_MONTHS = 14
 DEFAULT_WINDOW_DAYS = 3

@@ -780,14 +780,14 @@ the published snapshots without running `retrieve`.
 
 ### On Taskcluster
 
-The perf tasks are part of `infra/data-pipeline.yml`, so they run with the
+The perf tasks are part of `infra/bugbug/data-pipeline.yml`, so they run with the
 rest of the bugbug data pipeline once a release deploys them. The retrieval
 task reads `REDASH_API_KEY` from the Taskcluster secret
 `project/bugbug/production`, the entry the CI failures and try pushes
 retrievers already use. Successful runs publish under the index routes below,
 after which `db.download()` fetches the datasets anywhere. The scorer runs in
 its own `bugbug-perf-commit-risk` image, built from
-`infra/dockerfile.perf_commit_risk` with the other images in
+`infra/bugbug/dockerfile.perf_commit_risk` with the other images in
 `docker-compose.yml`: the commit-retrieval image plus the
 `perf-regression-predictor` extra, which no other pipeline image ships.
 
@@ -798,7 +798,7 @@ ones captured, see Sources.
 
 ## Pipeline tasks
 
-`infra/data-pipeline.yml` runs `perf-alerts-retrieval` (compute-small, needs
+`infra/bugbug/data-pipeline.yml` runs `perf-alerts-retrieval` (compute-small, needs
 the secret), then `perf-regressions-generator` (compute-large), then
 `perf-regression-commits-export`, which runs in the `bugbug-commit-retrieval`
 image and keeps its Mercurial clone in the same `bugbug-mercurial-repository`

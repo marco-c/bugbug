@@ -2038,8 +2038,8 @@ tasks:
           - "git clone --quiet ${repository} ai-dev &&
             cd ai-dev &&
             git -c advice.detachedHead=false checkout ${version} &&
-            python infra/set_hook_version.py ${version} infra/taskcluster-hook-check-models-start.json &&
-            taskboot --target . build-hook infra/taskcluster-hook-check-models-start.json project-bugbug bugbug-checks"
+            python infra/bugbug/set_hook_version.py ${version} infra/bugbug/taskcluster-hook-check-models-start.json &&
+            taskboot --target . build-hook infra/bugbug/taskcluster-hook-check-models-start.json project-bugbug bugbug-checks"
       metadata:
         name: bugbug update check hook
         description: bugbug update check hook
@@ -2069,8 +2069,8 @@ tasks:
           - "git clone --quiet ${repository} ai-dev &&
             cd ai-dev &&
             git -c advice.detachedHead=false checkout ${version} &&
-            python infra/set_hook_version.py ${version} infra/taskcluster-hook-classify-patch.json &&
-            taskboot --target . build-hook infra/taskcluster-hook-classify-patch.json project-bugbug bugbug-classify-patch"
+            python infra/bugbug/set_hook_version.py ${version} infra/bugbug/taskcluster-hook-classify-patch.json &&
+            taskboot --target . build-hook infra/bugbug/taskcluster-hook-classify-patch.json project-bugbug bugbug-classify-patch"
       metadata:
         name: bugbug update classify patch hook
         description: bugbug update classify patch hook
@@ -2102,8 +2102,8 @@ tasks:
           - "git clone --quiet ${repository} ai-dev &&
             cd ai-dev &&
             git -c advice.detachedHead=false checkout ${version} &&
-            python infra/set_hook_version.py ${version} infra/taskcluster-hook-landings-risk-report.json &&
-            taskboot --target . build-hook infra/taskcluster-hook-landings-risk-report.json project-bugbug bugbug-landings-risk-report"
+            python infra/bugbug/set_hook_version.py ${version} infra/bugbug/taskcluster-hook-landings-risk-report.json &&
+            taskboot --target . build-hook infra/bugbug/taskcluster-hook-landings-risk-report.json project-bugbug bugbug-landings-risk-report"
       metadata:
         name: bugbug update landings risk report hook
         description: bugbug update landings risk report hook

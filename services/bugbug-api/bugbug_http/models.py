@@ -666,7 +666,7 @@ def get_bug_commits(bug_ids: Sequence[int]) -> str:
     nodes = list(dict.fromkeys(node for nodes in bug_nodes.values() for node in nodes))
     # The backouts which landed after the commits were mined are only in the local repository, and
     # the ones found when they were mined only in the DB, when they are too far from the commits
-    # for the repository to find them (see backoutsearchlimit in infra/hgrc).
+    # for the repository to find them (see backoutsearchlimit in infra/bugbug/hgrc).
     db_commits = repository.get_commits_from_db(nodes)
     with hglib.open(REPO_DIR) as hg:
         backedoutby = repository.get_backedoutby(
