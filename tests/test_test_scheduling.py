@@ -174,7 +174,7 @@ def test_touched_together(monkeypatch: MonkeyPatch) -> None:
 
     monkeypatch.setattr(repository, "get_commits", mock_get_commits)
 
-    update_touched_together_gen = test_scheduling.update_touched_together()
+    update_touched_together_gen = test_scheduling.update_touched_together(())
     next(update_touched_together_gen)
 
     update_touched_together_gen.send(Revision("commit2"))
@@ -293,7 +293,7 @@ def test_touched_together_restart(monkeypatch: MonkeyPatch) -> None:
 
     monkeypatch.setattr(repository, "get_commits", mock_get_commits)
 
-    update_touched_together_gen = test_scheduling.update_touched_together()
+    update_touched_together_gen = test_scheduling.update_touched_together(())
     next(update_touched_together_gen)
 
     update_touched_together_gen.send(Revision("commit2"))
@@ -321,7 +321,7 @@ def test_touched_together_restart(monkeypatch: MonkeyPatch) -> None:
     assert test_scheduling.get_touched_together("dom", "layout/tests") == 1
     test_scheduling.close_touched_together_db()
 
-    update_touched_together_gen = test_scheduling.update_touched_together()
+    update_touched_together_gen = test_scheduling.update_touched_together(())
     next(update_touched_together_gen)
 
     update_touched_together_gen.send(Revision("commit4"))
@@ -372,7 +372,7 @@ def test_touched_together_recent(monkeypatch: MonkeyPatch) -> None:
         )
 
     def run(*end_revisions: str) -> None:
-        gen = test_scheduling.update_touched_together()
+        gen = test_scheduling.update_touched_together(())
         next(gen)
         for end_revision in end_revisions:
             gen.send(Revision(end_revision))
@@ -497,7 +497,7 @@ def test_touched_together_not_in_order(monkeypatch: MonkeyPatch) -> None:
 
     monkeypatch.setattr(repository, "get_commits", mock_get_commits)
 
-    update_touched_together_gen = test_scheduling.update_touched_together()
+    update_touched_together_gen = test_scheduling.update_touched_together(())
     next(update_touched_together_gen)
 
     update_touched_together_gen.send(Revision("commit2"))
@@ -611,7 +611,7 @@ def test_touched_together_with_backout(monkeypatch: MonkeyPatch) -> None:
 
     monkeypatch.setattr(repository, "get_commits", mock_get_commits)
 
-    update_touched_together_gen = test_scheduling.update_touched_together()
+    update_touched_together_gen = test_scheduling.update_touched_together(())
     next(update_touched_together_gen)
 
     update_touched_together_gen.send(Revision("commitbackedout"))

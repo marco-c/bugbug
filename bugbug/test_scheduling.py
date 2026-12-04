@@ -1127,12 +1127,14 @@ def _get_commits_from(
 
 
 def update_touched_together(
-    runnable_dirs: Collection[str] = (),
+    runnable_dirs: Collection[str],
 ) -> Generator[None, Revision | None, None]:
     """Update the touched together DB with the commits up to the revisions sent to the generator.
 
-    With runnable_dirs (the directories of the runnables, see get_runnable_dirs), also count their
-    co-changes with source directories (see update_cochanges).
+    The co-changes of source directories with runnable_dirs (the directories of the runnables, see
+    get_runnable_dirs) are counted too (see update_cochanges). They are required, as the co-changes
+    of the commits analyzed without them are never counted later (the DB only records the last
+    analyzed commit).
     """
     runnable_dirs = set(runnable_dirs)
     touched_together = get_touched_together_db(False)
