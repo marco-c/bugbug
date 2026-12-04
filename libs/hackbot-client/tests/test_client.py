@@ -27,6 +27,28 @@ def _client(**kwargs) -> HackbotClient:
     return HackbotClient(**defaults)
 
 
+async def test_context_manager_closes_client():
+    client = _client()
+
+    async with client as entered:
+        assert entered is client
+        assert not client._http.is_closed
+
+    assert client._http.is_closed
+
+
+async def test_context_manager_closes_client_on_error():
+    client = _client()
+    error = ValueError("Something went wrong")
+
+    with pytest.raises(ValueError) as exc_info:
+        async with client:
+            raise error
+
+    assert exc_info.value is error
+    assert client._http.is_closed
+
+
 def _capture_post(monkeypatch, response: httpx.Response) -> dict:
     """Stub httpx.AsyncClient to answer with ``response`` and capture the call."""
     captured: dict = {}
