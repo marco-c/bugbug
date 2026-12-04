@@ -32,7 +32,7 @@ dependencies = [
     "hackbot-client",
     "lando-client",
     "phabricator-client",
-    "testrail-client",
+    "moz-testrail-client",
 ]
 
 [project.optional-dependencies]
@@ -49,7 +49,7 @@ hackbot-client = { workspace = true }
 hackbot-runtime = { workspace = true }
 lando-client = { workspace = true }
 phabricator-client = { workspace = true }
-testrail-client = { workspace = true }
+moz-testrail-client = { workspace = true }
 
 [build-system]
 requires = ["hatchling"]

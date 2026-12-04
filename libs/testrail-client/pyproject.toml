@@ -1,5 +1,5 @@
 [project]
-name = "testrail-client"
+name = "moz-testrail-client"
 version = "0.1.0"
 description = "Small shared TestRail API client (httpx-based)"
 requires-python = ">=3.14"

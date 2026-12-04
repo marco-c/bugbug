@@ -36,10 +36,10 @@ members = [
     "hackbot-pulse-listener",
     "hackbot-runtime",
     "lando-client",
+    "moz-testrail-client",
     "phabricator-client",
     "phabricator-proxy",
     "reviewhelper-api",
-    "testrail-client",
 ]
 overrides = [{ name = "nvidia-nccl-cu13", marker = "sys_platform == 'never'" }]
 
@@ -2805,6 +2805,7 @@ dependencies = [
     { name = "httpx" },
     { name = "lando-client" },
     { name = "markdown2" },
+    { name = "moz-testrail-client" },
     { name = "phabricator-client" },
     { name = "pydantic" },
     { name = "pydantic-settings" },
@@ -2815,7 +2816,6 @@ dependencies = [
     { name = "slack-bolt" },
     { name = "slack-sdk" },
     { name = "sqlalchemy", extra = ["asyncio"] },
-    { name = "testrail-client" },
     { name = "uvicorn", extra = ["standard"] },
 ]
 
@@ -2848,6 +2848,7 @@ requires-dist = [
     { name = "httpx", marker = "extra == 'dev'", specifier = ">=0.26.0" },
     { name = "lando-client", editable = "libs/lando-client" },
     { name = "markdown2", specifier = ">=2.4.0" },
+    { name = "moz-testrail-client", editable = "libs/testrail-client" },
     { name = "phabricator-client", editable = "libs/phabricator-client" },
     { name = "pydantic", specifier = ">=2.13.0" },
     { name = "pydantic-settings", specifier = ">=2.13.0" },
@@ -2860,7 +2861,6 @@ requires-dist = [
     { name = "slack-bolt", specifier = ">=1.30.0" },
     { name = "slack-sdk", specifier = ">=3.27.0" },
     { name = "sqlalchemy", extras = ["asyncio"], specifier = ">=2.0.25" },
-    { name = "testrail-client", editable = "libs/testrail-client" },
     { name = "uvicorn", extras = ["standard"], specifier = ">=0.27.0" },
 ]
 provides-extras = ["dev"]
@@ -4230,18 +4230,30 @@ wheels = [
 
 [[package]]
 name = "mercurial"
-version = "7.2.4"
+version = "7.2.6"
 source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/de/41/e6fc64d51a04d430dfd1aa1f1643b3c831787c00d3a3431fca5492b1bc29/mercurial-7.2.4.tar.gz", hash = "sha256:85839e0f39e6cb893a88932aa36ef661759f3c5c5de4551ad26bd9df53cb71a2", size = 9304061, upload-time = "2026-08-11T12:38:28.667Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/78/12/fbc9bb3d7d25ca46ff65fd53e32ef994e48bede525966214b4669f654de5/mercurial-7.2.6.tar.gz", hash = "sha256:925cae0dda1a97406ef999e53c92a1d18ef375add42e2d35415bf48115a31799", size = 9456543, upload-time = "2026-12-03T14:26:11.952Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/f5/6c/e930fb9dfb9150b8852f53e3ebba7b442d083ba72ed4c43fd9e63a246e6c/mercurial-7.2.4-cp314-cp314-macosx_10_15_universal2.whl", hash = "sha256:179bf53de0d47aec08891c733c677f6dea0d0244289386acbc42dcb7331c56f9", size = 5424167, upload-time = "2026-08-11T12:37:57.491Z" },
-    { url = "https://files.pythonhosted.org/packages/e1/21/fe7e9230f0e8b43e2c897d38067ea8c6baf1dd54f10775784b019dcf59de/mercurial-7.2.4-cp314-cp314-manylinux_2_17_x86_64.manylinux2014_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:d7e8c8028a5d74de926e26b5d073786f3e3178fcc56f5cd075e0da11c014bf2a", size = 7587621, upload-time = "2026-08-11T12:37:59.285Z" },
-    { url = "https://files.pythonhosted.org/packages/f8/46/91668e8addecdb18b1b8cb969bd25b274d254e1bf8bb588579dd149c09e6/mercurial-7.2.4-cp314-cp314-manylinux_2_5_i686.manylinux1_i686.manylinux_2_17_i686.manylinux2014_i686.whl", hash = "sha256:a5cf97266b1893e36a24f14d1d732880336eef743cd9c2582552a871398be86b", size = 7281134, upload-time = "2026-08-11T12:38:01.062Z" },
-    { url = "https://files.pythonhosted.org/packages/46/45/2da84c2fd6c3580de1450ae1abc1a39830459ba7039bcf9a4551f6a919a9/mercurial-7.2.4-cp314-cp314-musllinux_1_2_i686.whl", hash = "sha256:5d7b92ffa9a4af239ed6df3d1a84855cb6ca119389d50c6b9556da61e0706215", size = 7250247, upload-time = "2026-08-11T12:38:02.826Z" },
-    { url = "https://files.pythonhosted.org/packages/ab/9e/90d7552fbdee8006305ea87b8dc6ac23eea772ea3782153064a4b8934973/mercurial-7.2.4-cp314-cp314-musllinux_1_2_x86_64.whl", hash = "sha256:87b716cbb571815dfb5b7b3092929d50d32e017929a5b6b948f3da5ab6e9d348", size = 7474111, upload-time = "2026-08-11T12:38:04.709Z" },
-    { url = "https://files.pythonhosted.org/packages/45/e0/1e819279e0c0e294ed30279bdae1744c6c9dc407588143882974fc8d16a5/mercurial-7.2.4-cp314-cp314-win32.whl", hash = "sha256:58f452398c1698466d4aaa1103a423d0ae4a740bd303e2f2b39ae03167a41aa6", size = 7179066, upload-time = "2026-08-11T12:38:06.501Z" },
-    { url = "https://files.pythonhosted.org/packages/91/5e/175602e135298797827b39300dec2d229959d2dea913a9f78de29f133d3d/mercurial-7.2.4-cp314-cp314-win_amd64.whl", hash = "sha256:a62f5c3cb987e4dca8167804685a80425fb1ad275afb25de2076600b4647ab80", size = 7656366, upload-time = "2026-08-11T12:38:08.364Z" },
-    { url = "https://files.pythonhosted.org/packages/e4/da/b8eb2ff108d7043fe9abe86a859acd8324aad3918c5c79b36dfd56aad1c8/mercurial-7.2.4-cp314-cp314-win_arm64.whl", hash = "sha256:71886fab24aa4a56d54657c28a3bc14d751d8021a374ff3b7cfa98635633791b", size = 7623325, upload-time = "2026-08-11T12:38:10.564Z" },
+    { url = "https://files.pythonhosted.org/packages/fe/6a/1b9d1834daa49c3cab4b48611b08b1bb7d1e159385015846a3755f559300/mercurial-7.2.6-cp314-cp314-macosx_10_15_universal2.whl", hash = "sha256:3a34152275068fd697ae427a029126128e27d41a0a4b8ecbf6a45258af9f117a", size = 5340680, upload-time = "2026-12-03T14:25:19.895Z" },
+    { url = "https://files.pythonhosted.org/packages/4a/ba/8b130699f3f5bfa09803f8d61baa1589a0b3dc916469fc052148446e0cbf/mercurial-7.2.6-cp314-cp314-manylinux2010_i686.manylinux2014_i686.manylinux_2_12_i686.manylinux_2_17_i686.whl", hash = "sha256:9a3f108391e10a89a563ad7d704a58c53e6be6bc1f2ac37cb526736a81d96e5e", size = 7573340, upload-time = "2026-12-03T14:25:21.771Z" },
+    { url = "https://files.pythonhosted.org/packages/77/69/49ec4cc1aa8104072f474ebd990e4645bb99c878abe364e12981600759f9/mercurial-7.2.6-cp314-cp314-manylinux2014_aarch64.manylinux_2_17_aarch64.manylinux_2_28_aarch64.whl", hash = "sha256:d2c18ae4be26caf0c928c9219c2c4f7280b128d757635e83ba757acdba695b13", size = 7388653, upload-time = "2026-12-03T14:25:23.535Z" },
+    { url = "https://files.pythonhosted.org/packages/f9/16/1e9e9c228c52fd5d348471ac67576ac45c8d3bdb10cb30f582cb4c305f67/mercurial-7.2.6-cp314-cp314-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:96c8c4be8880dd69ea516e056956c8f20b914a6a5438e4ab2db9ec8d7d2f834f", size = 7656486, upload-time = "2026-12-03T14:25:25.667Z" },
+    { url = "https://files.pythonhosted.org/packages/ef/0a/06d3aa9d4fd4d0763803207580198c5fba760e0fa93d1b26a09420be5553/mercurial-7.2.6-cp314-cp314-musllinux_1_2_aarch64.whl", hash = "sha256:6d3a0d79deb4fbd77641e6b621ca36ac820f60fc78024c280b364a999be68c16", size = 7327866, upload-time = "2026-12-03T14:25:27.341Z" },
+    { url = "https://files.pythonhosted.org/packages/fb/e3/a325d6d195a4d12bc6a588ff26762582de4d0a4221b68eb0eeb63e9c6a0b/mercurial-7.2.6-cp314-cp314-musllinux_1_2_i686.whl", hash = "sha256:6c84edd0600da3bbfeacd74ecee72257776386ac774314fd8ac90791a822d25e", size = 7536892, upload-time = "2026-12-03T14:25:29.08Z" },
+    { url = "https://files.pythonhosted.org/packages/e6/3f/5a9ee0fd01b9d8d5c209fbdda2abb6635c572b0672699ba4fa8bd0316e72/mercurial-7.2.6-cp314-cp314-musllinux_1_2_x86_64.whl", hash = "sha256:34a583c85b26c190acc3162e7613b0ce6bc95eb8e2172e7eb80aec6e86887a44", size = 7546695, upload-time = "2026-12-03T14:25:30.877Z" },
+    { url = "https://files.pythonhosted.org/packages/a2/4e/f96a14583fb948180d5bdc79537722f8f079cf4e6c0a2c2426fbb89666a2/mercurial-7.2.6-cp314-cp314-win32.whl", hash = "sha256:8b038262f6aa16825feac4d7296dccbbf36e6c0ea92c0083b1758b61af9d59dc", size = 7208183, upload-time = "2026-12-03T14:25:32.403Z" },
+    { url = "https://files.pythonhosted.org/packages/0f/63/2b3b4781970cc72be1d23bbe8071350dd7b77e224a3ab809dc64691f812d/mercurial-7.2.6-cp314-cp314-win_amd64.whl", hash = "sha256:38ef9e61c360e2b2bb5883358be13a85e257ed3cd6902c69fb0e7c4349d7b6a6", size = 7681397, upload-time = "2026-12-03T14:25:34.665Z" },
+    { url = "https://files.pythonhosted.org/packages/ad/17/29c25b48d96067ae9fee2dda0ffcc06388c708f0ae49a573466cfb79ca9c/mercurial-7.2.6-cp314-cp314-win_arm64.whl", hash = "sha256:f5575c2f5f8e66b7613a7013e6742e895f75219c4c48d363f2006c5ba4d488da", size = 7652625, upload-time = "2026-12-03T14:25:36.667Z" },
+    { url = "https://files.pythonhosted.org/packages/eb/b8/3e738b0ef38a9eae7064ca30a143106e5dabd26a1c27ead319f4eb521fdd/mercurial-7.2.6-cp315-cp315-macosx_10_15_universal2.whl", hash = "sha256:b8e66a5c4161a4b9a86a5c3c6a1b81c096ba1ab9021fb4feac01ed8594f037fe", size = 5340958, upload-time = "2026-12-03T14:25:38.284Z" },
+    { url = "https://files.pythonhosted.org/packages/29/7d/1b01dd7c8397af4ba5ffc2a92ce9871582606e17a26913eaa627bca6259c/mercurial-7.2.6-cp315-cp315-manylinux2010_i686.manylinux2014_i686.manylinux_2_12_i686.manylinux_2_17_i686.whl", hash = "sha256:e9b8365d951296d627366ed32c40e681708c80163610256cc72826aebf1bafbd", size = 7606575, upload-time = "2026-12-03T14:25:40.19Z" },
+    { url = "https://files.pythonhosted.org/packages/2c/5e/30113a8acd7e5379791654b0cabdf530b0a499651b66591290637378e986/mercurial-7.2.6-cp315-cp315-manylinux2014_aarch64.manylinux_2_17_aarch64.manylinux_2_28_aarch64.whl", hash = "sha256:b68600045a7a7b34955810cf95e536794b6b3eb93793dc6c2603013bf5824d75", size = 7394669, upload-time = "2026-12-03T14:25:42.214Z" },
+    { url = "https://files.pythonhosted.org/packages/64/46/8f474cfed44552e1886a6c95100d310cbe3fe1d15d765991c096ad1d43be/mercurial-7.2.6-cp315-cp315-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:0a00f24fff6a81993968e26d81751a281795202d257d54e397a5888f323f91fa", size = 7684573, upload-time = "2026-12-03T14:25:43.927Z" },
+    { url = "https://files.pythonhosted.org/packages/d5/a6/8bcf9c1a1d09f0fc68327a3c36af8cda606443914c55b416a4ba1b77de4d/mercurial-7.2.6-cp315-cp315-musllinux_1_2_aarch64.whl", hash = "sha256:13d65c3b12b6afb1084cb85b07e7c842bc9f60585832908767106b4c9eb37de5", size = 7333836, upload-time = "2026-12-03T14:25:45.746Z" },
+    { url = "https://files.pythonhosted.org/packages/b9/54/a50e0214bb95a5a5c35b0cf9a7d681e5d77c9e0a0b0604d7e5162a38a080/mercurial-7.2.6-cp315-cp315-musllinux_1_2_i686.whl", hash = "sha256:c7721c0ccd1444fa57718431500e1e94d6a7fae5c61b0e73e6ede38f1987e83a", size = 7534911, upload-time = "2026-12-03T14:25:47.625Z" },
+    { url = "https://files.pythonhosted.org/packages/e2/b2/e551dc964037b9649b651279789be92851a1d2b29a6a90f491637498a4b5/mercurial-7.2.6-cp315-cp315-musllinux_1_2_x86_64.whl", hash = "sha256:de8e9101d6c2a43daadf6714726aff51d349fc085147c6d2126702d93538c706", size = 7572400, upload-time = "2026-12-03T14:25:49.38Z" },
+    { url = "https://files.pythonhosted.org/packages/1a/59/92f214262c2d08135a28f6b79a492c66df2959f8546db514b0e4a7276a16/mercurial-7.2.6-cp315-cp315-win32.whl", hash = "sha256:71f69739ad7387f8d6688472d9cc3bfb3b71cb55ab7c7a669fedbb270c224b98", size = 7347442, upload-time = "2026-12-03T14:25:51.128Z" },
+    { url = "https://files.pythonhosted.org/packages/bb/be/fcee8aaf767ad0c1b6ebe31f28789cd84a546f0dff4f4ad47dbef82a5604/mercurial-7.2.6-cp315-cp315-win_amd64.whl", hash = "sha256:e1742eb2fce73b9e66b03a980e3f562c44cbe83bca458cbf8a66ca7aa87eac84", size = 8084145, upload-time = "2026-12-03T14:25:52.859Z" },
+    { url = "https://files.pythonhosted.org/packages/85/78/cf237c785879fa1de847dd0382c3ae28813b1a846e06fa15a778ff1c8e24/mercurial-7.2.6-cp315-cp315-win_arm64.whl", hash = "sha256:62d17676545462dd3e034e864c973844376c96b7ef15fd56ea2a565409c25460", size = 8055383, upload-time = "2026-12-03T14:25:54.595Z" },
 ]
 
 [[package]]
@@ -4280,6 +4292,30 @@ sdist = { url = "https://files.pythonhosted.org/packages/de/1d/f4da6f02cdffe04d6
 wheels = [
     { url = "https://files.pythonhosted.org/packages/e8/3d/1087453384dbde46a8c7f9356eead2c58be8a7bf156bca40243377c85715/more_itertools-11.1.0-py3-none-any.whl", hash = "sha256:4b65538ae22f6fed0ce4874efd317463a7489796a0939fa66824dd542125a192", size = 72226, upload-time = "2026-05-22T14:14:28.824Z" },
 ]
+
+[[package]]
+name = "moz-testrail-client"
+version = "0.1.0"
+source = { editable = "libs/testrail-client" }
+dependencies = [
+    { name = "httpx" },
+    { name = "pydantic-settings" },
+]
+
+[package.optional-dependencies]
+dev = [
+    { name = "pytest" },
+    { name = "pytest-asyncio" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "httpx", specifier = ">=0.26.0" },
+    { name = "pydantic-settings", specifier = ">=2.1.0" },
+    { name = "pytest", marker = "extra == 'dev'", specifier = ">=8.0.0" },
+    { name = "pytest-asyncio", marker = "extra == 'dev'", specifier = ">=0.23.0" },
+]
+provides-extras = ["dev"]
 
 [[package]]
 name = "mozci"
@@ -6826,30 +6862,6 @@ sdist = { url = "https://files.pythonhosted.org/packages/47/c6/ee486fd809e357697
 wheels = [
     { url = "https://files.pythonhosted.org/packages/d7/c1/eb8f9debc45d3b7918a32ab756658a0904732f75e555402972246b0b8e71/tenacity-9.1.4-py3-none-any.whl", hash = "sha256:6095a360c919085f28c6527de529e76a06ad89b23659fa881ae0649b867a9d55", size = 28926, upload-time = "2026-02-07T10:45:32.24Z" },
 ]
-
-[[package]]
-name = "testrail-client"
-version = "0.1.0"
-source = { editable = "libs/testrail-client" }
-dependencies = [
-    { name = "httpx" },
-    { name = "pydantic-settings" },
-]
-
-[package.optional-dependencies]
-dev = [
-    { name = "pytest" },
-    { name = "pytest-asyncio" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "httpx", specifier = ">=0.26.0" },
-    { name = "pydantic-settings", specifier = ">=2.1.0" },
-    { name = "pytest", marker = "extra == 'dev'", specifier = ">=8.0.0" },
-    { name = "pytest-asyncio", marker = "extra == 'dev'", specifier = ">=0.23.0" },
-]
-provides-extras = ["dev"]
 
 [[package]]
 name = "texttable"
