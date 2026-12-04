@@ -1,6 +1,11 @@
 import logging
+import threading
 
+import mozci.data  # noqa: F401  # must precede mozci.task (circular import)
 import taskcluster
+from cachetools import TTLCache, cached
+from mozci.push import Push
+from mozci.task import Task, TestTask
 
 from app import lando
 from app.config import settings
@@ -52,3 +57,22 @@ def is_action_scheduled(task: dict) -> bool:
     if not parent:
         return False
     return parent != task.get("taskGroupId")
+
+
+@cached(TTLCache(maxsize=1024, ttl=30 * 60), lock=threading.Lock())
+def group_results(
+    project: str, revision: str, task_id: str, label: str
+) -> dict[str, bool] | None:
+    """``{group: passed}`` of a completed test task, or None if it reported none.
+
+    mozci reads them from Treeherder, or from the task's errorsummary when
+    Treeherder has none. The tag is set rather than read from the task definition:
+    suites that report no groups yield none either way.
+    """
+    task = Task.create(
+        id=task_id, label=label, state="completed", tags={"tests_grouped": "1"}
+    )
+    if not isinstance(task, TestTask):
+        return None
+    task.retrieve_results(Push(revision, branch=project))
+    return {result.group: result.ok for result in task.results} or None

@@ -246,3 +246,45 @@ def test_missing_configuration_reports_every_group_as_new():
     assert regression.new_test_failures("autoland", "head", (None, None), [GROUP]) == {
         GROUP
     }
+
+
+LABEL = "test-linux1804-64/opt-mochitest-plain-3"
+
+
+def _run_with_errorsummaries(jobs, errorsummaries):
+    read = []
+
+    def group_results(project, rev, task_id, label):
+        read.append(task_id)
+        return errorsummaries.get(task_id)
+
+    with (
+        patch.object(regression, "Push", return_value=_chain(1)),
+        patch.object(
+            regression.treeherder,
+            "config_jobs",
+            lambda p, rev, plat, opt: jobs.get(rev, []),
+        ),
+        patch.object(regression.treeherder, "group_results", lambda p, rev: {}),
+        patch.object(regression.taskcluster, "group_results", group_results),
+        patch.object(regression, "MAX_WAIT_SECONDS", 0),
+    ):
+        new = regression.new_test_failures(
+            "autoland", "head", CONFIG, [GROUP], label=LABEL
+        )
+    return new, read
+
+
+def _labelled(task_id, label):
+    return {**_job(task_id=task_id, result="success"), "label": label}
+
+
+def test_errorsummary_of_another_chunk_decides_when_treeherder_has_nothing():
+    jobs = {"rev1": [_labelled("T1", "test-linux1804-64/opt-mochitest-plain-5")]}
+    assert _run_with_errorsummaries(jobs, {"T1": {GROUP: True}}) == ({GROUP}, ["T1"])
+    assert _run_with_errorsummaries(jobs, {"T1": {GROUP: False}}) == (set(), ["T1"])
+
+
+def test_errorsummaries_of_other_suites_are_not_read():
+    jobs = {"rev1": [_labelled("T1", "test-linux1804-64/opt-xpcshell-3")]}
+    assert _run_with_errorsummaries(jobs, {"T1": {GROUP: False}}) == ({GROUP}, [])

@@ -217,8 +217,23 @@ def test_absent_task_raises_rather_than_reporting_nothing(monkeypatch):
     monkeypatch.setattr(
         treeherder, "group_results", lambda p, rev, refresh=False: {"OTHER": {}}
     )
+    monkeypatch.setattr(treeherder.taskcluster, "group_results", lambda *_: None)
     with pytest.raises(treeherder.GroupResultsUnavailable):
-        treeherder.failing_groups("autoland", "a" * 40, "T1")
+        treeherder.failing_groups(
+            "autoland", "a" * 40, "T1", "test-linux1804-64/opt-xpcshell-1"
+        )
+
+
+def test_absent_task_falls_back_to_its_errorsummary(monkeypatch):
+    monkeypatch.setattr(treeherder, "group_results", lambda p, rev, refresh=False: {})
+    monkeypatch.setattr(
+        treeherder.taskcluster,
+        "group_results",
+        lambda p, rev, task_id, label: {"a.ini": True, "b.ini": False},
+    )
+    assert treeherder.failing_groups(
+        "autoland", "a" * 40, "T1", "test-linux1804-64/opt-xpcshell-1"
+    ) == ["b.ini"]
 
 
 def test_task_present_with_no_failures_reports_nothing(monkeypatch):
@@ -228,7 +243,12 @@ def test_task_present_with_no_failures_reports_nothing(monkeypatch):
         "group_results",
         lambda p, rev, refresh=False: {"T1": {"a.ini": True, "b.ini": True}},
     )
-    assert treeherder.failing_groups("autoland", "a" * 40, "T1") == []
+    assert (
+        treeherder.failing_groups(
+            "autoland", "a" * 40, "T1", "test-linux1804-64/opt-xpcshell-1"
+        )
+        == []
+    )
 
 
 def test_recheck_reads_the_current_classification(monkeypatch):
@@ -260,7 +280,9 @@ def test_failing_groups_returns_only_failures(monkeypatch):
             "T1": {"a.ini": False, "b.ini": True, "/": False}
         },
     )
-    assert treeherder.failing_groups("autoland", "a" * 40, "T1") == ["a.ini"]
+    assert treeherder.failing_groups(
+        "autoland", "a" * 40, "T1", "test-linux1804-64/opt-xpcshell-1"
+    ) == ["a.ini"]
 
 
 def test_failing_groups_refetches_when_task_absent(monkeypatch):
@@ -271,8 +293,11 @@ def test_failing_groups_refetches_when_task_absent(monkeypatch):
         return {"OTHER": {"a.ini": False}} if refresh else {}
 
     monkeypatch.setattr(treeherder, "group_results", fake)
+    monkeypatch.setattr(treeherder.taskcluster, "group_results", lambda *_: None)
     with pytest.raises(treeherder.GroupResultsUnavailable):
-        treeherder.failing_groups("autoland", "a" * 40, "T1")
+        treeherder.failing_groups(
+            "autoland", "a" * 40, "T1", "test-linux1804-64/opt-xpcshell-1"
+        )
     assert calls == [False, True]
 
 

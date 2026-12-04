@@ -327,7 +327,7 @@ def env(monkeypatch):
         has_clean_history=MagicMock(return_value=False),
         await_bug_suggestions=MagicMock(),
         new_test_failures=MagicMock(
-            side_effect=lambda p, r, cfg, groups, abort=None: set(groups)
+            side_effect=lambda p, r, cfg, groups, abort=None, label=None: set(groups)
         ),
         is_new_task_failure=MagicMock(return_value=True),
         hg_to_git=MagicMock(return_value="gitH"),
@@ -533,7 +533,7 @@ def test_missing_hg_revision_skips_test_task(env):
 def test_every_failing_group_reaches_the_mozci_walk(env):
     groups = ["a/mochitest.ini", "b/mochitest.ini"]
     env.failing_groups.return_value = groups
-    env.new_test_failures.side_effect = lambda p, r, cfg, gs, abort=None: {
+    env.new_test_failures.side_effect = lambda p, r, cfg, gs, abort=None, label=None: {
         "b/mochitest.ini"
     }
 
@@ -563,7 +563,7 @@ def test_classification_landing_during_the_check_cancels_the_run(env):
 
 def test_recheck_happens_after_the_regression_check(env):
     order = []
-    env.new_test_failures.side_effect = lambda p, r, cfg, gs, abort=None: (
+    env.new_test_failures.side_effect = lambda p, r, cfg, gs, abort=None, label=None: (
         order.append("walk"),
         set(gs),
     )[1]
@@ -799,7 +799,7 @@ def test_losing_the_claim_race_gives_the_slot_back(env, monkeypatch):
     # one reserved must not stay spent for the rest of the day.
     monkeypatch.setattr(consumer.settings, "max_test_repairs_per_day", 1)
 
-    def claim_meanwhile(project, rev, config, groups, abort=None):
+    def claim_meanwhile(project, rev, config, groups, abort=None, label=None):
         consumer._claim_push(rev)
         return set(groups)
 
@@ -877,7 +877,7 @@ def test_a_walk_is_abandoned_once_the_push_is_claimed(env):
     # find the push already handed off. The walk is told to stop instead.
     aborted = {}
 
-    def walk(project, rev, config, groups, should_abort=None):
+    def walk(project, rev, config, groups, should_abort=None, label=None):
         consumer._claim_push(rev)
         aborted["stopped"] = should_abort()
         raise consumer.regression.WalkAborted("group at rev")
@@ -1051,7 +1051,7 @@ def test_a_manifest_dedupe_costs_no_recheck(env):
 
 def _distinct_groups(env):
     """Give every task its own failing manifest, so only the gate under test applies."""
-    env.failing_groups.side_effect = lambda project, rev, task_id: [
+    env.failing_groups.side_effect = lambda project, rev, task_id, label: [
         f"{task_id}/mochitest.ini"
     ]
 

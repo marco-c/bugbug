@@ -28,6 +28,7 @@ from tenacity import (
     wait_exponential_jitter,
 )
 
+from app import taskcluster
 from app.config import settings
 
 logger = logging.getLogger(__name__)
@@ -172,6 +173,7 @@ def _summarize(job: dict) -> dict:
         "result": job.get("result"),
         "state": job.get("state"),
         "task_id": job.get("task_id"),
+        "label": job.get("job_type_name"),
         "platform_option": job.get("platform_option"),
     }
 
@@ -233,10 +235,10 @@ def config_jobs(
 
 
 class GroupResultsUnavailable(Exception):
-    """Treeherder records no per-manifest results for a task."""
+    """Neither Treeherder nor the task's errorsummary has per-manifest results."""
 
 
-def failing_groups(project: str, revision: str, task_id: str) -> list[str]:
+def failing_groups(project: str, revision: str, task_id: str, label: str) -> list[str]:
     """The manifests this task reported as failing.
 
     An empty list means the task failed nothing at manifest level. Raises when the
@@ -250,13 +252,14 @@ def failing_groups(project: str, revision: str, task_id: str) -> list[str]:
         # A cached snapshot can predate this task's ingestion; refetch once before
         # concluding that Treeherder has nothing for it.
         results = group_results(project, revision, refresh=True)
-    if task_id not in results:
-        raise GroupResultsUnavailable(
-            f"Treeherder records no group results for task {task_id}"
-        )
+    groups = results.get(task_id)
+    if groups is None:
+        groups = taskcluster.group_results(project, revision, task_id, label)
+    if groups is None:
+        raise GroupResultsUnavailable(f"No group results for task {task_id}")
     return [
         group
-        for group, passed in results[task_id].items()
+        for group, passed in groups.items()
         if not passed and group.strip() and group != "/"
     ]
 
