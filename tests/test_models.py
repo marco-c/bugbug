@@ -129,3 +129,14 @@ def test_bug_model_rollback_training_items():
     ]
     assert [bug["severity"] for bug in bugs] == ["S3", "--", "S3", "S3"]
     assert [len(bug["comments"]) for bug in bugs] == [3, 1, 2, 2]
+
+
+def test_browsername_labels(monkeypatch):
+    model = get_model_class("browsername")()
+    issues = [
+        {"number": 1, "labels": [{"name": "browser-firefox"}]},
+        {"number": 2, "labels": [{"name": "browser-chrome"}]},
+    ]
+    monkeypatch.setattr(model.github, "get_issues", lambda: iter(issues))
+
+    assert model.get_labels() == ({1: 1, 2: 0}, [0, 1])

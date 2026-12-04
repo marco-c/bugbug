@@ -10,7 +10,7 @@ from sklearn.compose import ColumnTransformer
 from sklearn.feature_extraction import DictVectorizer
 from sklearn.pipeline import Pipeline
 
-from bugbug import feature_cleanup, github, issue_features, utils
+from bugbug import feature_cleanup, issue_features, utils
 from bugbug.model import IssueModel
 
 logger = logging.getLogger(__name__)
@@ -18,7 +18,9 @@ logger = logging.getLogger(__name__)
 
 class BrowserNameModel(IssueModel):
     def __init__(self, lemmatization=False):
-        IssueModel.__init__(self, lemmatization)
+        IssueModel.__init__(
+            self, owner="webcompat", repo="web-bugs", lemmatization=lemmatization
+        )
 
         feature_extractors = [
             issue_features.CommentCount(),
@@ -67,7 +69,7 @@ class BrowserNameModel(IssueModel):
     def get_labels(self):
         classes = {}
 
-        for issue in github.get_issues():
+        for issue in self.github.get_issues():
             for label in issue["labels"]:
                 if label["name"] == "browser-firefox":
                     classes[issue["number"]] = 1
