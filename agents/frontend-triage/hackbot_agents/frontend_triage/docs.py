@@ -60,10 +60,10 @@ def _published_path(moz_build_dir: str, key: str) -> str:
     - Absolute is the URL verbatim. `extensions/permissions/moz.build` registers
       ``/permissions``, published at `/permissions/`.
     - Relative is appended to the `moz.build`'s own directory.
-      `browser/installer/windows/moz.build` registers ``installer``, published at
-      `/browser/installer/windows/installer/`.
+      `browser/components/sidebar/moz.build` registers ``docs``, published at
+      `/browser/components/sidebar/docs/`.
 
-    Reading a relative key as absolute yields `/installer/`, which is a plausible-looking
+    Reading a relative key as absolute yields `/docs/`, which is a plausible-looking
     URL that 404s. A comment citing one is worse than a comment citing none, so this is
     the part `tests/test_docs.py` pins hardest.
     """

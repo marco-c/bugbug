@@ -90,30 +90,20 @@ component is documented in its `SPHINX_TREES` declarations, so `docs.py` runs on
 `Toolkit :: Data Sanitization` is the one entry that also says which directory to search,
 via `doc_trees`, because its article is registered by another component's `moz.build`; the
 registration there is still read from the tree. That is what
-replaced the `rules/areas/` directory: eight hand-written files restating structure that
-`toolkit/mozapps/update/docs/`, `browser/installer/windows/docs/`,
+replaced the `rules/areas/` directory: hand-written files restating structure that
 `extensions/permissions/docs/`, `toolkit/components/ipprotection/docs/` and the rest
 already document, and that drifted from them. What the docs cannot carry survives as a
 `notes` string on each entry: which of two similar things a bug is about, what a symptom
 in one layer means about another, and whether the area is tested at all.
 
-Install and update bugs are the odd ones out: they arrive as a failure with an
-error code and an `update.log` or installer log, usually with no steps to
-reproduce and no screenshot. That is the normal shape of a bug in that area, so
-`frontend-triage.md` says so explicitly — otherwise the ruleset's papercut
-framing reads as a reason to skip them. `severity-assessment.md` starts them at
-S2 rather than the S3 a papercut would get, since a user who cannot update is
-left on an unpatched build with no in-product workaround.
-
-IP Protection has the same S2 floor, for the same reason: turning the VPN off is
-not a workaround for it not working. It carries one extra instruction, because the
+IP Protection starts at S2 rather than the S3 a papercut would get: turning the VPN off
+is not a workaround for it not working. It carries one extra instruction, because the
 distinction does not survive a bug report — state merely _displayed_ wrong is a UI
 bug, while state actually wrong means traffic is unproxied and belongs above S2.
 
 Poor fits: crashes, hangs, assertions and sanitizer reports (those belong to
-[`bug-fix`](../bug-fix/)) — note that "the installer failed" is not a crash
-report — anything outside user-facing Firefox, and bugs whose fix can only be
-judged by _seeing_ the rendered result.
+[`bug-fix`](../bug-fix/)), anything outside user-facing Firefox, and bugs whose fix
+can only be judged by _seeing_ the rendered result.
 
 The `scoping.md` ruleset runs first and filters out non-defects, tracking/`meta`
 bugs and intermittent test failures with a short note instead of an invented fix

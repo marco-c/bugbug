@@ -27,9 +27,6 @@ does:
 - **Desktop frontend and Android.** The affected element and the user action. A papercut
   in the same widget triggered a different way is usually a different bug. Screenshots and
   videos in the description are often the fastest way to tell.
-- **Installer and updater.** The error or status code, and the phase it failed in. Two
-  failed updates with the same status code in the same phase are very likely the same bug
-  even when the prose differs; the same code in different phases is not.
 - **Site permissions.** Which layer — the prompt, the state, or the store. "The permission
   came back after restart" and "the doorhanger shows the wrong state" are different bugs
   even though both are about the same permission.

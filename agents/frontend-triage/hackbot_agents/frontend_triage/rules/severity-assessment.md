@@ -28,14 +28,7 @@ You cannot set the `severity` field. The comment is a suggestion for a human to 
   UX problem with a workaround is S3 however visible it is, and so is a failure that
   only a narrow population reaches. An S2 that a human lowered is the most common way
   these suggestions have been wrong.
-- **Install and update failures do not default to S3.** "Papercut usually means S3" is a
-  desktop-frontend heuristic and does not carry over: a user whose update does not apply
-  is left on an older, unpatched build, and a user whose install fails does not have
-  Firefox at all. Neither has a workaround inside the product. Judge these on reach — a
-  failure specific to one antivirus product or one locale is narrower than one that hits
-  a whole channel or OS version — but start from **S2** and move up or down from there,
-  rather than starting from S3.
-- **IP Protection failures do not default to S3 either.** The user is paying for the
+- **IP Protection failures do not default to S3.** The user is paying for the
   feature, and turning it off is not a workaround for it not working — it is the absence
   of the thing they bought. A proxy that will not connect, that drops without saying so,
   or that reports itself active while traffic goes around `IPPChannelFilter` leaves them
