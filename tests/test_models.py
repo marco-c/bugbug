@@ -6,7 +6,10 @@
 from datetime import datetime, timezone
 from logging import INFO, basicConfig, getLogger
 
-from bugbug import model
+import pytest
+from sklearn.utils.validation import check_is_fitted
+
+from bugbug import commit_features, model
 from bugbug.models import MODELS, get_model_class
 
 basicConfig(level=INFO)
@@ -21,6 +24,26 @@ def test_import_all_models():
     for model_name in MODELS:
         logger.info("Try loading model %s", model_name)
         get_model_class(model_name)
+
+
+@pytest.mark.parametrize("model_name", MODELS)
+def test_extraction_pipeline_is_stateless(model_name):
+    """The extraction pipelines are applied before splitting, so they must not need fitting (#3818)."""
+    # Some models (e.g. transformer-based ones) have no extraction pipeline.
+    extraction_pipeline = getattr(
+        get_model_class(model_name)(), "extraction_pipeline", None
+    )
+    if extraction_pipeline is not None:
+        check_is_fitted(extraction_pipeline)
+
+
+def test_extractor_rejects_features_requiring_fitting():
+    class FittedFeature:
+        def fit(self, data):
+            pass
+
+    with pytest.raises(AssertionError, match="requiring fitting"):
+        commit_features.CommitExtractor([FittedFeature()], [])
 
 
 def test_component_is_bugmodel():
