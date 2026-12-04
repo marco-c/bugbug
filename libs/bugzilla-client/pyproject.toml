@@ -1,6 +1,6 @@
 [project]
 name = "bugzilla-client"
-version = "0.1.0"
+dynamic = ["version"]
 description = "Small shared Bugzilla REST client (httpx-based)"
 requires-python = ">=3.14"
 dependencies = [
@@ -12,6 +12,10 @@ dependencies = [
 [build-system]
 requires = ["hatchling"]
 build-backend = "hatchling.build"
+
+[tool.hatch.version]
+path = "VERSION"
+pattern = "(?P<version>.+)"
 
 [tool.hatch.build.targets.wheel]
 packages = ["bugzilla_client"]

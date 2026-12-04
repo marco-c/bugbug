@@ -465,7 +465,6 @@ wheels = [
 
 [[package]]
 name = "autowebcompat-tools"
-version = "0.1.0"
 source = { editable = "libs/autowebcompat-tools" }
 dependencies = [
     { name = "claude-agent-sdk" },
@@ -840,7 +839,6 @@ provides-extras = ["dev", "llms-txt"]
 
 [[package]]
 name = "bugzilla-client"
-version = "0.1.0"
 source = { editable = "libs/bugzilla-client" }
 dependencies = [
     { name = "httpx" },
@@ -2823,7 +2821,6 @@ provides-extras = ["dev"]
 
 [[package]]
 name = "hackbot-client"
-version = "0.1.0"
 source = { editable = "libs/hackbot-client" }
 dependencies = [
     { name = "google-auth", extra = ["requests"] },
@@ -2915,7 +2912,6 @@ provides-extras = ["dev"]
 
 [[package]]
 name = "hackbot-runtime"
-version = "0.1.0"
 source = { editable = "libs/hackbot-runtime" }
 dependencies = [
     { name = "google-auth" },
@@ -3617,7 +3613,6 @@ wheels = [
 
 [[package]]
 name = "lando-client"
-version = "0.1.0"
 source = { editable = "libs/lando-client" }
 dependencies = [
     { name = "httpx" },
@@ -4251,7 +4246,6 @@ wheels = [
 
 [[package]]
 name = "moz-agent-tools"
-version = "0.1.0"
 source = { editable = "libs/agent-tools" }
 dependencies = [
     { name = "pydantic" },
@@ -4291,11 +4285,10 @@ requires-dist = [
     { name = "searchfox", marker = "extra == 'searchfox'", specifier = ">=0.20.3" },
     { name = "uvicorn", marker = "extra == 'mcp-server'" },
 ]
-provides-extras = ["bugzilla", "firefox", "claude-sdk", "mcp-server", "searchfox", "vcs"]
+provides-extras = ["bugzilla", "claude-sdk", "firefox", "mcp-server", "searchfox", "vcs"]
 
 [[package]]
 name = "moz-phabricator-client"
-version = "0.1.0"
 source = { editable = "libs/phabricator-client" }
 dependencies = [
     { name = "httpx" },
@@ -4319,7 +4312,6 @@ provides-extras = ["dev"]
 
 [[package]]
 name = "moz-testrail-client"
-version = "0.1.0"
 source = { editable = "libs/testrail-client" }
 dependencies = [
     { name = "httpx" },
@@ -5076,7 +5068,6 @@ source = { git = "https://github.com/mozilla/performance-triage-calculator?rev=5
 
 [[package]]
 name = "phabricator-proxy"
-version = "0.1.0"
 source = { editable = "libs/phabricator-proxy" }
 dependencies = [
     { name = "fastapi" },
