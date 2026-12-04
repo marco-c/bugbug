@@ -5,7 +5,7 @@ description = "Cloud Run Job image that runs the frontend-triage agent for hackb
 requires-python = ">=3.14"
 dependencies = [
     "hackbot-runtime[claude-sdk]",
-    "agent-tools[bugzilla,searchfox,vcs]",
+    "moz-agent-tools[bugzilla,searchfox,vcs]",
     "bugzilla-client",
     "claude-agent-sdk>=0.2.165",
     "mcp>=1.0.0",
@@ -18,7 +18,7 @@ dev = ["pytest>=8.0.0", "pytest-asyncio>=0.23.0"]
 
 [tool.uv.sources]
 hackbot-runtime = { workspace = true }
-agent-tools = { workspace = true }
+moz-agent-tools = { workspace = true }
 bugzilla-client = { workspace = true }
 
 [build-system]

@@ -5,7 +5,7 @@ description = "Cloud Run Job image that runs the autowebcompat-repro agent for h
 requires-python = ">=3.14"
 dependencies = [
     "hackbot-runtime[claude-sdk]",
-    "agent-tools[bugzilla]",
+    "moz-agent-tools[bugzilla]",
     "autowebcompat-tools",
     "bugzilla-client",
     "six",
@@ -17,7 +17,7 @@ dependencies = [
 
 [tool.uv.sources]
 hackbot-runtime = { workspace = true }
-agent-tools = { workspace = true }
+moz-agent-tools = { workspace = true }
 bugzilla-client = { workspace = true }
 autowebcompat-tools = { workspace = true }
 

@@ -5,7 +5,7 @@ description = "Runs an agent over an eval dataset, grades it and logs the result
 requires-python = ">=3.12"
 dependencies = [
     "hackbot-runtime[claude-sdk]",
-    "agent-tools[firefox]",
+    "moz-agent-tools[firefox]",
     "claude-agent-sdk>=0.2.165",
     "pydantic-settings",
     "anthropic",
@@ -20,7 +20,7 @@ a11y = ["pygobject>=3.52"]
 
 [tool.uv.sources]
 hackbot-runtime = { workspace = true }
-agent-tools = { workspace = true }
+moz-agent-tools = { workspace = true }
 
 [build-system]
 requires = ["hatchling"]

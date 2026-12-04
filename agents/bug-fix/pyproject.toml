@@ -5,7 +5,7 @@ description = "Cloud Run Job image that runs the bug-fix agent for hackbot-api"
 requires-python = ">=3.14"
 dependencies = [
     "hackbot-runtime[claude-sdk,phabricator]",
-    "agent-tools[bugzilla,firefox]",
+    "moz-agent-tools[bugzilla,firefox]",
     "phabricator-client",
     "phabricator-proxy",
     "bugzilla-client",
@@ -23,7 +23,7 @@ a11y = ["pygobject>=3.52"]
 
 [tool.uv.sources]
 hackbot-runtime = { workspace = true }
-agent-tools = { workspace = true }
+moz-agent-tools = { workspace = true }
 bugzilla-client = { workspace = true }
 phabricator-client = { workspace = true }
 phabricator-proxy = { workspace = true }

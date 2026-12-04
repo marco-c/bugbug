@@ -11,7 +11,6 @@ resolution-markers = [
 
 [manifest]
 members = [
-    "agent-tools",
     "autowebcompat-tools",
     "bugbug",
     "bugbug-http-service",
@@ -36,6 +35,7 @@ members = [
     "hackbot-pulse-listener",
     "hackbot-runtime",
     "lando-client",
+    "moz-agent-tools",
     "moz-testrail-client",
     "phabricator-client",
     "phabricator-proxy",
@@ -63,50 +63,6 @@ sdist = { url = "https://files.pythonhosted.org/packages/d0/4f/d79676ab82f2e42fc
 wheels = [
     { url = "https://files.pythonhosted.org/packages/58/0a/a10b45aab35b175aded078a462dc8d0c698f5b13946e7cb0869097b78bb6/absl_py-2.5.0-py3-none-any.whl", hash = "sha256:0f17b89f2a4eaaedc4f28c622998aa690564b3012a396a4ffad0821007fe03ba", size = 137410, upload-time = "2026-07-03T10:57:46.735Z" },
 ]
-
-[[package]]
-name = "agent-tools"
-version = "0.1.0"
-source = { editable = "libs/agent-tools" }
-dependencies = [
-    { name = "pydantic" },
-]
-
-[package.optional-dependencies]
-bugzilla = [
-    { name = "bugzilla-client" },
-]
-claude-sdk = [
-    { name = "claude-agent-sdk" },
-]
-firefox = [
-    { name = "grizzly-framework" },
-    { name = "prefpicker" },
-]
-mcp-server = [
-    { name = "fastmcp" },
-    { name = "uvicorn" },
-]
-searchfox = [
-    { name = "searchfox" },
-]
-vcs = [
-    { name = "httpx" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "bugzilla-client", marker = "extra == 'bugzilla'", editable = "libs/bugzilla-client" },
-    { name = "claude-agent-sdk", marker = "extra == 'claude-sdk'", specifier = ">=0.1.30" },
-    { name = "fastmcp", marker = "extra == 'mcp-server'", specifier = ">=3.4.0" },
-    { name = "grizzly-framework", marker = "extra == 'firefox'" },
-    { name = "httpx", marker = "extra == 'vcs'" },
-    { name = "prefpicker", marker = "extra == 'firefox'" },
-    { name = "pydantic", specifier = ">=2.6.0" },
-    { name = "searchfox", marker = "extra == 'searchfox'", specifier = ">=0.20.3" },
-    { name = "uvicorn", marker = "extra == 'mcp-server'" },
-]
-provides-extras = ["bugzilla", "firefox", "claude-sdk", "mcp-server", "searchfox", "vcs"]
 
 [[package]]
 name = "aiofile"
@@ -2378,12 +2334,12 @@ wheels = [
 name = "hackbot-agent-autowebcompat-diagnosis"
 source = { editable = "agents/autowebcompat-diagnosis" }
 dependencies = [
-    { name = "agent-tools", extra = ["bugzilla"] },
     { name = "autowebcompat-tools" },
     { name = "bugzilla-client" },
     { name = "claude-agent-sdk" },
     { name = "hackbot-runtime", extra = ["claude-sdk"] },
     { name = "mcp" },
+    { name = "moz-agent-tools", extra = ["bugzilla"] },
     { name = "six" },
     { name = "starlette" },
     { name = "uvicorn" },
@@ -2391,12 +2347,12 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [
-    { name = "agent-tools", extras = ["bugzilla"], editable = "libs/agent-tools" },
     { name = "autowebcompat-tools", editable = "libs/autowebcompat-tools" },
     { name = "bugzilla-client", editable = "libs/bugzilla-client" },
     { name = "claude-agent-sdk", specifier = ">=0.1.30" },
     { name = "hackbot-runtime", extras = ["claude-sdk"], editable = "libs/hackbot-runtime" },
     { name = "mcp", specifier = ">=1.0.0" },
+    { name = "moz-agent-tools", extras = ["bugzilla"], editable = "libs/agent-tools" },
     { name = "six" },
     { name = "starlette", specifier = ">=0.36.0" },
     { name = "uvicorn", specifier = ">=0.27.0" },
@@ -2406,12 +2362,12 @@ requires-dist = [
 name = "hackbot-agent-autowebcompat-intervention"
 source = { editable = "agents/autowebcompat-intervention" }
 dependencies = [
-    { name = "agent-tools", extra = ["bugzilla", "firefox"] },
     { name = "autowebcompat-tools" },
     { name = "bugzilla-client" },
     { name = "claude-agent-sdk" },
     { name = "hackbot-runtime", extra = ["claude-sdk", "phabricator"] },
     { name = "mcp" },
+    { name = "moz-agent-tools", extra = ["bugzilla", "firefox"] },
     { name = "phabricator-client" },
     { name = "phabricator-proxy" },
     { name = "starlette" },
@@ -2426,12 +2382,12 @@ dev = [
 
 [package.metadata]
 requires-dist = [
-    { name = "agent-tools", extras = ["bugzilla", "firefox"], editable = "libs/agent-tools" },
     { name = "autowebcompat-tools", editable = "libs/autowebcompat-tools" },
     { name = "bugzilla-client", editable = "libs/bugzilla-client" },
     { name = "claude-agent-sdk", specifier = ">=0.2.165" },
     { name = "hackbot-runtime", extras = ["claude-sdk", "phabricator"], editable = "libs/hackbot-runtime" },
     { name = "mcp", specifier = ">=1.0.0" },
+    { name = "moz-agent-tools", extras = ["bugzilla", "firefox"], editable = "libs/agent-tools" },
     { name = "phabricator-client", editable = "libs/phabricator-client" },
     { name = "phabricator-proxy", editable = "libs/phabricator-proxy" },
     { name = "pytest", marker = "extra == 'dev'", specifier = ">=8.0.0" },
@@ -2445,12 +2401,12 @@ provides-extras = ["dev"]
 name = "hackbot-agent-autowebcompat-repro"
 source = { editable = "agents/autowebcompat-repro" }
 dependencies = [
-    { name = "agent-tools", extra = ["bugzilla"] },
     { name = "autowebcompat-tools" },
     { name = "bugzilla-client" },
     { name = "claude-agent-sdk" },
     { name = "hackbot-runtime", extra = ["claude-sdk"] },
     { name = "mcp" },
+    { name = "moz-agent-tools", extra = ["bugzilla"] },
     { name = "six" },
     { name = "starlette" },
     { name = "uvicorn" },
@@ -2458,12 +2414,12 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [
-    { name = "agent-tools", extras = ["bugzilla"], editable = "libs/agent-tools" },
     { name = "autowebcompat-tools", editable = "libs/autowebcompat-tools" },
     { name = "bugzilla-client", editable = "libs/bugzilla-client" },
     { name = "claude-agent-sdk", specifier = ">=0.1.30" },
     { name = "hackbot-runtime", extras = ["claude-sdk"], editable = "libs/hackbot-runtime" },
     { name = "mcp", specifier = ">=1.0.0" },
+    { name = "moz-agent-tools", extras = ["bugzilla"], editable = "libs/agent-tools" },
     { name = "six" },
     { name = "starlette", specifier = ">=0.36.0" },
     { name = "uvicorn", specifier = ">=0.27.0" },
@@ -2473,11 +2429,11 @@ requires-dist = [
 name = "hackbot-agent-bug-fix"
 source = { editable = "agents/bug-fix" }
 dependencies = [
-    { name = "agent-tools", extra = ["bugzilla", "firefox"] },
     { name = "bugzilla-client" },
     { name = "claude-agent-sdk" },
     { name = "hackbot-runtime", extra = ["claude-sdk", "phabricator"] },
     { name = "mcp" },
+    { name = "moz-agent-tools", extra = ["bugzilla", "firefox"] },
     { name = "phabricator-client" },
     { name = "phabricator-proxy" },
     { name = "starlette" },
@@ -2495,11 +2451,11 @@ dev = [
 
 [package.metadata]
 requires-dist = [
-    { name = "agent-tools", extras = ["bugzilla", "firefox"], editable = "libs/agent-tools" },
     { name = "bugzilla-client", editable = "libs/bugzilla-client" },
     { name = "claude-agent-sdk", specifier = ">=0.1.30" },
     { name = "hackbot-runtime", extras = ["claude-sdk", "phabricator"], editable = "libs/hackbot-runtime" },
     { name = "mcp", specifier = ">=1.0.0" },
+    { name = "moz-agent-tools", extras = ["bugzilla", "firefox"], editable = "libs/agent-tools" },
     { name = "phabricator-client", editable = "libs/phabricator-client" },
     { name = "phabricator-proxy", editable = "libs/phabricator-proxy" },
     { name = "pygobject", marker = "extra == 'a11y'", specifier = ">=3.52" },
@@ -2514,11 +2470,11 @@ provides-extras = ["a11y", "dev"]
 name = "hackbot-agent-build-repair"
 source = { editable = "agents/build-repair" }
 dependencies = [
-    { name = "agent-tools", extra = ["bugzilla", "firefox"] },
     { name = "bugzilla-client" },
     { name = "claude-agent-sdk" },
     { name = "hackbot-runtime", extra = ["claude-sdk", "phabricator"] },
     { name = "mcp" },
+    { name = "moz-agent-tools", extra = ["bugzilla", "firefox"] },
     { name = "requests" },
     { name = "starlette" },
     { name = "uvicorn" },
@@ -2533,11 +2489,11 @@ eval = [
 
 [package.metadata]
 requires-dist = [
-    { name = "agent-tools", extras = ["bugzilla", "firefox"], editable = "libs/agent-tools" },
     { name = "bugzilla-client", editable = "libs/bugzilla-client" },
     { name = "claude-agent-sdk", specifier = ">=0.2.165" },
     { name = "hackbot-runtime", extras = ["claude-sdk", "phabricator"], editable = "libs/hackbot-runtime" },
     { name = "mcp", specifier = ">=1.0.0" },
+    { name = "moz-agent-tools", extras = ["bugzilla", "firefox"], editable = "libs/agent-tools" },
     { name = "requests" },
     { name = "starlette", specifier = ">=0.36.0" },
     { name = "tenacity", marker = "extra == 'eval'" },
@@ -2551,11 +2507,11 @@ provides-extras = ["eval"]
 name = "hackbot-agent-dataset-eval"
 source = { editable = "agents/dataset-eval" }
 dependencies = [
-    { name = "agent-tools", extra = ["firefox"] },
     { name = "anthropic" },
     { name = "claude-agent-sdk" },
     { name = "deepseek-harness-runtime-bin" },
     { name = "hackbot-runtime", extra = ["claude-sdk"] },
+    { name = "moz-agent-tools", extra = ["firefox"] },
     { name = "openai-codex" },
     { name = "pydantic-settings" },
     { name = "starlette" },
@@ -2569,11 +2525,11 @@ a11y = [
 
 [package.metadata]
 requires-dist = [
-    { name = "agent-tools", extras = ["firefox"], editable = "libs/agent-tools" },
     { name = "anthropic" },
     { name = "claude-agent-sdk", specifier = ">=0.2.165" },
     { name = "deepseek-harness-runtime-bin", specifier = "==0.2.2rc2" },
     { name = "hackbot-runtime", extras = ["claude-sdk"], editable = "libs/hackbot-runtime" },
+    { name = "moz-agent-tools", extras = ["firefox"], editable = "libs/agent-tools" },
     { name = "openai-codex", specifier = ">=0.168.0" },
     { name = "pydantic-settings" },
     { name = "pygobject", marker = "extra == 'a11y'", specifier = ">=3.52" },
@@ -2586,11 +2542,11 @@ provides-extras = ["a11y"]
 name = "hackbot-agent-frontend-triage"
 source = { editable = "agents/frontend-triage" }
 dependencies = [
-    { name = "agent-tools", extra = ["bugzilla", "searchfox", "vcs"] },
     { name = "bugzilla-client" },
     { name = "claude-agent-sdk" },
     { name = "hackbot-runtime", extra = ["claude-sdk"] },
     { name = "mcp" },
+    { name = "moz-agent-tools", extra = ["bugzilla", "searchfox", "vcs"] },
     { name = "starlette" },
     { name = "uvicorn" },
 ]
@@ -2603,11 +2559,11 @@ dev = [
 
 [package.metadata]
 requires-dist = [
-    { name = "agent-tools", extras = ["bugzilla", "searchfox", "vcs"], editable = "libs/agent-tools" },
     { name = "bugzilla-client", editable = "libs/bugzilla-client" },
     { name = "claude-agent-sdk", specifier = ">=0.2.165" },
     { name = "hackbot-runtime", extras = ["claude-sdk"], editable = "libs/hackbot-runtime" },
     { name = "mcp", specifier = ">=1.0.0" },
+    { name = "moz-agent-tools", extras = ["bugzilla", "searchfox", "vcs"], editable = "libs/agent-tools" },
     { name = "pytest", marker = "extra == 'dev'", specifier = ">=8.0.0" },
     { name = "pytest-asyncio", marker = "extra == 'dev'", specifier = ">=0.23.0" },
     { name = "starlette", specifier = ">=0.36.0" },
@@ -2619,12 +2575,12 @@ provides-extras = ["dev"]
 name = "hackbot-agent-gecko-triage"
 source = { editable = "agents/gecko-triage" }
 dependencies = [
-    { name = "agent-tools", extra = ["bugzilla", "searchfox", "vcs"] },
     { name = "bugzilla-client" },
     { name = "claude-agent-sdk" },
     { name = "hackbot-runtime", extra = ["claude-sdk"] },
     { name = "jinja2" },
     { name = "mcp" },
+    { name = "moz-agent-tools", extra = ["bugzilla", "searchfox", "vcs"] },
     { name = "starlette" },
     { name = "uvicorn" },
 ]
@@ -2637,12 +2593,12 @@ dev = [
 
 [package.metadata]
 requires-dist = [
-    { name = "agent-tools", extras = ["bugzilla", "searchfox", "vcs"], editable = "libs/agent-tools" },
     { name = "bugzilla-client", editable = "libs/bugzilla-client" },
     { name = "claude-agent-sdk", specifier = ">=0.2.165" },
     { name = "hackbot-runtime", extras = ["claude-sdk"], editable = "libs/hackbot-runtime" },
     { name = "jinja2", specifier = ">=3.1" },
     { name = "mcp", specifier = ">=1.0.0" },
+    { name = "moz-agent-tools", extras = ["bugzilla", "searchfox", "vcs"], editable = "libs/agent-tools" },
     { name = "pytest", marker = "extra == 'dev'", specifier = ">=8.0.0" },
     { name = "pytest-asyncio", marker = "extra == 'dev'", specifier = ">=0.23.0" },
     { name = "starlette", specifier = ">=0.36.0" },
@@ -2654,11 +2610,11 @@ provides-extras = ["dev"]
 name = "hackbot-agent-perf-triage"
 source = { editable = "agents/perf-triage" }
 dependencies = [
-    { name = "agent-tools", extra = ["bugzilla"] },
     { name = "bugzilla-client" },
     { name = "claude-agent-sdk" },
     { name = "hackbot-runtime", extra = ["claude-sdk"] },
     { name = "mcp" },
+    { name = "moz-agent-tools", extra = ["bugzilla"] },
     { name = "performance-triage-calculator" },
     { name = "pydantic" },
 ]
@@ -2672,11 +2628,11 @@ dev = [
 
 [package.metadata]
 requires-dist = [
-    { name = "agent-tools", extras = ["bugzilla"], editable = "libs/agent-tools" },
     { name = "bugzilla-client", editable = "libs/bugzilla-client" },
     { name = "claude-agent-sdk", specifier = ">=0.1.30" },
     { name = "hackbot-runtime", extras = ["claude-sdk"], editable = "libs/hackbot-runtime" },
     { name = "mcp", specifier = ">=1.0.0" },
+    { name = "moz-agent-tools", extras = ["bugzilla"], editable = "libs/agent-tools" },
     { name = "performance-triage-calculator", git = "https://github.com/mozilla/performance-triage-calculator?rev=53c8dcf4ab84750d6d9a423f90823b4e5275bfaa" },
     { name = "pydantic", specifier = ">=2" },
     { name = "pytest", marker = "extra == 'dev'", specifier = ">=8.0.0" },
@@ -2709,20 +2665,20 @@ requires-dist = [
 name = "hackbot-agent-test-repair"
 source = { editable = "agents/test-repair" }
 dependencies = [
-    { name = "agent-tools", extra = ["bugzilla"] },
     { name = "claude-agent-sdk" },
     { name = "hackbot-runtime", extra = ["claude-sdk", "phabricator"] },
     { name = "mcp" },
+    { name = "moz-agent-tools", extra = ["bugzilla"] },
     { name = "mozci" },
     { name = "requests" },
 ]
 
 [package.metadata]
 requires-dist = [
-    { name = "agent-tools", extras = ["bugzilla"], editable = "libs/agent-tools" },
     { name = "claude-agent-sdk", specifier = ">=0.2.165" },
     { name = "hackbot-runtime", extras = ["claude-sdk", "phabricator"], editable = "libs/hackbot-runtime" },
     { name = "mcp", specifier = ">=1.0.0" },
+    { name = "moz-agent-tools", extras = ["bugzilla"], editable = "libs/agent-tools" },
     { name = "mozci", specifier = "~=2.6.7" },
     { name = "requests" },
 ]
@@ -2731,29 +2687,29 @@ requires-dist = [
 name = "hackbot-agent-test-repair-fix"
 source = { editable = "agents/test-repair-fix" }
 dependencies = [
-    { name = "agent-tools", extra = ["bugzilla", "firefox"] },
     { name = "claude-agent-sdk" },
     { name = "hackbot-agent-test-repair" },
     { name = "hackbot-runtime", extra = ["claude-sdk", "phabricator"] },
+    { name = "moz-agent-tools", extra = ["bugzilla", "firefox"] },
 ]
 
 [package.metadata]
 requires-dist = [
-    { name = "agent-tools", extras = ["bugzilla", "firefox"], editable = "libs/agent-tools" },
     { name = "claude-agent-sdk", specifier = ">=0.2.165" },
     { name = "hackbot-agent-test-repair", editable = "agents/test-repair" },
     { name = "hackbot-runtime", extras = ["claude-sdk", "phabricator"], editable = "libs/hackbot-runtime" },
+    { name = "moz-agent-tools", extras = ["bugzilla", "firefox"], editable = "libs/agent-tools" },
 ]
 
 [[package]]
 name = "hackbot-agent-uplift-resolve"
 source = { editable = "agents/uplift-resolve" }
 dependencies = [
-    { name = "agent-tools", extra = ["bugzilla", "searchfox", "vcs"] },
     { name = "bugzilla-client" },
     { name = "claude-agent-sdk" },
     { name = "hackbot-runtime", extra = ["claude-sdk"] },
     { name = "mcp" },
+    { name = "moz-agent-tools", extra = ["bugzilla", "searchfox", "vcs"] },
     { name = "phabricator-client" },
     { name = "phabricator-proxy" },
     { name = "pydantic-settings" },
@@ -2769,11 +2725,11 @@ test = [
 
 [package.metadata]
 requires-dist = [
-    { name = "agent-tools", extras = ["bugzilla", "searchfox", "vcs"], editable = "libs/agent-tools" },
     { name = "bugzilla-client", editable = "libs/bugzilla-client" },
     { name = "claude-agent-sdk", specifier = ">=0.1.30" },
     { name = "hackbot-runtime", extras = ["claude-sdk"], editable = "libs/hackbot-runtime" },
     { name = "mcp", specifier = ">=1.0.0" },
+    { name = "moz-agent-tools", extras = ["bugzilla", "searchfox", "vcs"], editable = "libs/agent-tools" },
     { name = "phabricator-client", editable = "libs/phabricator-client" },
     { name = "phabricator-proxy", editable = "libs/phabricator-proxy" },
     { name = "pydantic-settings" },
@@ -2962,10 +2918,10 @@ name = "hackbot-runtime"
 version = "0.1.0"
 source = { editable = "libs/hackbot-runtime" }
 dependencies = [
-    { name = "agent-tools" },
     { name = "google-auth" },
     { name = "google-cloud-storage" },
     { name = "httpx" },
+    { name = "moz-agent-tools" },
     { name = "phabricator-client" },
     { name = "pydantic-settings" },
     { name = "requests" },
@@ -2976,15 +2932,15 @@ dependencies = [
 
 [package.optional-dependencies]
 claude-sdk = [
-    { name = "agent-tools", extra = ["claude-sdk"] },
     { name = "claude-agent-sdk" },
+    { name = "moz-agent-tools", extra = ["claude-sdk"] },
 ]
 codex-sdk = [
-    { name = "agent-tools", extra = ["mcp-server"] },
+    { name = "moz-agent-tools", extra = ["mcp-server"] },
     { name = "openai-codex" },
 ]
 mcp-server = [
-    { name = "agent-tools", extra = ["mcp-server"] },
+    { name = "moz-agent-tools", extra = ["mcp-server"] },
 ]
 phabricator = [
     { name = "mozphab" },
@@ -2992,14 +2948,14 @@ phabricator = [
 
 [package.metadata]
 requires-dist = [
-    { name = "agent-tools", editable = "libs/agent-tools" },
-    { name = "agent-tools", extras = ["claude-sdk"], marker = "extra == 'claude-sdk'", editable = "libs/agent-tools" },
-    { name = "agent-tools", extras = ["mcp-server"], marker = "extra == 'codex-sdk'", editable = "libs/agent-tools" },
-    { name = "agent-tools", extras = ["mcp-server"], marker = "extra == 'mcp-server'", editable = "libs/agent-tools" },
     { name = "claude-agent-sdk", marker = "extra == 'claude-sdk'", specifier = ">=0.1.30" },
     { name = "google-auth", specifier = ">=2.0.0" },
     { name = "google-cloud-storage", specifier = ">=2.16.0" },
     { name = "httpx", specifier = ">=0.26.0" },
+    { name = "moz-agent-tools", editable = "libs/agent-tools" },
+    { name = "moz-agent-tools", extras = ["claude-sdk"], marker = "extra == 'claude-sdk'", editable = "libs/agent-tools" },
+    { name = "moz-agent-tools", extras = ["mcp-server"], marker = "extra == 'codex-sdk'", editable = "libs/agent-tools" },
+    { name = "moz-agent-tools", extras = ["mcp-server"], marker = "extra == 'mcp-server'", editable = "libs/agent-tools" },
     { name = "mozphab", marker = "extra == 'phabricator'", specifier = "==2.15.3" },
     { name = "openai-codex", marker = "extra == 'codex-sdk'", specifier = ">=0.163.0" },
     { name = "phabricator-client", editable = "libs/phabricator-client" },
@@ -4292,6 +4248,50 @@ sdist = { url = "https://files.pythonhosted.org/packages/de/1d/f4da6f02cdffe04d6
 wheels = [
     { url = "https://files.pythonhosted.org/packages/e8/3d/1087453384dbde46a8c7f9356eead2c58be8a7bf156bca40243377c85715/more_itertools-11.1.0-py3-none-any.whl", hash = "sha256:4b65538ae22f6fed0ce4874efd317463a7489796a0939fa66824dd542125a192", size = 72226, upload-time = "2026-05-22T14:14:28.824Z" },
 ]
+
+[[package]]
+name = "moz-agent-tools"
+version = "0.1.0"
+source = { editable = "libs/agent-tools" }
+dependencies = [
+    { name = "pydantic" },
+]
+
+[package.optional-dependencies]
+bugzilla = [
+    { name = "bugzilla-client" },
+]
+claude-sdk = [
+    { name = "claude-agent-sdk" },
+]
+firefox = [
+    { name = "grizzly-framework" },
+    { name = "prefpicker" },
+]
+mcp-server = [
+    { name = "fastmcp" },
+    { name = "uvicorn" },
+]
+searchfox = [
+    { name = "searchfox" },
+]
+vcs = [
+    { name = "httpx" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "bugzilla-client", marker = "extra == 'bugzilla'", editable = "libs/bugzilla-client" },
+    { name = "claude-agent-sdk", marker = "extra == 'claude-sdk'", specifier = ">=0.1.30" },
+    { name = "fastmcp", marker = "extra == 'mcp-server'", specifier = ">=3.4.0" },
+    { name = "grizzly-framework", marker = "extra == 'firefox'" },
+    { name = "httpx", marker = "extra == 'vcs'" },
+    { name = "prefpicker", marker = "extra == 'firefox'" },
+    { name = "pydantic", specifier = ">=2.6.0" },
+    { name = "searchfox", marker = "extra == 'searchfox'", specifier = ">=0.20.3" },
+    { name = "uvicorn", marker = "extra == 'mcp-server'" },
+]
+provides-extras = ["bugzilla", "firefox", "claude-sdk", "mcp-server", "searchfox", "vcs"]
 
 [[package]]
 name = "moz-testrail-client"
