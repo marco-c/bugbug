@@ -55,33 +55,41 @@ def get_commit_map(
 
 
 def _get_cost(config: str) -> int:
+    # Configurations on cloud workers are ordered by machine time, configurations on
+    # hardware workers are more expensive and ordered by the size of their pool.
     costs = [
         (("build", "opt"), 1),
         (("build", "debug"), 2),
         (("build", "plain"), 3),
         (("linux2404-64", "opt"), 2),
         (("linux2404-64", "debug"), 3),
-        (("linux1804-64", "opt"), 4),
-        (("linux1804-64", "debug"), 5),
-        (("linux2204-64", "opt"), 4),
-        (("linux2204-64", "debug"), 5),
+        (("linux2204-64-wayland", "opt"), 4),
+        (("linux2204-64-wayland", "debug"), 5),
         (("windows11", "opt"), 6),
         (("windows11", "debug"), 7),
-        (("windows10", "opt"), 8),
-        (("windows10", "debug"), 9),
-        (("android-em", "opt"), 10),
-        (("android-em", "debug"), 11),
-        (("mac", "opt"), 12),
-        (("mac", "debug"), 13),
-        (("asan", "opt"), 14),
-        (("asan", "debug"), 15),
-        (("linux1804-32", "opt"), 16),
-        (("linux1804-32", "debug"), 17),
-        (("android-hw", "opt"), 18),
-        (("android-hw", "debug"), 19),
-        (("tsan", "opt"), 20),
-        (("tsan", "debug"), 21),
-        (("test-linux1804-64-qr/opt-*",), 1),
+        (("asan", "opt"), 8),
+        (("asan", "debug"), 9),
+        (("windows10", "opt"), 10),
+        (("windows10", "debug"), 11),
+        (("android-em", "opt"), 12),
+        (("android-em", "debug"), 13),
+        # Windows ASan configs have no build type in their name, but are opt.
+        (("windows", "asan"), 14),
+        (("tsan", "opt"), 15),
+        (("tsan", "debug"), 16),
+        (("macosx1500-aarch64/", "opt"), 17),
+        (("macosx1500-aarch64/", "debug"), 18),
+        (("macosx1470-64", "opt"), 19),
+        (("macosx1470-64", "debug"), 20),
+        # Windows 11 24H2 opt runs on hardware workers, 25H2 on VMs.
+        (("windows11-64-24h2", "opt"), 21),
+        (("macosx1015-64", "opt"), 22),
+        (("macosx1015-64", "debug"), 23),
+        (("android-hw", "opt"), 24),
+        (("android-hw", "debug"), 25),
+        (("macosx1500-aarch64-vms", "opt"), 26),
+        (("macosx1500-aarch64-vms", "debug"), 27),
+        (("windows11-64-24h2-hw-ref",), 28),
     ]
 
     for substrings, cost in reversed(costs):
