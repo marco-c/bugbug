@@ -6,14 +6,14 @@ requires-python = ">=3.14"
 dependencies = [
     "fastapi>=0.109.0",
     "httpx>=0.26.0",
-    "phabricator-client",
+    "moz-phabricator-client",
 ]
 
 [project.optional-dependencies]
 dev = ["pytest>=8.0.0", "pytest-asyncio>=0.23.0"]
 
 [tool.uv.sources]
-phabricator-client = { workspace = true }
+moz-phabricator-client = { workspace = true }
 
 [build-system]
 requires = ["hatchling"]

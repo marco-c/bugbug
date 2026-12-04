@@ -9,7 +9,7 @@ dependencies = [
     "bugzilla-client",
     "claude-agent-sdk>=0.1.30",
     "mcp>=1.0.0",
-    "phabricator-client",
+    "moz-phabricator-client",
     "phabricator-proxy",
     "pydantic-settings",
     "starlette",
@@ -26,7 +26,7 @@ test = [
 hackbot-runtime = { workspace = true }
 moz-agent-tools = { workspace = true }
 bugzilla-client = { workspace = true }
-phabricator-client = { workspace = true }
+moz-phabricator-client = { workspace = true }
 phabricator-proxy = { workspace = true }
 
 [tool.pytest.ini_options]

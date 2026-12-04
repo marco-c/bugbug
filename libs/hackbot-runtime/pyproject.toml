@@ -11,7 +11,7 @@ dependencies = [
     "google-cloud-storage>=2.16.0",
     "slack-sdk>=3.27.0",
     "moz-agent-tools",
-    "phabricator-client",
+    "moz-phabricator-client",
     "sentry-sdk>=2.51.0",
     "weave>=0.53.12"
 ]
@@ -27,7 +27,7 @@ phabricator = ["MozPhab==2.15.3"]
 
 [tool.uv.sources]
 moz-agent-tools = { workspace = true }
-phabricator-client = { workspace = true }
+moz-phabricator-client = { workspace = true }
 
 [build-system]
 requires = ["hatchling"]

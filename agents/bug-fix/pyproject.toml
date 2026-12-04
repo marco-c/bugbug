@@ -6,7 +6,7 @@ requires-python = ">=3.14"
 dependencies = [
     "hackbot-runtime[claude-sdk,phabricator]",
     "moz-agent-tools[bugzilla,firefox]",
-    "phabricator-client",
+    "moz-phabricator-client",
     "phabricator-proxy",
     "bugzilla-client",
     "claude-agent-sdk>=0.1.30",
@@ -25,7 +25,7 @@ a11y = ["pygobject>=3.52"]
 hackbot-runtime = { workspace = true }
 moz-agent-tools = { workspace = true }
 bugzilla-client = { workspace = true }
-phabricator-client = { workspace = true }
+moz-phabricator-client = { workspace = true }
 phabricator-proxy = { workspace = true }
 
 [build-system]

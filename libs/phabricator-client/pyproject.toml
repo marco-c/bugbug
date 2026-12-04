@@ -1,5 +1,5 @@
 [project]
-name = "phabricator-client"
+name = "moz-phabricator-client"
 version = "0.1.0"
 description = "Small shared Phabricator Conduit client (httpx-based)"
 requires-python = ">=3.14"

@@ -31,7 +31,7 @@ dependencies = [
     "python-multipart>=0.0.9",
     "hackbot-client",
     "lando-client",
-    "phabricator-client",
+    "moz-phabricator-client",
     "moz-testrail-client",
 ]
 
@@ -48,7 +48,7 @@ dev = [
 hackbot-client = { workspace = true }
 hackbot-runtime = { workspace = true }
 lando-client = { workspace = true }
-phabricator-client = { workspace = true }
+moz-phabricator-client = { workspace = true }
 moz-testrail-client = { workspace = true }
 
 [build-system]

@@ -7,7 +7,7 @@ dependencies = [
     "hackbot-runtime[claude-sdk,phabricator]",
     "moz-agent-tools[bugzilla,firefox]",
     "autowebcompat-tools",
-    "phabricator-client",
+    "moz-phabricator-client",
     "phabricator-proxy",
     "bugzilla-client",
     "claude-agent-sdk>=0.2.165",
@@ -24,7 +24,7 @@ hackbot-runtime = { workspace = true }
 moz-agent-tools = { workspace = true }
 bugzilla-client = { workspace = true }
 autowebcompat-tools = { workspace = true }
-phabricator-client = { workspace = true }
+moz-phabricator-client = { workspace = true }
 phabricator-proxy = { workspace = true }
 
 [build-system]

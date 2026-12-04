@@ -36,8 +36,8 @@ members = [
     "hackbot-runtime",
     "lando-client",
     "moz-agent-tools",
+    "moz-phabricator-client",
     "moz-testrail-client",
-    "phabricator-client",
     "phabricator-proxy",
     "reviewhelper-api",
 ]
@@ -2368,7 +2368,7 @@ dependencies = [
     { name = "hackbot-runtime", extra = ["claude-sdk", "phabricator"] },
     { name = "mcp" },
     { name = "moz-agent-tools", extra = ["bugzilla", "firefox"] },
-    { name = "phabricator-client" },
+    { name = "moz-phabricator-client" },
     { name = "phabricator-proxy" },
     { name = "starlette" },
     { name = "uvicorn" },
@@ -2388,7 +2388,7 @@ requires-dist = [
     { name = "hackbot-runtime", extras = ["claude-sdk", "phabricator"], editable = "libs/hackbot-runtime" },
     { name = "mcp", specifier = ">=1.0.0" },
     { name = "moz-agent-tools", extras = ["bugzilla", "firefox"], editable = "libs/agent-tools" },
-    { name = "phabricator-client", editable = "libs/phabricator-client" },
+    { name = "moz-phabricator-client", editable = "libs/phabricator-client" },
     { name = "phabricator-proxy", editable = "libs/phabricator-proxy" },
     { name = "pytest", marker = "extra == 'dev'", specifier = ">=8.0.0" },
     { name = "pytest-asyncio", marker = "extra == 'dev'", specifier = ">=0.23.0" },
@@ -2434,7 +2434,7 @@ dependencies = [
     { name = "hackbot-runtime", extra = ["claude-sdk", "phabricator"] },
     { name = "mcp" },
     { name = "moz-agent-tools", extra = ["bugzilla", "firefox"] },
-    { name = "phabricator-client" },
+    { name = "moz-phabricator-client" },
     { name = "phabricator-proxy" },
     { name = "starlette" },
     { name = "uvicorn" },
@@ -2456,7 +2456,7 @@ requires-dist = [
     { name = "hackbot-runtime", extras = ["claude-sdk", "phabricator"], editable = "libs/hackbot-runtime" },
     { name = "mcp", specifier = ">=1.0.0" },
     { name = "moz-agent-tools", extras = ["bugzilla", "firefox"], editable = "libs/agent-tools" },
-    { name = "phabricator-client", editable = "libs/phabricator-client" },
+    { name = "moz-phabricator-client", editable = "libs/phabricator-client" },
     { name = "phabricator-proxy", editable = "libs/phabricator-proxy" },
     { name = "pygobject", marker = "extra == 'a11y'", specifier = ">=3.52" },
     { name = "pytest", marker = "extra == 'dev'", specifier = ">=8.0.0" },
@@ -2710,7 +2710,7 @@ dependencies = [
     { name = "hackbot-runtime", extra = ["claude-sdk"] },
     { name = "mcp" },
     { name = "moz-agent-tools", extra = ["bugzilla", "searchfox", "vcs"] },
-    { name = "phabricator-client" },
+    { name = "moz-phabricator-client" },
     { name = "phabricator-proxy" },
     { name = "pydantic-settings" },
     { name = "starlette" },
@@ -2730,7 +2730,7 @@ requires-dist = [
     { name = "hackbot-runtime", extras = ["claude-sdk"], editable = "libs/hackbot-runtime" },
     { name = "mcp", specifier = ">=1.0.0" },
     { name = "moz-agent-tools", extras = ["bugzilla", "searchfox", "vcs"], editable = "libs/agent-tools" },
-    { name = "phabricator-client", editable = "libs/phabricator-client" },
+    { name = "moz-phabricator-client", editable = "libs/phabricator-client" },
     { name = "phabricator-proxy", editable = "libs/phabricator-proxy" },
     { name = "pydantic-settings" },
     { name = "pytest", marker = "extra == 'test'", specifier = ">=8" },
@@ -2761,8 +2761,8 @@ dependencies = [
     { name = "httpx" },
     { name = "lando-client" },
     { name = "markdown2" },
+    { name = "moz-phabricator-client" },
     { name = "moz-testrail-client" },
-    { name = "phabricator-client" },
     { name = "pydantic" },
     { name = "pydantic-settings" },
     { name = "python-multipart" },
@@ -2804,8 +2804,8 @@ requires-dist = [
     { name = "httpx", marker = "extra == 'dev'", specifier = ">=0.26.0" },
     { name = "lando-client", editable = "libs/lando-client" },
     { name = "markdown2", specifier = ">=2.4.0" },
+    { name = "moz-phabricator-client", editable = "libs/phabricator-client" },
     { name = "moz-testrail-client", editable = "libs/testrail-client" },
-    { name = "phabricator-client", editable = "libs/phabricator-client" },
     { name = "pydantic", specifier = ">=2.13.0" },
     { name = "pydantic-settings", specifier = ">=2.13.0" },
     { name = "pytest", marker = "extra == 'dev'", specifier = ">=8.0.0" },
@@ -2922,7 +2922,7 @@ dependencies = [
     { name = "google-cloud-storage" },
     { name = "httpx" },
     { name = "moz-agent-tools" },
-    { name = "phabricator-client" },
+    { name = "moz-phabricator-client" },
     { name = "pydantic-settings" },
     { name = "requests" },
     { name = "sentry-sdk" },
@@ -2956,9 +2956,9 @@ requires-dist = [
     { name = "moz-agent-tools", extras = ["claude-sdk"], marker = "extra == 'claude-sdk'", editable = "libs/agent-tools" },
     { name = "moz-agent-tools", extras = ["mcp-server"], marker = "extra == 'codex-sdk'", editable = "libs/agent-tools" },
     { name = "moz-agent-tools", extras = ["mcp-server"], marker = "extra == 'mcp-server'", editable = "libs/agent-tools" },
+    { name = "moz-phabricator-client", editable = "libs/phabricator-client" },
     { name = "mozphab", marker = "extra == 'phabricator'", specifier = "==2.15.3" },
     { name = "openai-codex", marker = "extra == 'codex-sdk'", specifier = ">=0.163.0" },
-    { name = "phabricator-client", editable = "libs/phabricator-client" },
     { name = "pydantic-settings", specifier = ">=2.1.0" },
     { name = "requests", specifier = ">=2.32.0" },
     { name = "sentry-sdk", specifier = ">=2.51.0" },
@@ -4294,6 +4294,30 @@ requires-dist = [
 provides-extras = ["bugzilla", "firefox", "claude-sdk", "mcp-server", "searchfox", "vcs"]
 
 [[package]]
+name = "moz-phabricator-client"
+version = "0.1.0"
+source = { editable = "libs/phabricator-client" }
+dependencies = [
+    { name = "httpx" },
+    { name = "pydantic-settings" },
+]
+
+[package.optional-dependencies]
+dev = [
+    { name = "pytest" },
+    { name = "pytest-asyncio" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "httpx", specifier = ">=0.26.0" },
+    { name = "pydantic-settings", specifier = ">=2.1.0" },
+    { name = "pytest", marker = "extra == 'dev'", specifier = ">=8.0.0" },
+    { name = "pytest-asyncio", marker = "extra == 'dev'", specifier = ">=0.23.0" },
+]
+provides-extras = ["dev"]
+
+[[package]]
 name = "moz-testrail-client"
 version = "0.1.0"
 source = { editable = "libs/testrail-client" }
@@ -5051,37 +5075,13 @@ version = "0.1.0"
 source = { git = "https://github.com/mozilla/performance-triage-calculator?rev=53c8dcf4ab84750d6d9a423f90823b4e5275bfaa#53c8dcf4ab84750d6d9a423f90823b4e5275bfaa" }
 
 [[package]]
-name = "phabricator-client"
-version = "0.1.0"
-source = { editable = "libs/phabricator-client" }
-dependencies = [
-    { name = "httpx" },
-    { name = "pydantic-settings" },
-]
-
-[package.optional-dependencies]
-dev = [
-    { name = "pytest" },
-    { name = "pytest-asyncio" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "httpx", specifier = ">=0.26.0" },
-    { name = "pydantic-settings", specifier = ">=2.1.0" },
-    { name = "pytest", marker = "extra == 'dev'", specifier = ">=8.0.0" },
-    { name = "pytest-asyncio", marker = "extra == 'dev'", specifier = ">=0.23.0" },
-]
-provides-extras = ["dev"]
-
-[[package]]
 name = "phabricator-proxy"
 version = "0.1.0"
 source = { editable = "libs/phabricator-proxy" }
 dependencies = [
     { name = "fastapi" },
     { name = "httpx" },
-    { name = "phabricator-client" },
+    { name = "moz-phabricator-client" },
 ]
 
 [package.optional-dependencies]
@@ -5094,7 +5094,7 @@ dev = [
 requires-dist = [
     { name = "fastapi", specifier = ">=0.109.0" },
     { name = "httpx", specifier = ">=0.26.0" },
-    { name = "phabricator-client", editable = "libs/phabricator-client" },
+    { name = "moz-phabricator-client", editable = "libs/phabricator-client" },
     { name = "pytest", marker = "extra == 'dev'", specifier = ">=8.0.0" },
     { name = "pytest-asyncio", marker = "extra == 'dev'", specifier = ">=0.23.0" },
 ]
