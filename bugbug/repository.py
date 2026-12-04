@@ -1738,9 +1738,9 @@ def download_commits(
     commit_dicts = tuple(commit.to_dict() for commit in commits)
 
     set_commit_coverage(commit_dicts)
-    set_git_hash(commit_dicts)
-
     if save:
+        # The git hash is only stored in the DB, it isn't used by the callers.
+        set_git_hash(commit_dicts)
         db.append(COMMITS_DB, commit_dicts)
 
     return tuple(
