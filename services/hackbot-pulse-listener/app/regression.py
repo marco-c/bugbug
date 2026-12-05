@@ -19,7 +19,7 @@ from mozci import config as mozci_config
 from mozci.errors import ParentPushNotFound
 from mozci.push import MAX_DEPTH, Push
 
-from app import treeherder
+from app import taskcluster, treeherder
 
 logger = logging.getLogger(__name__)
 
@@ -74,7 +74,9 @@ def _label_status(project: str, rev: str, label: str):
     return None
 
 
-def _group_status(project: str, rev: str, config: tuple[str, str], group: str):
+def _group_status(
+    project: str, rev: str, config: tuple[str, str], group: str, suite: str | None
+):
     """'passed'/'failed'/_PENDING/None for a test group on a push, in one config.
 
     Only this configuration's runs are consulted, so a manifest already broken on
@@ -87,14 +89,19 @@ def _group_status(project: str, rev: str, config: tuple[str, str], group: str):
     going: deferring on that spent the whole MAX_WAIT_SECONDS and then failed open.
     The cost is that an ancestor whose failure was itself intermittent now reads as
     inherited, so such a failure is skipped rather than investigated.
+
+    A settled run of `suite` that Treeherder has no results for is read through
+    mozci, from its errorsummary.
     """
     jobs = treeherder.config_jobs(project, rev, *config)
     results = treeherder.group_results(project, rev)
-    recorded = [
-        results[job["task_id"]][group]
-        for job in jobs
-        if group in (results.get(job["task_id"]) or {})
-    ]
+    recorded = []
+    for job in jobs:
+        groups = results.get(job["task_id"])
+        if groups is None and _runs_suite(job, suite):
+            groups = _task_group_results(project, rev, job)
+        if groups and group in groups:
+            recorded.append(groups[group])
     if any(recorded):
         return "passed"
     if recorded:
@@ -105,6 +112,25 @@ def _group_status(project: str, rev: str, config: tuple[str, str], group: str):
     # Nothing recorded for the group: this push never ran it (coalesced, or the
     # manifest was chunked into another task).
     return None
+
+
+def _runs_suite(job: dict, suite: str | None) -> bool:
+    return (
+        suite is not None
+        and job.get("label") is not None
+        and unchunked(job["label"]) == suite
+        and not _unsettled([job])
+    )
+
+
+def _task_group_results(project: str, rev: str, job: dict) -> dict[str, bool] | None:
+    try:
+        return taskcluster.group_results(project, rev, job["task_id"], job["label"])
+    except Exception:
+        logger.warning(
+            "Could not read the group results of task %s", job["task_id"], exc_info=True
+        )
+        return None
 
 
 def _classify(
@@ -378,12 +404,16 @@ def new_test_failures(
     config: tuple[str, str],
     groups: list[str],
     should_abort=None,
+    label: str | None = None,
 ) -> set[str]:
     """The failing groups this push introduced, for one configuration.
 
     `config` is (platform, platform_option). With no configuration to compare
-    against, every group is reported as new rather than silently dropped.
+    against, every group is reported as new rather than silently dropped. `label` is
+    the failing task's, whose suite is read from errorsummaries where Treeherder has
+    no results.
     """
+    suite = unchunked(label) if label else None
     if not all(config):
         logger.info(
             "No configuration for %s; running agent -- %s",
@@ -394,7 +424,7 @@ def new_test_failures(
     return _await_new_failures(
         project,
         rev,
-        lambda ancestor, group: _group_status(project, ancestor, config, group),
+        lambda ancestor, group: _group_status(project, ancestor, config, group, suite),
         groups,
         "group",
         should_abort,

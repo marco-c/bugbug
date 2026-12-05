@@ -16,11 +16,11 @@ def test_get_config_specific_groups(
         [dict[str, float], dict[str, float]], None
     ],
 ) -> None:
-    assert models.get_config_specific_groups("test-linux1804-64/opt-*") == "OK"
+    assert models.get_config_specific_groups("test-linux2404-64/opt-*") == "OK"
 
     # Assert the test selection result is stored in Redis.
     value = models.redis.get(
-        "bugbug:job_result:get_config_specific_groups:test-linux1804-64/opt-*"
+        "bugbug:job_result:get_config_specific_groups:test-linux2404-64/opt-*"
     )
     assert value is not None
     result = orjson.loads(zstandard.ZstdDecompressor().decompress(value))

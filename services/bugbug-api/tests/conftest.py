@@ -322,7 +322,7 @@ def mock_component_taskcluster_artifact() -> None:
 
 MOCK_KNOWN_TASKS = [
     "prova",
-    "test-linux1804-64/opt-mochitest-1",
+    "test-linux2404-64/opt-mochitest-1",
     "test-windows10/debug-mochitest-1",
     "test-windows10/opt-mochitest-2",
 ]
@@ -330,8 +330,8 @@ MOCK_KNOWN_TASKS = [
 
 # The test tasks among which configs are selected (see boot.get_config_selection_tasks).
 MOCK_CONFIG_SELECTION_TASKS = {
-    "test-linux1804-64/opt-mochitest": {
-        "config": "test-linux1804-64/opt-*",
+    "test-linux2404-64/opt-mochitest": {
+        "config": "test-linux2404-64/opt-*",
         "manifests": ["test-group1", "test-group2"],
     },
     "test-windows10/debug-mochitest": {
@@ -417,17 +417,17 @@ def mock_get_config_specific_groups(
 
     failing_together = test_scheduling.get_failing_together_db("config_group", False)
     failing_together[b"$ALL_CONFIGS$"] = pickle.dumps(
-        ["test-linux1804-64/opt-*", "test-windows10/debug-*", "test-windows10/opt-*"]
+        ["test-linux2404-64/opt-*", "test-windows10/debug-*", "test-windows10/opt-*"]
     )
     failing_together[b"$CONFIGS_BY_GROUP$"] = pickle.dumps(
         {
             "test-group1": {
-                "test-linux1804-64/opt-*",
+                "test-linux2404-64/opt-*",
                 "test-windows10/debug-*",
                 "test-windows10/opt-*",
             },
             "test-group2": {
-                "test-linux1804-64/opt-*",
+                "test-linux2404-64/opt-*",
                 "test-windows10/debug-*",
                 "test-windows10/opt-*",
             },
@@ -435,7 +435,7 @@ def mock_get_config_specific_groups(
     )
     failing_together[b"test-group1"] = pickle.dumps(
         {
-            "test-linux1804-64/opt-*": {
+            "test-linux2404-64/opt-*": {
                 "test-windows10/debug-*": (1.0, 0.0),
                 "test-windows10/opt-*": (1.0, 0.0),
             },
@@ -461,11 +461,11 @@ def mock_schedule_tests_classify(
         past_failures_data = test_scheduling.PastFailures(granularity, False)
         past_failures_data.push_num = 1
         past_failures_data.all_runnables = [
-            "test-linux1804-64-opt-label1",
-            "test-linux1804-64-opt-label2",
+            "test-linux2404-64-opt-label1",
+            "test-linux2404-64-opt-label2",
             "test-group1",
             "test-group2",
-            "test-linux1804-64/opt",
+            "test-linux2404-64/opt",
             "test-windows10/opt",
         ]
         past_failures_data.close()
@@ -474,7 +474,7 @@ def mock_schedule_tests_classify(
         test_scheduling.close_failing_together_db("label")
 
     failing_together = test_scheduling.get_failing_together_db("label", False)
-    failing_together[b"test-linux1804-64/opt"] = pickle.dumps(
+    failing_together[b"test-linux2404-64/opt"] = pickle.dumps(
         {
             "test-windows10/opt": (0.1, 1.0),
         }
@@ -486,17 +486,17 @@ def mock_schedule_tests_classify(
 
     failing_together = test_scheduling.get_failing_together_db("config_group", False)
     failing_together[b"$ALL_CONFIGS$"] = pickle.dumps(
-        ["test-linux1804-64/opt", "test-windows10/debug", "test-windows10/opt"]
+        ["test-linux2404-64/opt", "test-windows10/debug", "test-windows10/opt"]
     )
     failing_together[b"$CONFIGS_BY_GROUP$"] = pickle.dumps(
         {
             "test-group1": {
-                "test-linux1804-64/opt",
+                "test-linux2404-64/opt",
                 "test-windows10/debug",
                 "test-windows10/opt",
             },
             "test-group2": {
-                "test-linux1804-64/opt",
+                "test-linux2404-64/opt",
                 "test-windows10/debug",
                 "test-windows10/opt",
             },
@@ -504,7 +504,7 @@ def mock_schedule_tests_classify(
     )
     failing_together[b"test-group1"] = pickle.dumps(
         {
-            "test-linux1804-64/opt": {
+            "test-linux2404-64/opt": {
                 "test-windows10/debug": (1.0, 0.0),
                 "test-windows10/opt": (1.0, 1.0),
             },

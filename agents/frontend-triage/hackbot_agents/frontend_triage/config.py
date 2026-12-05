@@ -216,7 +216,7 @@ TRIAGE_SCOPE = (
         ),
     ),
     # Site Permissions and Data Sanitization are triaged by the same team, so they share a
-    # channel, the way the installer and the updater do below.
+    # channel.
     ScopedComponent(
         "Toolkit",
         "Data Sanitization",
@@ -273,7 +273,7 @@ TRIAGE_SCOPE = (
             "shutdownhang from a reporter who has clear-on-shutdown enabled localizes "
             "here rather than in the crash reporter.\n\n"
             "**Coverage is good, so an empty `relevant_tests` is almost always wrong "
-            "here** -- the opposite of Installer. 23 files in "
+            "here**. 23 files in "
             "`browser/base/content/test/sanitize/`, 39 under "
             "`toolkit/components/cleardata/tests/` across xpcshell, browser and "
             "marionette, and `browser/modules/test/unit/test_Sanitizer_interrupted_v2.js` "

@@ -47,7 +47,7 @@ def test_schedule_commits_from_db(
     result_key = f"bugbug:job_result:schedule_tests:mozilla-central_{rev}"
 
     mock_schedule_tests_classify(
-        {"test-linux1804-64-opt-label1": 0.9}, {"test-group2": 0.9}
+        {"test-linux2404-64-opt-label1": 0.9}, {"test-group2": 0.9}
     )
 
     mined = []
@@ -84,38 +84,38 @@ def test_schedule_commits_from_db(
     [
         # one from label, one from group
         (
-            {"test-linux1804-64-opt-label1": 0.9},
+            {"test-linux2404-64-opt-label1": 0.9},
             {"test-group2": 0.9},
-            {"test-linux1804-64-opt-label1": 0.9},
-            {"test-group2": ["test-linux1804-64/opt-*"]},
+            {"test-linux2404-64-opt-label1": 0.9},
+            {"test-group2": ["test-linux2404-64/opt-*"]},
         ),
         # one from label, none from group
         (
-            {"test-linux1804-64-opt-label1": 0.9},
+            {"test-linux2404-64-opt-label1": 0.9},
             {"test-group2": 0.9},
-            {"test-linux1804-64-opt-label1": 0.9},
-            {"test-group2": ["test-linux1804-64/opt-*"]},
+            {"test-linux2404-64-opt-label1": 0.9},
+            {"test-group2": ["test-linux2404-64/opt-*"]},
         ),
         # none from label, one from group
         (
             {},
             {"test-group1": 0.9},
             {},
-            {"test-group1": ["test-linux1804-64/opt-*"]},
+            {"test-group1": ["test-linux2404-64/opt-*"]},
         ),
         # two from label, one from group
         (
-            {"test-linux1804-64-opt-label1": 0.9, "test-linux1804-64-opt-label2": 0.5},
+            {"test-linux2404-64-opt-label1": 0.9, "test-linux2404-64-opt-label2": 0.5},
             {"test-group2": 0.9},
-            {"test-linux1804-64-opt-label1": 0.9},
-            {"test-group2": ["test-linux1804-64/opt-*"]},
+            {"test-linux2404-64-opt-label1": 0.9},
+            {"test-group2": ["test-linux2404-64/opt-*"]},
         ),
         # two redundant from label, one from group
         (
-            {"test-linux1804-64/opt": 0.9, "test-windows10/opt": 0.8},
+            {"test-linux2404-64/opt": 0.9, "test-windows10/opt": 0.8},
             {"test-group1": 0.9},
-            {"test-linux1804-64/opt": 0.9},
-            {"test-group1": ["test-linux1804-64/opt-*"]},
+            {"test-linux2404-64/opt": 0.9},
+            {"test-group1": ["test-linux2404-64/opt-*"]},
         ),
     ],
 )
@@ -191,7 +191,7 @@ def test_schedule_with_confidence_thresholds(
         rev = hg.log()[0].node.decode("ascii")[:12]
 
     mock_schedule_tests_classify(
-        {"test-linux1804-64-opt-label1": 0.9, "test-linux1804-64-opt-label2": 0.35},
+        {"test-linux2404-64-opt-label1": 0.9, "test-linux2404-64-opt-label2": 0.35},
         {"test-group1": 0.35, "test-group2": 0.2},
     )
 
@@ -220,12 +220,12 @@ def test_schedule_with_confidence_thresholds(
     assert result["confidence_thresholds"] == thresholds
     # Runnables are returned down to the lowest threshold, rather than 0.5.
     assert result["tasks"] == {
-        "test-linux1804-64-opt-label1": 0.9,
-        "test-linux1804-64-opt-label2": 0.35,
+        "test-linux2404-64-opt-label1": 0.9,
+        "test-linux2404-64-opt-label2": 0.35,
     }
     assert result["groups"] == {"test-group1": 0.35}
     # The reduced tasks use the medium and high thresholds.
-    assert result["reduced_tasks"] == {"test-linux1804-64-opt-label1": 0.9}
+    assert result["reduced_tasks"] == {"test-linux2404-64-opt-label1": 0.9}
     assert result["reduced_tasks_higher"] == {}
 
 
@@ -265,19 +265,19 @@ def mock_treeherder_recent_failures() -> None:
             "job_property_names": JOB_PROPERTY_NAMES,
             "results": [
                 # Not classified.
-                [1, "test-linux1804-64-opt-label1", 1, "task1"],
+                [1, "test-linux2404-64-opt-label1", 1, "task1"],
                 # Classified as intermittent.
-                [4, "test-linux1804-64-opt-label2", 1, "task2"],
+                [4, "test-linux2404-64-opt-label2", 1, "task2"],
                 # Classified as infra.
-                [5, "test-linux1804-64/opt", 1, "task5"],
+                [5, "test-linux2404-64/opt", 1, "task5"],
                 # Classified as expected fail.
-                [3, "test-linux1804-64/opt", 1, "task6"],
+                [3, "test-linux2404-64/opt", 1, "task6"],
                 # Not classified, without group results.
-                [1, "test-linux1804-64/opt-mochitest-1", 1, "task7"],
+                [1, "test-linux2404-64/opt-mochitest-1", 1, "task7"],
                 # Not classified, without group results nor test paths.
                 [1, "build-linux64/opt", 1, "task8"],
                 # Not classified, on a WPT task.
-                [1, "test-linux1804-64/opt-web-platform-tests-1", 1, "task9"],
+                [1, "test-linux2404-64/opt-web-platform-tests-1", 1, "task9"],
             ],
             "next": "https://treeherder.mozilla.org/api/jobs/?page=2",
         },
@@ -432,7 +432,7 @@ def test_get_recent_failures(
         "expected): 6 tasks (4 unknown to the model) and 5 manifests (1 unknown to the "
         "model)"
     ) in caplog.messages
-    assert tasks == {"test-linux1804-64-opt-label1", "build-linux64-asan/opt"}
+    assert tasks == {"test-linux2404-64-opt-label1", "build-linux64-asan/opt"}
     assert groups == {
         "test-group1",
         "test-group2",
@@ -513,7 +513,7 @@ def test_schedule_backout(
 
     # The mock models would select these, but they are ignored for backouts.
     mock_schedule_tests_classify(
-        {"test-linux1804-64-opt-label2": 0.9}, {"test-group2": 0.9}
+        {"test-linux2404-64-opt-label2": 0.9}, {"test-group2": 0.9}
     )
 
     def _get_recent_failures(project, r, backedout_node):
@@ -523,7 +523,7 @@ def test_schedule_backout(
             node.decode("ascii"),
             backedout,
         )
-        return {"test-linux1804-64/opt", "test-windows10/opt"}, {"test-group1"}
+        return {"test-linux2404-64/opt", "test-windows10/opt"}, {"test-group1"}
 
     monkeypatch.setattr(models, "_get_recent_failures", _get_recent_failures)
 
@@ -535,7 +535,7 @@ def test_schedule_backout(
     assert value is not None
     result = orjson.loads(zstandard.ZstdDecompressor().decompress(value))
     assert result["tasks"] == {
-        "test-linux1804-64/opt": 1.0,
+        "test-linux2404-64/opt": 1.0,
         "test-windows10/opt": 1.0,
     }
     assert result["groups"] == {"test-group1": 1.0}
@@ -563,7 +563,7 @@ def test_schedule_backout_try(
 
     # The mock models would select these, but they are ignored for backouts.
     mock_schedule_tests_classify(
-        {"test-linux1804-64-opt-label2": 0.9}, {"test-group2": 0.9}
+        {"test-linux2404-64-opt-label2": 0.9}, {"test-group2": 0.9}
     )
 
     def _get_recent_failures(project, r, backedout_node):
@@ -617,7 +617,7 @@ def test_schedule_try(
 
     monkeypatch.setattr(models.repository, "get_stack", get_stack)
 
-    labels_to_choose = {"test-linux1804-64-opt-label1": 0.9}
+    labels_to_choose = {"test-linux2404-64-opt-label1": 0.9}
     groups_to_choose = {"test-group2": 0.9}
     mock_schedule_tests_classify(labels_to_choose, groups_to_choose)
 
@@ -653,7 +653,7 @@ def test_schedule_backout_treeherder_failure(
     )
 
     mock_schedule_tests_classify(
-        {"test-linux1804-64-opt-label2": 0.9}, {"test-group2": 0.9}
+        {"test-linux2404-64-opt-label2": 0.9}, {"test-group2": 0.9}
     )
 
     # Simulate an unexpected response from Treeherder.
@@ -784,7 +784,7 @@ def test_schedule_config_selection_by_level(
     def select_configs(groups, modified_paths, very_likely_groups, used_configs=()):
         calls.append((dict(groups), sorted(used_configs)))
         return {
-            group: ["test-linux1804-64/opt-*"]
+            group: ["test-linux2404-64/opt-*"]
             if group == "test-group1"
             else ["test-windows10/opt-*"]
             for group in groups
@@ -803,10 +803,10 @@ def test_schedule_config_selection_by_level(
     assert result["groups"] == {"test-group1": 0.99, "test-group2": group2_confidence}
     assert calls == [
         ({"test-group1": 0.99}, []),
-        ({"test-group2": group2_confidence}, ["test-linux1804-64/opt-*"]),
+        ({"test-group2": group2_confidence}, ["test-linux2404-64/opt-*"]),
     ]
     assert result["config_groups"] == {
-        "test-group1": ["test-linux1804-64/opt-mochitest"],
+        "test-group1": ["test-linux2404-64/opt-mochitest"],
         "test-group2": ["test-windows10/opt-mochitest"],
     }
 
@@ -832,7 +832,7 @@ def test_schedule_config_groups_with_new_tasks(
                 "backstop": "backstop-rev",
                 "tasks": MOCK_CONFIG_SELECTION_TASKS,
                 "new_tasks": {
-                    "test-linux1804-64/opt-mochitest-renamed": "test-linux1804-64/opt-*"
+                    "test-linux2404-64/opt-mochitest-renamed": "test-linux2404-64/opt-*"
                 },
                 "ignored": [],
                 "unresolved": {},
@@ -845,7 +845,7 @@ def test_schedule_config_groups_with_new_tasks(
         models,
         "select_configs",
         lambda groups, modified_paths, very_likely_groups, used_configs=(): {
-            group: ["test-linux1804-64/opt-*"] for group in groups
+            group: ["test-linux2404-64/opt-*"] for group in groups
         },
     )
 
@@ -856,8 +856,8 @@ def test_schedule_config_groups_with_new_tasks(
     result = orjson.loads(zstandard.ZstdDecompressor().decompress(value))
     assert result["config_groups"] == {
         "test-group1": [
-            "test-linux1804-64/opt-mochitest",
-            "test-linux1804-64/opt-mochitest-renamed",
+            "test-linux2404-64/opt-mochitest",
+            "test-linux2404-64/opt-mochitest-renamed",
         ]
     }
 
@@ -869,7 +869,7 @@ def test_select_configs_never_vetoes_groups(monkeypatch: pytest.MonkeyPatch) -> 
     # restricted (the taskgraph would otherwise remove all of its tasks).
     assert models.select_configs(
         {"test-group2": 0.9, "unknown-group": 0.9}, ["dom/foo.cpp"]
-    ) == {"test-group2": ["test-linux1804-64/opt-*"], "unknown-group": ["*"]}
+    ) == {"test-group2": ["test-linux2404-64/opt-*"], "unknown-group": ["*"]}
 
     # If the selection fails, no group is restricted.
     def fail(*args, **kwargs):
@@ -890,7 +890,7 @@ def test_select_configs_very_likely_and_build_platforms(
     # whatever their risk.
     assert models.select_configs(
         {"test-group1": 0.01}, ["dom/foo.cpp"], ["test-group1"]
-    ) == {"test-group1": ["test-linux1804-64/opt-*", "test-windows10/opt-*"]}
+    ) == {"test-group1": ["test-linux2404-64/opt-*", "test-windows10/opt-*"]}
 
     # A patch only touching files built on Windows only runs groups on Windows configs.
     built = {"windows": ["widget/windows/a.cpp", "dom/foo.cpp"]}
@@ -904,14 +904,14 @@ def test_select_configs_very_likely_and_build_platforms(
     ) == {"test-group1": ["test-windows10/opt-*"]}
     assert models.select_configs(
         {"test-group1": 1.0}, ["dom/foo.cpp"], ["test-group1"]
-    ) == {"test-group1": ["test-linux1804-64/opt-*", "test-windows10/opt-*"]}
+    ) == {"test-group1": ["test-linux2404-64/opt-*", "test-windows10/opt-*"]}
 
 
 def test_filter_tasks_by_platforms() -> None:
     tasks = {
         "build-android-aarch64/opt": 0.9,
         "ui-test-apk-fenix-arm-debug": 0.8,
-        "test-linux1804-64/opt-mochitest-1": 0.7,
+        "test-linux2404-64/opt-mochitest-1": 0.7,
         "build-win64/opt": 0.6,
         "build-ios-sim/debug": 0.5,
         "build-unknown/opt": 0.4,
@@ -992,7 +992,7 @@ diff --git a/test.txt b/test.txt
 """,
     )
 
-    labels_to_choose = {"test-linux1804-64-opt-label1": 0.9}
+    labels_to_choose = {"test-linux2404-64-opt-label1": 0.9}
     groups_to_choose = {"test-group2": 0.9}
     mock_schedule_tests_classify(labels_to_choose, groups_to_choose)
 
@@ -1126,7 +1126,7 @@ def test_schedule_git_try(
 
     monkeypatch.setattr(models.repository, "pull", pull)
 
-    labels_to_choose = {"test-linux1804-64-opt-label1": 0.9}
+    labels_to_choose = {"test-linux2404-64-opt-label1": 0.9}
     groups_to_choose = {"test-group2": 0.9}
     mock_schedule_tests_classify(labels_to_choose, groups_to_choose)
 

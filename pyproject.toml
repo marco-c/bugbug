@@ -157,7 +157,7 @@ exclude = [
 
 [tool.uv.sources]
 hackbot-runtime = { workspace = true }
-agent-tools = { workspace = true }
+moz-agent-tools = { workspace = true }
 torch = [
     { index = "pytorch-cpu", marker = "sys_platform == 'linux' or sys_platform == 'win32'" },
 ]

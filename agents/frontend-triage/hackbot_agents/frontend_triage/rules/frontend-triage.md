@@ -6,8 +6,8 @@ carries the guidance for the one this bug was filed in. That list is not a limit
 user-facing Firefox defect is in scope whether or not its component is on it. See
 `scoping.md`.
 
-Desktop and Android bugs here are usually UI/UX papercuts, documented with a
-**video or screenshot** and steps to reproduce.
+Bugs here are usually UI/UX papercuts, documented with a **video or screenshot** and
+steps to reproduce.
 
 Screenshots you can look at: download one with `download_attachment` and `Read` the
 file. Screen recordings you cannot, because this agent's image has no ffmpeg to pull
@@ -20,20 +20,8 @@ animation or anything else about timing, your confidence is at most medium: the
 code can explain a symptom you have not seen in more than one way, and the
 recording is what tells them apart.
 
-**Install and update bugs look different, and that is not a reason to skip them.**
-An installer or updater bug is normally a _failure_ rather than a papercut: an update
-that did not apply, an install that rolled back, a version that stayed where it was,
-a wrong or unhelpful error dialog, reported with an error or status code, an
-`update.log` or installer log excerpt, and an OS and channel rather than a
-screenshot. Triage those normally: read the log the reporter pasted, map the status
-code to its definition in `toolkit/mozapps/update/common/` or to the NSIS `.nsh` that
-emits it, and localize from there. Missing steps to reproduce is the norm in this area
-and is not by itself grounds to call a bug unactionable. Say what you would need
-instead.
-
 If the bug is a crash, assertion failure, or sanitizer report, this ruleset does not
-apply. Note that and stop. "The installer failed" and "the update did not apply" are
-**not** crash reports. Also stop if the bug is not in user-facing Firefox at all, a
+apply. Note that and stop. Also stop if the bug is not in user-facing Firefox at all, a
 Core, DevTools-internals, or build-system bug, and say which area it looks like.
 
 ## What to produce
@@ -43,9 +31,8 @@ Core, DevTools-internals, or build-system bug, and say which area it looks like.
    the trees and links the in-tree documentation for each one. Read that documentation
    rather than working the structure out from the source; it is written by the people who
    own the code, and it is the copy that stays current. Find the module, the markup or layout,
-   and any relevant pref (often `modules/libpref/init/all.js`, or `app.update.*`
-   for the updater) that governs the behavior. Use the `investigator` subagent for
-   deep searches.
+   and any relevant pref (often `modules/libpref/init/all.js`) that governs the behavior.
+   Use the `investigator` subagent for deep searches.
 2. **Confirm the area is still live.** Check the referenced code/strings still
    exist and aren't already changed by a recent commit. If the bug looks already
    fixed (e.g. cannot reproduce on a newer version per comments, or the code path
@@ -82,7 +69,7 @@ for a teammate who owns the code, not an explanation for a newcomer:
 - **Do not explain how the component is layered** or how data flows through it, beyond the
   one hop that is broken.
 - **Do not explain platform concepts**: preloading, docShells, actors, Redux, Fluent,
-  NSIS, Gecko lifecycle, Android lifecycle. The reader knows them.
+  Gecko lifecycle, Android lifecycle. The reader knows them.
 - **Do not justify the evidence chain.** One link to the line that is wrong is enough; the
   reader will open it.
 
@@ -101,15 +88,17 @@ From a different bug, to show the shape. The paths and line numbers are that bug
 yours.
 
 ```
-[nsUpdateService.sys.mjs]({{searchfox.permalink}}/toolkit/mozapps/update/nsUpdateService.sys.mjs#3410-3428)
-only reaches `#handlePatchFailure` from the apply path, so a partial that fails
-verification during download never falls back to the complete patch
-([#3502]({{searchfox.permalink}}/toolkit/mozapps/update/nsUpdateService.sys.mjs#3502-3515)).
+[Tabbrowser.sys.mjs]({{searchfox.permalink}}/browser/components/tabbrowser/Tabbrowser.sys.mjs#4366-4372)
+builds a group ID from `Date.now()` and a random suffix of 0 to 100, so two groups that
+`tabs.group` creates in the same millisecond can get the same ID, and
+`getExtTabGroupIdForInternalTabGroupId` then maps both to one integer
+([ext-browser.js]({{searchfox.permalink}}/browser/components/extensions/parent/ext-browser.js#161-189)).
 
-**Fix:** Route the download failure through `#handlePatchFailure` and cover it in
-[test_0113_general.js]({{searchfox.permalink}}/toolkit/mozapps/update/tests/unit_service_updater/test_0113_general.js).
+**Fix:** Keep the last-used timestamp in a module-level `let` and take
+`Math.max(Date.now(), last + 1)`, and add a multi-group uniqueness check to
+[browser_ext_tabs_groupId.js]({{searchfox.permalink}}/browser/components/extensions/test/browser/browser_ext_tabs_groupId.js).
 
-Suggested severity: S2. Release users stop receiving updates after one corrupt partial, with no workaround.
+Suggested severity: S3. Only groups created programmatically in the same millisecond collide, but extensions then see and act on two groups as one.
 ```
 
 ### How the comment reads

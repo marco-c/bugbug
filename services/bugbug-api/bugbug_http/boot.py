@@ -515,8 +515,19 @@ def update_commits(autoland_head: str) -> bool:
     logger.info("Updating touched together DB...")
     try:
         if len(commits) > 0:
-            # Update the touched together DB.
-            update_touched_together_gen = test_scheduling.update_touched_together()
+            # Update the touched together DB, with the co-changes of the groups' directories as
+            # in the test scheduling history retriever script.
+            past_failures_data = test_scheduling.PastFailures("group", True)
+            runnable_dirs = {
+                runnable_dir
+                for group in past_failures_data.all_runnables
+                for runnable_dir in test_scheduling.get_runnable_dirs(group)
+            }
+            past_failures_data.close()
+
+            update_touched_together_gen = test_scheduling.update_touched_together(
+                runnable_dirs
+            )
             next(update_touched_together_gen)
 
             update_touched_together_gen.send(commits[-1]["node"])

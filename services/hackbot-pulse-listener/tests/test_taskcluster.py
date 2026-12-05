@@ -1,4 +1,5 @@
 from app import taskcluster
+from mozci.task import GroupResult
 
 DECISION = "JAfynVmyQUSOJ1xXIdCuFg"
 
@@ -45,3 +46,24 @@ def test_get_hg_revision_maps_github_checkout_to_hg(monkeypatch):
         }
     }
     assert taskcluster.get_hg_revision(task) == "39b0141"
+
+
+def test_group_results_reads_mozci_task_results(monkeypatch):
+    def retrieve_results(task, push):
+        assert (push.branch, push.rev, task.id) == ("autoland", "a" * 40, "TASK-A")
+        task._results = [
+            GroupResult("a.toml", True, None),
+            GroupResult("b.toml", False, None),
+        ]
+
+    monkeypatch.setattr(taskcluster.TestTask, "retrieve_results", retrieve_results)
+    assert taskcluster.group_results(
+        "autoland", "a" * 40, "TASK-A", "test-linux1804-64/opt-xpcshell-1"
+    ) == {"a.toml": True, "b.toml": False}
+
+
+def test_group_results_of_a_non_test_task_is_none():
+    assert (
+        taskcluster.group_results("autoland", "a" * 40, "TASK-B", "build-linux64/opt")
+        is None
+    )

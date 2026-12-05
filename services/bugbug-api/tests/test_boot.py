@@ -229,6 +229,53 @@ def test_update_commits(monkeypatch: pytest.MonkeyPatch) -> None:
     assert mined == [newer.encode()]
 
 
+def test_update_commits_touched_together(monkeypatch: pytest.MonkeyPatch) -> None:
+    known, new = "1" * 40, "2" * 40
+    with open(boot.repository.COMMITS_DB, "w") as f:
+        f.write(json.dumps({"node": known}) + "\n")
+
+    past_failures_data = boot.test_scheduling.PastFailures("group", False)
+    past_failures_data.all_runnables = [
+        "dom/tests/mochitest.toml",
+        "testing/web-platform/tests/css/foo",
+    ]
+    past_failures_data.close()
+
+    monkeypatch.setattr(boot.hglib, "open", lambda repo_dir: contextlib.nullcontext())
+    monkeypatch.setattr(
+        boot.repository, "get_new_revs", lambda hg, base, head: [new.encode()]
+    )
+    monkeypatch.setattr(
+        boot.repository, "download_commits", lambda repo_dir, revs: [{"node": new}]
+    )
+
+    sent = []
+
+    def update_touched_together(runnable_dirs):
+        sent.append(runnable_dirs)
+        while True:
+            sent.append((yield))
+            if sent[-1] is None:
+                return
+
+    monkeypatch.setattr(
+        boot.test_scheduling, "update_touched_together", update_touched_together
+    )
+
+    assert boot.update_commits("a" * 40)
+    # The co-changes of the groups' directories are counted, as in the test scheduling history
+    # retriever script.
+    assert sent == [
+        {
+            "dom/tests",
+            "testing/web-platform/tests/css/foo",
+            "testing/web-platform/meta/css/foo",
+        },
+        new,
+        None,
+    ]
+
+
 def test_refresh_main(monkeypatch: pytest.MonkeyPatch) -> None:
     calls: list[str] = []
     now = [0.0]

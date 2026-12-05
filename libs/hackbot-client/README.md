@@ -47,12 +47,9 @@ from hackbot_client import HackbotClient
 
 async def main() -> None:
     # Uses the GCP metadata server. Outside GCP, pass key_file="key.json".
-    client = HackbotClient()
-    try:
+    async with HackbotClient() as client:
         run = await client.trigger_run("my-agent", {"bug_id": 123456})
         print(run.run_id, run.status, run.is_new)
-    finally:
-        await client.close()
 
 
 asyncio.run(main())

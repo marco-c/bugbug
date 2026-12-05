@@ -56,16 +56,16 @@ def test_an_absolute_key_is_the_url_verbatim(tmp_path):
 
 
 def test_a_relative_key_hangs_off_the_moz_build_directory(tmp_path):
-    # `browser/installer/windows/moz.build` really does this. Treating the key as
-    # absolute would give `/installer/`, which does not exist.
+    # `browser/components/sidebar/moz.build` really does this. Treating the key as
+    # absolute would give `/docs/`, which does not exist.
     repo = _repo(
         tmp_path,
-        {"browser/installer/windows/moz.build": 'SPHINX_TREES["installer"] = "docs"\n'},
+        {"browser/components/sidebar/moz.build": 'SPHINX_TREES["docs"] = "docs"\n'},
     )
     assert registrations(repo) == (
         DocRef(
-            tree="browser/installer/windows/docs",
-            path="browser/installer/windows/installer/",
+            tree="browser/components/sidebar/docs",
+            path="browser/components/sidebar/docs/",
         ),
     )
 
@@ -109,8 +109,8 @@ def test_docs_are_matched_to_a_component_by_its_trees(tmp_path):
             tree="toolkit/components/ipprotection/docs", path="toolkit/ipprotection/"
         ),
         DocRef(
-            tree="browser/installer/windows/docs",
-            path="browser/installer/windows/installer/",
+            tree="browser/components/sidebar/docs",
+            path="browser/components/sidebar/docs/",
         ),
     )
     entry = ScopedComponent(
@@ -273,7 +273,7 @@ def test_the_derivation_agrees_with_a_real_checkout():
                 trees=("toolkit/components/ipprotection/",),
             ),
             ScopedComponent(
-                "Firefox", "Installer", "#c", trees=("browser/installer/",)
+                "Firefox", "Sidebar", "#c", trees=("browser/components/sidebar/",)
             ),
             # The `doc_trees` case, and the reason the field exists: this article is
             # registered by `toolkit/components/antitracking/moz.build`, so it resolves
@@ -289,7 +289,7 @@ def test_the_derivation_agrees_with_a_real_checkout():
         for d in docs_for(entry, known)
     }
     assert f"{SOURCE_DOCS_BASE_URL}toolkit/ipprotection/" in urls
-    assert f"{SOURCE_DOCS_BASE_URL}browser/installer/windows/installer/" in urls
+    assert f"{SOURCE_DOCS_BASE_URL}browser/components/sidebar/docs/" in urls
     assert (
         f"{SOURCE_DOCS_BASE_URL}toolkit/components/antitracking/anti-tracking/" in urls
     )

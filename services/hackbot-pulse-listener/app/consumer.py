@@ -333,7 +333,7 @@ def _process_test(body: dict, tags: dict) -> str | None:
     trigger = (project, hg_revision, task_id, label)
     whole_task = False
     try:
-        groups = treeherder.failing_groups(project, hg_revision, task_id)
+        groups = treeherder.failing_groups(project, hg_revision, task_id, label)
     except treeherder.GroupResultsUnavailable as exc:
         # Routine for a suite that reports no manifests (gtest, junit, talos, raptor,
         # jittest, ...), for a task-level failure (crash, timeout, harness error), and
@@ -388,7 +388,7 @@ def _process_test(body: dict, tags: dict) -> str | None:
             fresh: list[str] = []
         else:
             fresh = _fresh_groups(
-                groups, project, hg_revision, config, claimed_elsewhere
+                groups, project, hg_revision, config, label, claimed_elsewhere
             )
             if not fresh:
                 logger.info(
@@ -565,11 +565,12 @@ def _fresh_groups(
     project: str,
     hg_revision: str,
     config: tuple[str, str],
+    label: str | None,
     should_abort=None,
 ) -> list[str]:
     """The groups whose failure this push introduced."""
     new = regression.new_test_failures(
-        project, hg_revision, config, candidates, should_abort
+        project, hg_revision, config, candidates, should_abort, label
     )
     for group in candidates:
         if group not in new:

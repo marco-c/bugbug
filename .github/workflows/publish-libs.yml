@@ -1,0 +1,108 @@
+# Publish the libs under libs/ to PyPI, under the ai4dev organization.
+#
+# A release is a change to a lib's VERSION file on master: every lib whose
+# VERSION changed in the push is built and published at that version.
+#
+# From the Actions tab, `package` publishes one lib (its directory name under
+# libs/) at its current VERSION, or `all` of them. `all` skips versions already
+# on PyPI, so it publishes only what is missing: the first release of each lib,
+# or what a run that failed part way left out.
+#
+# Publishing uses PyPI Trusted Publishing, so no token is stored here. A lib is
+# published only once its PyPI project has a publisher for this repository,
+# this workflow file and the `pypi` environment; for any other lib the upload
+# fails. On a push or for a named lib, uploading a version that is already on
+# PyPI also fails: VERSION was not bumped, or that version is already out.
+name: Publish libs to PyPI
+
+on:
+  push:
+    branches:
+      - master
+    paths:
+      - libs/*/VERSION
+  workflow_dispatch:
+    inputs:
+      package:
+        description: "Lib to publish: its directory under libs/ (e.g. lando-client), or all"
+        required: true
+        type: string
+
+jobs:
+  resolve:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      packages: ${{ steps.packages.outputs.packages }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Resolve the libs to publish
+        id: packages
+        env:
+          BEFORE: ${{ github.event.before }}
+          INPUT_PACKAGE: ${{ inputs.package }}
+        run: |
+          if [ "$INPUT_PACKAGE" = "all" ]; then
+            packages=$(printf '%s\n' libs/*/VERSION | cut -d/ -f2)
+          elif [ -n "$INPUT_PACKAGE" ]; then
+            if [[ "$INPUT_PACKAGE" == */* || ! -f "libs/$INPUT_PACKAGE/VERSION" ]]; then
+              echo "::error::libs/$INPUT_PACKAGE/VERSION does not exist"
+              exit 1
+            fi
+            packages="$INPUT_PACKAGE"
+          else
+            # Deleted VERSION files are left out: a removed lib has nothing to publish.
+            packages=$(git diff --name-only --diff-filter=d "$BEFORE" "$GITHUB_SHA" -- 'libs/*/VERSION' | cut -d/ -f2)
+          fi
+
+          echo "packages=$(printf '%s\n' $packages | jq -Rnc '[inputs | select(length > 0)]')" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: resolve
+    if: needs.resolve.outputs.packages != '[]'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        package: ${{ fromJSON(needs.resolve.outputs.packages) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+
+      - name: Build
+        env:
+          PACKAGE: ${{ matrix.package }}
+        run: uv build --directory "libs/$PACKAGE" --out-dir "$GITHUB_WORKSPACE/dist"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist-${{ matrix.package }}
+          path: dist/
+
+  publish:
+    needs: [resolve, build]
+    runs-on: ubuntu-latest
+    environment: pypi
+    permissions:
+      id-token: write # Trusted Publishing
+    strategy:
+      fail-fast: false
+      matrix:
+        package: ${{ fromJSON(needs.resolve.outputs.packages) }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist-${{ matrix.package }}
+          path: dist/
+
+      - uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          # Only `all` publishes "whatever is missing". A push or a named lib
+          # asks for that exact version, so one already on PyPI fails the run.
+          skip-existing: ${{ inputs.package == 'all' }}
