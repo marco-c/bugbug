@@ -170,4 +170,17 @@ Then use the `AsyncCodex` thread to send prompts and handle response.
    so there's no `build_env` to write — put deploy-time constants like broker URLs in the Job's
    static env instead.
 
+## Handing off to another agent
+
+An agent can pass its work on to another one once it succeeds, as `test-repair` does to
+`test-repair-fix`:
+
+- **Parent:** call `allow_agents(ctx.actions, ["<agent>"])`, give the model the
+  `agents.start_run` action, publish what the next agent needs, and add `agents.start_run`
+  to its `always_apply_actions` in [agents.py](../services/hackbot-api/app/agents.py).
+- **Child:** declare a `parent_run_id` input and read the parent's artifacts from
+  `ctx.parent_artifacts_dir`. Locally, pass `PARENT_RUN_ID=<parent run id>`.
+
+See [actions.md](../docs/hackbot/actions.md#chaining-agents) for details.
+
 And that's the whole recipe: one folder, one schema, one registry line. Welcome aboard!
