@@ -15,7 +15,7 @@
     "diff2html": "^3.4.56",
     "next": "^16.4.6",
     "react": "^19.0.0",
-    "react-dom": "^19.0.0",
+    "react-dom": "^19.3.1",
     "react-markdown": "^10.1.0",
     "remark-gfm": "^4.0.1",
     "server-only": "^0.0.1"
@@ -23,7 +23,7 @@
   "devDependencies": {
     "@types/node": "^22.10.0",
     "@types/react": "^19.0.0",
-    "@types/react-dom": "^19.0.0",
+    "@types/react-dom": "^19.3.0",
     "tsx": "^4.23.1",
     "typescript": "^5.7.0"
   },
