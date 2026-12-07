@@ -54,6 +54,7 @@ and the channel each reports to:
 | `Firefox for Android :: Privacy`                                | `#android-activation-and-trust-triage`     |
 | `Firefox for Android :: QR`                                     | `#android-activation-and-trust-triage`     |
 | `Firefox for Android :: Settings`                               | `#android-activation-and-trust-triage`     |
+| `Firefox for Android :: WebExtensions`                          | `#android-activation-and-trust-triage`     |
 | `Firefox Build System :: Android Studio and Gradle Integration` | `#android-pie`                             |
 | `DevTools :: about:debugging`                                   | `#devtools-triage`                         |
 | `DevTools :: Application Panel`                                 | `#devtools-triage`                         |

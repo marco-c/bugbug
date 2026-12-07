@@ -102,6 +102,11 @@
       "channel": "#android-activation-and-trust-triage"
     },
     {
+      "product": "Firefox for Android",
+      "component": "WebExtensions",
+      "channel": "#android-activation-and-trust-triage"
+    },
+    {
       "product": "Firefox Build System",
       "component": "Android Studio and Gradle Integration",
       "channel": "#android-pie"
