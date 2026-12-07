@@ -17,6 +17,7 @@ from .agent import (
     GeckoTriageResult,
     run_gecko_triage,
 )
+from .bootstrap import bootstrap
 from .broker_client import mcp_url
 from .dupes import find_candidates
 from .preflight import require_state, skip_reason
@@ -57,6 +58,11 @@ class AgentInputs(BaseSettings):
         return mcp_url(self.broker_url)
 
 
+def checkout_and_bootstrap(ctx: HackbotContext) -> None:
+    asyncio.run(ctx.prepare_repo())
+    bootstrap(Path(ctx.repo_path))
+
+
 async def main(ctx: HackbotContext) -> GeckoTriageResult:
     inputs = AgentInputs()
     require_toolkit(inputs.fx_bug_toolkit_dir)
@@ -80,7 +86,7 @@ async def main(ctx: HackbotContext) -> GeckoTriageResult:
 
     # `prepare_repo` blocks on the clone, so it runs in a thread beside the searches.
     _, searchfox_rev, duplicate_candidates = await asyncio.gather(
-        asyncio.to_thread(asyncio.run, ctx.prepare_repo()),
+        asyncio.to_thread(checkout_and_bootstrap, ctx),
         resolve_index_revision(),
         find_candidates(bugzilla_mcp_server, state.bug),
     )

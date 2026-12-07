@@ -22,7 +22,7 @@ _SECRET_NAME = re.compile(
     re.IGNORECASE,
 )
 # What the CLI reads to reach the model.
-_CLI_ENV_PREFIXES = ("ANTHROPIC_", "CLAUDE_")
+CLI_ENV_PREFIXES = ("ANTHROPIC_", "CLAUDE_")
 
 
 def hidden_env(environ: Mapping[str, str]) -> dict[str, str]:
@@ -34,7 +34,7 @@ def hidden_env(environ: Mapping[str, str]) -> dict[str, str]:
     names.update(
         name
         for name in environ
-        if _SECRET_NAME.search(name) and not name.startswith(_CLI_ENV_PREFIXES)
+        if _SECRET_NAME.search(name) and not name.startswith(CLI_ENV_PREFIXES)
     )
     return dict.fromkeys(sorted(names), "")
 

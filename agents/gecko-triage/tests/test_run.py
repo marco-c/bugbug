@@ -2,6 +2,7 @@
 
 import asyncio
 import threading
+from pathlib import Path
 
 import pytest
 from conftest import NOW
@@ -52,6 +53,7 @@ def wired(monkeypatch):
     monkeypatch.setattr(run, "resolve_index_revision", resolve_index_revision)
     monkeypatch.setattr(run, "find_candidates", find_candidates)
     monkeypatch.setattr(run, "run_gecko_triage", run_gecko_triage)
+    monkeypatch.setattr(run, "bootstrap", lambda repo: True)
     return use_state, calls
 
 
@@ -143,3 +145,17 @@ async def test_the_checkout_runs_beside_the_duplicate_search(
     ctx = BlockingContext()
     assert await run.main(ctx) == "ran"
     assert calls["cloning_during_search"] and ctx.prepared
+
+
+async def test_the_checkout_is_bootstrapped_after_it_is_ready(
+    wired, new_state, monkeypatch
+):
+    use_state, _ = wired
+    use_state(new_state)
+    ctx = FakeContext()
+    bootstrapped = []
+    monkeypatch.setattr(
+        run, "bootstrap", lambda repo: bootstrapped.append((repo, ctx.prepared))
+    )
+    assert await run.main(ctx) == "ran"
+    assert bootstrapped == [(Path("/repo"), True)]
