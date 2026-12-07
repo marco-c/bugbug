@@ -368,11 +368,11 @@ def may_apply_unattended(
     reasoning rather than stopping mid-way. A closing decision or a recorded close
     also needs that close recorded and `close_verifier`'s confirm for it, which
     ``close_verification`` gives. A ``close_warning`` (see `close_mismatch`) always
-    withholds consent. A run with no team always waits for a
-    person. Whether a vouched run reaches the bug with no person is the agent's
+    withholds consent. A run with no team, or a team without `auto_apply`, always waits
+    for a person. Whether a vouched run reaches the bug with no person is the agent's
     `auto_apply_actions` in hackbot-api: `False` holds every run for a person.
     """
-    if TEAM is None:
+    if TEAM is None or not TEAM.auto_apply:
         return False
     if not any(a["type"] == "bugzilla.add_comment" for a in actions):
         return False

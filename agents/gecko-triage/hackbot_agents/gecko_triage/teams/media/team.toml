@@ -4,6 +4,10 @@
 
 label = "Firefox Audio/Video"
 
+# Automation may start the team's runs. Each run waits for a person to apply it.
+auto_run = true
+auto_apply = false
+
 # Ask one of these, never more, when an analyzed bug needs a developer decision, no
 # expert's area matches, and the code's history names nobody.
 needinfo_fallback = ["alwu@mozilla.com", "padenot@mozilla.com", "jmathies@mozilla.com"]

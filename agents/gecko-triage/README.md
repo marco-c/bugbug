@@ -131,8 +131,8 @@ use a key that cannot read private bugs or private comments.
    removed its actions and ends with no comment fails, unless its decision is
    `watching`, so BugBot runs it again.
 6. `may_apply_unattended` in `agent.py` sets `findings.auto_apply` when the run has a
-   team, the run recorded a comment and the final message carries a decision. A dropped
-   write, a security group, a `needinfo_warning` or a `restricted_warning` sets it to
+   team whose `team.toml` sets `auto_apply = true`, the run recorded a comment and the
+   final message carries a decision. A dropped write, a security group, a `needinfo_warning` or a `restricted_warning` sets it to
    false. A fix tag dropped from a run that is not `analyzed` does not. A close also
    needs its confirm, as "Close verification" says. The hackbot-api entry has
    `auto_apply_requires_consent=True`; with `auto_apply_actions=False` every run waits

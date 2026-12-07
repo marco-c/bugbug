@@ -53,6 +53,9 @@ from hackbot_agents.gecko_triage.targets import DupeTargetIsMeta, screen_writes
 from hackbot_agents.gecko_triage.teamconfig import Component, scope_for
 from hackbot_runtime.actions import ActionsRecorder
 
+# The vouch rules are tested on a team that may vouch.
+pytestmark = pytest.mark.usefixtures("posting_team")
+
 OTHER = {"product": "Core", "component": "Graphics: Layers"}
 COMMENT = {"type": "bugzilla.add_comment", "params": {}}
 
@@ -228,8 +231,15 @@ def test_a_run_with_no_team_never_vouches(no_team):
         assert not may_apply_unattended([COMMENT], Plan(decision=decision))
 
 
-def test_a_run_with_a_team_still_vouches():
+def test_a_run_with_a_team_with_auto_apply_still_vouches():
     assert may_apply_unattended([COMMENT], Plan(decision="analyzed"))
+
+
+def test_a_team_without_auto_apply_never_vouches(monkeypatch):
+    monkeypatch.setattr(
+        agent, "TEAM", agent.TEAM.model_copy(update={"auto_apply": False})
+    )
+    assert not may_apply_unattended([COMMENT], Plan(decision="analyzed"))
 
 
 def test_the_prompt_says_what_to_do_with_no_team(no_team, other_state):

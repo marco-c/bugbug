@@ -19,6 +19,7 @@ from pydantic import (
     BeforeValidator,
     ConfigDict,
     Field,
+    StrictBool,
     StrictStr,
     StringConstraints,
     field_validator,
@@ -134,6 +135,10 @@ class IssueType(_Strict):
 class Team(_Strict):
     # How the prompt names the area, e.g. "Firefox Audio/Video".
     label: StrictStr
+    # Whether automation may start runs for the team's bugs.
+    auto_run: StrictBool = False
+    # Whether a run may vouch for unattended apply (`findings.auto_apply`).
+    auto_apply: StrictBool = False
     comment: CommentBlocks
     components: tuple[Component, ...] = Field(min_length=1)
     needinfo_experts: tuple[NeedinfoExpert, ...] = ()

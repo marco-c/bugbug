@@ -32,6 +32,9 @@ from hackbot_agents.gecko_triage.steps import Steps
 from hackbot_runtime import AgentError
 from hackbot_runtime.actions import ActionsRecorder
 
+# The vouch rules are tested on a team that may vouch.
+pytestmark = pytest.mark.usefixtures("posting_team")
+
 
 async def test_a_run_has_a_turn_and_a_cost_limit_by_default(
     fake_client, tmp_path, new_state

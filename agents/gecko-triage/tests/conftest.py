@@ -188,6 +188,25 @@ NO_TEAM = {
 
 
 @pytest.fixture
+def posting_team(monkeypatch):
+    """Media with `auto_apply`, in every agent module.
+
+    The tests of the other vouch rules can then see a vouch. `test_teamconfig.py`
+    checks the real media values.
+    """
+    original = config.TEAM
+    if original is None:
+        return
+    posting = original.model_copy(update={"auto_apply": True})
+    for module_name, module in list(sys.modules.items()):
+        if module_name.startswith("hackbot_agents.gecko_triage"):
+            for attr, value in list(vars(module).items()):
+                if value is original:
+                    monkeypatch.setattr(module, attr, posting)
+    assert sys.modules["hackbot_agents.gecko_triage.agent"].TEAM is posting
+
+
+@pytest.fixture
 def no_team(monkeypatch):
     """A run with no team, in every agent module that holds a team value.
 

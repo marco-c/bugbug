@@ -32,6 +32,9 @@ from hackbot_agents.gecko_triage.config import (
     TRIAGE_SCOPE,
 )
 
+# The vouch rules are tested on a team that may vouch.
+pytestmark = pytest.mark.usefixtures("posting_team")
+
 RULES = Path(__file__).parents[1] / "hackbot_agents" / "gecko_triage" / "rules"
 COMMENT = {"type": "bugzilla.add_comment", "params": {"bug_id": 1, "text": "x"}}
 SEVERITY = {

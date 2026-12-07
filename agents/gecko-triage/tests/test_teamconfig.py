@@ -111,6 +111,20 @@ def test_a_bad_team_dir_is_refused(changes):
         Team.model_validate(team(**changes))
 
 
+def test_a_team_runs_and_applies_only_when_it_says_so():
+    parsed = Team.model_validate(TEAM_DATA)
+    assert (parsed.auto_run, parsed.auto_apply) == (False, False)
+    parsed = Team.model_validate(team(auto_run=True, auto_apply=True))
+    assert (parsed.auto_run, parsed.auto_apply) == (True, True)
+    for key in ("auto_run", "auto_apply"):
+        with pytest.raises(ValidationError):
+            Team.model_validate(team(**{key: "yes"}))
+
+
+def test_media_runs_automatically_and_never_applies_unattended():
+    assert (TEAM.auto_run, TEAM.auto_apply) == (True, False)
+
+
 EXPERT_DATA = {
     "email": " Expert@Example.org ",
     "areas": ["Linux hardware video decoding", "VA-API"],
