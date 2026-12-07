@@ -30,6 +30,8 @@ on:
 
 jobs:
   resolve:
+    # Don't run on forks.
+    if: github.repository == 'mozilla/ai-dev'
     runs-on: ubuntu-latest
     permissions:
       contents: read
