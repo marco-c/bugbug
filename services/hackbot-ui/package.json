@@ -10,7 +10,7 @@
     "test": "node --import tsx --test \"lib/**/*.test.ts\""
   },
   "dependencies": {
-    "@sentry/nextjs": "^10.75.2",
+    "@sentry/nextjs": "^11.16.0",
     "better-auth": "^1.7.29",
     "diff2html": "^3.4.67",
     "next": "^16.4.6",
