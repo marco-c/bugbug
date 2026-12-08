@@ -18,4 +18,6 @@ Then address each quoted comment by taking the matching path:
 
 A single review can mix these: make the code changes and commit message edits it asks for and answer the questions it raises in the same run.
 
+When you address inline comments as instructed, including ones a quoted comment points you to, record `phabricator_mark_inline_comment_done` for each one so reviewers can see what is resolved. Leave a comment open if you did not address it, or addressed it differently from what it asked.
+
 If you are unsure, prefer answering with a comment over making speculative code changes.

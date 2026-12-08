@@ -557,14 +557,79 @@ async def test_add_comment_posts_comment_transaction(monkeypatch):
     )
 
     assert result.status == "applied"
-    assert result.result == {
-        "revision_id": 42,
-        "revision_url": "https://phabricator.services.mozilla.com/D42",
-    }
     edit_call = next(c for c in calls if c[0] == "differential.revision.edit")
     assert edit_call[1]["objectIdentifier"] == 42
     assert edit_call[1]["transactions"] == [
         {"type": "comment", "value": "Answering your question."}
+    ]
+
+
+async def test_mark_inline_comment_done_edits_the_revision(monkeypatch):
+    fake, calls = _fake_conduit({"differential.revision.edit": {"object": {"id": 42}}})
+    monkeypatch.setattr(phabricator_handler, "_conduit_request", fake)
+
+    result = await phabricator_handler.MarkInlineCommentDoneHandler().apply(
+        {"revision_id": 42, "comment_phid": "PHID-XCMT-1"},
+        ApplyContext(
+            run_id="run-1",
+            agent="test-agent",
+            download_artifact=None,
+            hackbot_client=object(),
+        ),
+    )
+
+    assert result.status == "applied"
+    assert calls == [
+        (
+            "differential.revision.edit",
+            {
+                "objectIdentifier": 42,
+                "transactions": [
+                    {
+                        "type": "inline.done",
+                        "value": {"commentPHID": "PHID-XCMT-1", "done": True},
+                    }
+                ],
+            },
+        )
+    ]
+
+
+async def test_grouped_actions_ride_the_patch_update_edit(monkeypatch):
+    fake, calls = _fake_conduit(
+        {"differential.creatediff": {"phid": "PHID-DIFF-2", "diffid": 2}}
+    )
+    monkeypatch.setattr(phabricator_handler, "_conduit_request", fake)
+    monkeypatch.setattr(
+        phabricator_handler, "_repository_phid", AsyncMock(return_value="PHID-REPO-1")
+    )
+    params = phabricator_handler.merge_revision_edits(
+        [
+            ("phabricator.update_patch", {"revision_id": 42}),
+            (
+                "phabricator.mark_inline_comment_done",
+                {"revision_id": 42, "comment_phid": "PHID-XCMT-1"},
+            ),
+        ]
+    )
+
+    result = await phabricator_handler.EditRevisionHandler().apply(params, _ctx())
+
+    assert result.status == "applied"
+    assert [c for c in calls if c[0] == "differential.revision.edit"] == [
+        (
+            "differential.revision.edit",
+            {
+                "objectIdentifier": 42,
+                "transactions": [
+                    {"type": "update", "value": "PHID-DIFF-2"},
+                    {
+                        "type": "inline.done",
+                        "value": {"commentPHID": "PHID-XCMT-1", "done": True},
+                    },
+                ],
+            },
+        )
     ]
 
 

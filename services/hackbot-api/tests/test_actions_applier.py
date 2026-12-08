@@ -13,6 +13,7 @@ from types import SimpleNamespace
 
 import pytest
 from app import actions_applier
+from app.action_handlers import phabricator_handler
 from app.actions_applier import (
     apply_all_pending,
     on_run_completed,
@@ -648,6 +649,55 @@ async def test_apply_all_pending_always_applies(monkeypatch):
         _FakeDB(), _FakeRun(status=RunStatus.succeeded.value), _CLIENT
     )
     assert calls == {"ensured": True, "applied": True}
+
+
+async def test_actions_on_one_revision_apply_as_one_edit(monkeypatch):
+    calls = []
+
+    async def fake_conduit(method, **payload):
+        calls.append((method, payload))
+        return {"object": {"id": 42}}
+
+    monkeypatch.setattr(phabricator_handler, "_conduit_request", fake_conduit)
+    rows = [
+        (
+            _row(
+                0,
+                "pending",
+                action_type="phabricator.add_comment",
+                params={"revision_id": 42, "text": "Done."},
+            ),
+            [],
+        ),
+        (
+            _row(
+                1,
+                "pending",
+                action_type="phabricator.mark_inline_comment_done",
+                params={"revision_id": 42, "comment_phid": "PHID-XCMT-1"},
+            ),
+            [],
+        ),
+    ]
+    await actions_applier._apply_pending_rows(
+        _FakeDB(), _FakeRun(status=RunStatus.succeeded.value), rows, None
+    )
+    assert calls == [
+        (
+            "differential.revision.edit",
+            {
+                "objectIdentifier": 42,
+                "transactions": [
+                    {"type": "comment", "value": "Done."},
+                    {
+                        "type": "inline.done",
+                        "value": {"commentPHID": "PHID-XCMT-1", "done": True},
+                    },
+                ],
+            },
+        )
+    ]
+    assert all(row.status == "applied" for row, _ in rows)
 
 
 # --- retry semantics: _apply_pending_rows re-attempts failed rows ------ #

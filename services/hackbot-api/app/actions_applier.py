@@ -33,6 +33,10 @@ from app.action_handlers.github_handler import (
     plan_review_groups,
     review_member_result,
 )
+from app.action_handlers.phabricator_handler import (
+    merge_revision_edits,
+    plan_revision_edits,
+)
 from app.agents import AGENT_REGISTRY, AgentSpec
 from app.database.models import Run, RunAction
 from app.schemas import RunStatus
@@ -56,6 +60,12 @@ _COALESCERS = (
         "github.add_inline_comments",
         merge_review,
         review_member_result,
+    ),
+    (
+        plan_revision_edits,
+        "phabricator.edit_revision",
+        merge_revision_edits,
+        _shared_result,
     ),
 )
 
