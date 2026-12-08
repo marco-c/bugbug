@@ -1,15 +1,14 @@
-"""Lando-domain recordable actions.
+"""Repo-domain recordable actions.
 
 Agent code records a backout of a landed commit via :func:`record_backout`; the
-apply side has Lando revert it on the landing repo through the headless API (see
-``handlers/lando_handler.py``).
+apply side reverts it on the landing repo (see ``action_handlers/repo_handler.py``).
 """
 
 from __future__ import annotations
 
 from hackbot_runtime.actions.recorder import ActionsRecorder
 
-BACKOUT_ACTION_TYPE = "lando.backout"
+BACKOUT_ACTION_TYPE = "repo.backout"
 
 
 def record_backout(

@@ -69,7 +69,7 @@ def test_a_backout_verdict_proposes_a_backout_on_autoland():
 
     assert ctx.actions.actions == [
         {
-            "type": "lando.backout",
+            "type": "repo.backout",
             "params": {"repo_name": "firefox-autoland", "commit": "c" * 40},
             "reasoning": "broke test",
         }

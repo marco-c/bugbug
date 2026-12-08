@@ -1,4 +1,4 @@
-"""Apply-side Lando action: back out a landed commit."""
+"""Apply-side repo action: back out a landed commit."""
 
 from __future__ import annotations
 
@@ -19,7 +19,7 @@ def _client() -> LandoClient:
 
 
 class BackoutHandler:
-    """Applies ``lando.backout``: Lando reverts the commit on the repo's head."""
+    """Applies ``repo.backout``: Lando reverts the commit on the repo's head."""
 
     async def apply(self, params: dict[str, Any], ctx: ApplyContext) -> ActionResult:
         repo_name = params["repo_name"]

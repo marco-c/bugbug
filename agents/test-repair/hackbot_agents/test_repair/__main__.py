@@ -4,7 +4,7 @@ from pathlib import Path
 
 from hackbot_runtime import HackbotContext, run_async
 from hackbot_runtime.actions.email import record_email
-from hackbot_runtime.actions.lando import record_backout
+from hackbot_runtime.actions.repo import record_backout
 from hackbot_runtime.actions.slack import record_message
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
