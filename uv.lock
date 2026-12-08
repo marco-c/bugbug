@@ -2362,13 +2362,13 @@ name = "hackbot-agent-autowebcompat-etp"
 version = "0.1.0"
 source = { editable = "agents/autowebcompat-etp" }
 dependencies = [
-    { name = "agent-tools", extra = ["bugzilla"] },
     { name = "autowebcompat-tools" },
-    { name = "bugsy" },
+    { name = "bugzilla-client" },
     { name = "claude-agent-sdk" },
     { name = "hackbot-runtime", extra = ["claude-sdk"] },
     { name = "json5" },
     { name = "mcp" },
+    { name = "moz-agent-tools", extra = ["bugzilla"] },
     { name = "pillow" },
     { name = "requests" },
     { name = "six" },
@@ -2378,13 +2378,13 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [
-    { name = "agent-tools", extras = ["bugzilla"], editable = "libs/agent-tools" },
     { name = "autowebcompat-tools", editable = "libs/autowebcompat-tools" },
-    { name = "bugsy" },
+    { name = "bugzilla-client", editable = "libs/bugzilla-client" },
     { name = "claude-agent-sdk", specifier = ">=0.1.30" },
     { name = "hackbot-runtime", extras = ["claude-sdk"], editable = "libs/hackbot-runtime" },
     { name = "json5" },
     { name = "mcp", specifier = ">=1.0.0" },
+    { name = "moz-agent-tools", extras = ["bugzilla"], editable = "libs/agent-tools" },
     { name = "pillow" },
     { name = "requests", specifier = ">=2.32.0" },
     { name = "six" },
