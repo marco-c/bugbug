@@ -22,6 +22,7 @@ class Source(str, Enum):
     phabricator = "phabricator"
     github = "github"
     slack = "slack"
+    bugbot = "bugbot"
 
 
 class IdentityProvider(str, Enum):

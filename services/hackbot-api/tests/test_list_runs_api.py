@@ -160,6 +160,7 @@ def test_list_runs_ignores_blank_requested_by(client, db, raw):
         (Source.bugzilla, "jdoe", "Bugzilla by jdoe"),
         (Source.ui, "someone@mozilla.com", "Hackbot UI by someone"),
         (Source.phabricator, None, "Phabricator"),
+        (Source.bugbot, None, "BugBot"),
         (None, None, "Hackbot"),
     ],
 )
