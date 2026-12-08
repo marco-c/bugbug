@@ -2359,7 +2359,6 @@ requires-dist = [
 
 [[package]]
 name = "hackbot-agent-autowebcompat-etp"
-version = "0.1.0"
 source = { editable = "agents/autowebcompat-etp" }
 dependencies = [
     { name = "autowebcompat-tools" },
