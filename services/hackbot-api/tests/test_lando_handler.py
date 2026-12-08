@@ -3,7 +3,7 @@
 import pytest
 from app.action_handlers import ApplyContext, lando_handler
 from app.action_handlers.registry import get_handler
-from lando_client import LandoClient
+from lando_client import LandoClient, LandoUnavailableError
 
 _PARAMS = {"repo_name": "firefox-autoland", "commit": "c" * 40}
 
@@ -61,3 +61,15 @@ async def test_apply_reports_a_lando_rejection(monkeypatch):
 
     assert result.status == "failed"
     assert "not allowed to revert commits" in result.error
+
+
+async def test_apply_says_when_lando_is_only_temporarily_unavailable(monkeypatch):
+    async def fake_revert(self, *args):
+        raise LandoUnavailableError("Lando returned HTTP 503", status=503)
+
+    monkeypatch.setattr(LandoClient, "revert_commit", fake_revert)
+
+    result = await lando_handler.BackoutHandler().apply(_PARAMS, _ctx())
+
+    assert result.status == "failed"
+    assert result.error.startswith("Lando is unavailable, retry later")

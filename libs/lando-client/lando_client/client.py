@@ -1,6 +1,15 @@
-"""Small shared Lando API client."""
+"""Small shared Lando API client.
+
+Config is injected: pass a :class:`LandoSettings`, or let the client load one
+from the environment when none is provided. The API is asynchronous.
+
+The client reuses one connection pool across requests. Close it when done,
+either with ``async with`` or by calling :meth:`LandoClient.close`.
+"""
 
 import base64
+from types import TracebackType
+from typing import Any, Self
 
 import httpx
 
@@ -16,6 +25,18 @@ PATCH_FORMAT_HG = "hgexport"
 class LandoAPIError(Exception):
     """Lando rejected a request (or answered with something unusable)."""
 
+    def __init__(self, message: str, *, status: int | None = None) -> None:
+        super().__init__(message)
+        self.status = status
+
+
+class LandoRequestError(LandoAPIError):
+    """A 4xx: the request is wrong (bad input, token, permission); resending fails too."""
+
+
+class LandoUnavailableError(LandoAPIError):
+    """A 5xx or a rate limit: Lando could not handle the request now, e.g. while deploying."""
+
 
 def encode_patch(patch: bytes) -> str:
     """Base64-encode one patch for the ``patches`` array."""
@@ -25,18 +46,32 @@ def encode_patch(patch: bytes) -> str:
 class LandoClient:
     def __init__(self, settings: LandoSettings | None = None) -> None:
         self.settings = settings or LandoSettings.from_env()
+        self._http = httpx.AsyncClient(
+            base_url=f"{self.base_url}/api/",
+            headers={
+                "Authorization": f"Bearer {self.settings.access_token}",
+                "User-Agent": self.settings.user_agent,
+            },
+            timeout=self.settings.timeout_seconds,
+        )
+
+    async def close(self) -> None:
+        await self._http.aclose()
+
+    async def __aenter__(self) -> Self:
+        return self
+
+    async def __aexit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc: BaseException | None,
+        tb: TracebackType | None,
+    ) -> None:
+        await self.close()
 
     @property
     def base_url(self) -> str:
         return self.settings.url.rstrip("/")
-
-    @property
-    def try_patches_url(self) -> str:
-        return f"{self.base_url}/api/try/patches"
-
-    def repo_url(self, repo_name: str) -> str:
-        """The headless API endpoint that queues actions on a landing repo."""
-        return f"{self.base_url}/api/repo/{repo_name}"
 
     def job_url(self, job_id: int) -> str:
         """Lando's own page for a landing job (its live status)."""
@@ -59,6 +94,19 @@ class LandoClient:
             f"&landoCommitID={job_id}"
         )
 
+    async def request(
+        self, method: str, path: str, /, *, json: dict[str, Any]
+    ) -> dict[str, Any]:
+        """Call an API endpoint (relative to ``/api/``) and return its JSON body.
+
+        Nothing is resent: Lando's write endpoints are not idempotent.
+
+        Raises :class:`LandoRequestError` for a 4xx, :class:`LandoUnavailableError`
+        for a 5xx or a 429, and :class:`LandoAPIError` for an unusable answer.
+        """
+        response = await self._http.request(method, path, json=json)
+        return _parse(response)
+
     async def submit_try_patches(
         self,
         patches: list[str],
@@ -75,60 +123,55 @@ class LandoClient:
         try repo's own SCM when ``base_commit_vcs`` differs, so a firefox git
         sha is fine for the Mercurial ``try``).
         """
-        payload = {
-            "repo_name": repo_name,
-            "base_commit": base_commit,
-            "base_commit_vcs": base_commit_vcs,
-            "patch_format": patch_format,
-            "patches": patches,
-        }
-        async with httpx.AsyncClient(timeout=self.settings.timeout_seconds) as client:
-            response = await client.post(
-                self.try_patches_url,
-                json=payload,
-                headers={
-                    "Authorization": f"Bearer {self.settings.access_token}",
-                    "User-Agent": self.settings.user_agent,
-                },
-            )
-
-        if response.status_code >= 400:
-            raise LandoAPIError(_error_detail(response))
-
-        try:
-            return int(response.json()["id"])
-        except (ValueError, KeyError, TypeError) as exc:
-            raise LandoAPIError(
-                f"Lando accepted the push ({response.status_code}) but returned no "
-                "job id"
-            ) from exc
+        body = await self.request(
+            "POST",
+            "try/patches",
+            json={
+                "repo_name": repo_name,
+                "base_commit": base_commit,
+                "base_commit_vcs": base_commit_vcs,
+                "patch_format": patch_format,
+                "patches": patches,
+            },
+        )
+        return _job_id(body, "id")
 
     async def revert_commit(self, repo_name: str, commit: str) -> int:
         """Back out a recently landed ``commit`` from a repo; return the job id.
 
         Lando runs ``git revert`` on the repo's head.
         """
-        payload = {"actions": [{"action": "revert", "commit": commit}]}
-        async with httpx.AsyncClient(timeout=self.settings.timeout_seconds) as client:
-            response = await client.post(
-                self.repo_url(repo_name),
-                json=payload,
-                headers={
-                    "Authorization": f"Bearer {self.settings.access_token}",
-                    "User-Agent": self.settings.user_agent,
-                },
-            )
+        body = await self.request(
+            "POST",
+            f"repo/{repo_name}",
+            json={"actions": [{"action": "revert", "commit": commit}]},
+        )
+        return _job_id(body, "job_id")
 
-        if response.status_code >= 400:
-            raise LandoAPIError(_error_detail(response))
 
-        try:
-            return int(response.json()["job_id"])
-        except (ValueError, KeyError, TypeError) as exc:
-            raise LandoAPIError(
-                f"Lando accepted the push ({response.status_code}) but returned no "
-                "job id"
-            ) from exc
+def _job_id(body: dict[str, Any], key: str) -> int:
+    try:
+        return int(body[key])
+    except (ValueError, KeyError, TypeError) as exc:
+        raise LandoAPIError(
+            "Lando accepted the request but returned no job id"
+        ) from exc
+
+
+def _parse(response: httpx.Response) -> dict[str, Any]:
+    """Return the JSON body, raising the :class:`LandoAPIError` that fits the status."""
+    status = response.status_code
+    if status == 429 or response.is_server_error:
+        raise LandoUnavailableError(_error_detail(response), status=status)
+    if response.is_client_error:
+        raise LandoRequestError(_error_detail(response), status=status)
+    try:
+        body = response.json()
+    except ValueError:
+        body = None
+    if not isinstance(body, dict):
+        raise LandoAPIError(_error_detail(response), status=status)
+    return body
 
 
 def _error_detail(response: httpx.Response) -> str:

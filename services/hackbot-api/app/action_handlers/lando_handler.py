@@ -6,7 +6,7 @@ import logging
 from functools import lru_cache
 from typing import Any
 
-from lando_client import LandoClient
+from lando_client import LandoClient, LandoUnavailableError
 
 from app.action_handlers.base import ActionResult, ApplyContext
 
@@ -27,6 +27,9 @@ class BackoutHandler:
         try:
             client = _client()
             job_id = await client.revert_commit(repo_name, commit)
+        except LandoUnavailableError as exc:
+            log.warning("Lando unavailable backing out %s: %s", commit, exc)
+            return ActionResult.failed(f"Lando is unavailable, retry later: {exc}")
         except Exception as exc:
             log.exception("Failed to back out %s from %s", commit, repo_name)
             return ActionResult.failed(str(exc))
