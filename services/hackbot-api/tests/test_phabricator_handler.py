@@ -45,7 +45,7 @@ _DIFF_PAYLOAD = {
 _LOCAL_COMMITS = {"node1": {"author": "Hackbot", "commit": "node1"}}
 
 
-def _ctx(diff=_DIFF_PAYLOAD, local_commits=None):
+def _ctx(diff=_DIFF_PAYLOAD, local_commits=None, agent="test-agent"):
     submission = {
         "diff": diff,
         "local_commits": local_commits or dict(_LOCAL_COMMITS),
@@ -57,7 +57,7 @@ def _ctx(diff=_DIFF_PAYLOAD, local_commits=None):
 
     return ApplyContext(
         run_id="run-1",
-        agent="test-agent",
+        agent=agent,
         download_artifact=download,
         hackbot_client=object(),
     )
@@ -671,3 +671,36 @@ async def test_repository_phid_looks_up_by_short_name(monkeypatch):
 
     monkeypatch.setattr(phabricator_handler, "_conduit_request", fake)
     assert await phabricator_handler._repository_phid() == "PHID-MC"
+
+
+@pytest.mark.parametrize(
+    ("agent", "draft"),
+    [
+        # Opted in with `submit_patches_for_review`: filed ready for review.
+        ("autowebcompat-intervention", False),
+        # Registered but not opted in: still a draft.
+        ("bug-fix", True),
+    ],
+)
+async def test_submit_patch_files_a_draft_unless_the_agent_opted_in(
+    monkeypatch, agent, draft
+):
+    fake, calls = _fake_conduit(
+        {
+            "differential.creatediff": {"phid": "PHID-DIFF-1", "diffid": 1},
+            "differential.revision.edit": {"object": {"id": 555, "phid": "PHID-REV-1"}},
+        }
+    )
+    monkeypatch.setattr(phabricator_handler, "_conduit_request", fake)
+    monkeypatch.setattr(
+        phabricator_handler, "_repository_phid", AsyncMock(return_value="PHID-REPO-1")
+    )
+
+    result = await phabricator_handler.SubmitPatchHandler().apply(
+        {"bug_id": 1, "title": "Fix"}, _ctx(agent=agent)
+    )
+
+    assert result.status == "applied"
+    edit_call = next(c for c in calls if c[0] == "differential.revision.edit")
+    types = [t["type"] for t in edit_call[1]["transactions"]]
+    assert ("plan-changes" in types) is draft

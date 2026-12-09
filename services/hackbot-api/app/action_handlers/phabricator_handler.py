@@ -27,6 +27,7 @@ from async_lru import alru_cache
 from phabricator_client import PhabricatorClient
 
 from app.action_handlers.base import ActionResult, ApplyContext
+from app.agents import AGENT_REGISTRY
 from app.config import settings
 
 log = logging.getLogger(__name__)
@@ -341,14 +342,17 @@ class SubmitPatchHandler:
 
             # Reviewers are never assigned by hackbot: a draft gets them at
             # promotion time, and the agent doesn't choose them. A new revision
-            # has no status yet, so plan-changes rides this same edit.
+            # has no status yet, so plan-changes rides this same edit, unless
+            # the agent opted in to filing its revisions ready for review.
             title = _revision_title(params["title"])
             transactions: list[dict[str, Any]] = [
                 {"type": "update", "value": diff_result["phid"]},
                 {"type": "title", "value": title},
                 {"type": "bugzilla.bug-id", "value": str(bug_id)},
-                {"type": "plan-changes", "value": True},
             ]
+            spec = AGENT_REGISTRY.get(ctx.agent)
+            if spec is None or not spec.submit_patches_for_review:
+                transactions.append({"type": "plan-changes", "value": True})
             if summary:
                 transactions.append({"type": "summary", "value": summary})
             if test_plan:

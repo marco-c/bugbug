@@ -53,6 +53,10 @@ class AgentSpec:
     # reported as an error. Agents that may legitimately finish without acting (or
     # without Phabricator submission tools) must not set it.
     expects_actions: bool = False
+    # Whether this agent's `phabricator.submit_patch` revisions are filed ready for
+    # review. Off by default: new revisions are filed as drafts, so an engineer can
+    # commandeer them and submit for review.
+    submit_patches_for_review: bool = False
     # How long an execution may run; the API-wide default when unset.
     execution_timeout_seconds: int | None = None
     # The one GitHub repository ("owner/repo") this agent's `github.submit_patch`
@@ -233,6 +237,7 @@ AGENT_REGISTRY: dict[str, AgentSpec] = {
         job_name="hackbot-agent-autowebcompat-intervention",
         input_schema=AutowebcompatInterventionInputs,
         auto_apply_actions=True,
+        submit_patches_for_review=True,
     ),
     "dataset-eval": AgentSpec(
         name="dataset-eval",
