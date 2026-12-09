@@ -235,14 +235,14 @@ class LandingsRiskReportGenerator(object):
             if found:
                 paths.remove(path)
 
-        for path in paths:
+        for path in list(paths):
             if path in past_bugs_by["file"]:
                 past_bugs += past_bugs_by["file"][path]
                 paths.remove(path)
 
-        for path, directories in zip(paths, repository.get_directories(paths)):
+        for path in list(paths):
             found = False
-            for directory in directories:
+            for directory in repository.get_directories(path):
                 if directory in past_bugs_by["directory"]:
                     found = True
                     past_bugs += past_bugs_by["directory"][directory]
