@@ -14,6 +14,16 @@ from bugbug import bugzilla, repository
 FIXTURES_DIR = os.path.join(os.path.dirname(__file__), "fixtures")
 
 
+# A fake deployment, so that tests don't depend on where they run.
+TEST_TASKCLUSTER_ROOT_URL = "https://tc.example.com"
+
+
+@pytest.fixture(autouse=True)
+def taskcluster_root_url(monkeypatch):
+    monkeypatch.setenv("TASKCLUSTER_ROOT_URL", TEST_TASKCLUSTER_ROOT_URL)
+    monkeypatch.delenv("BUGBUG_INDEX_ROOT_URL", raising=False)
+
+
 @pytest.fixture(autouse=True)
 def mock_data(tmp_path):
     os.mkdir(tmp_path / "data")

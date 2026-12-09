@@ -42,7 +42,13 @@ import orjson
 from tqdm import tqdm
 
 from bugbug import build_platforms, db, repository
-from bugbug.utils import ExpQueue, LMDBDict, get_session, get_user_agent
+from bugbug.utils import (
+    ExpQueue,
+    LMDBDict,
+    get_session,
+    get_user_agent,
+    lazy_index_url,
+)
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
@@ -65,14 +71,18 @@ PAST_FAILURES_LABEL_DB = "past_failures_label.lmdb.tar.zst"
 FAILING_TOGETHER_LABEL_DB = "failing_together_label.lmdb.tar.zst"
 db.register(
     TEST_LABEL_SCHEDULING_DB,
-    "https://community-tc.services.mozilla.com/api/index/v1/task/project.bugbug.data_test_label_scheduling_history.latest/artifacts/public/test_label_scheduling_history.pickle.zst",
+    lazy_index_url(
+        "project.bugbug.data_test_label_scheduling_history.latest/artifacts/public/test_label_scheduling_history.pickle.zst"
+    ),
     13,
     [PAST_FAILURES_LABEL_DB, FAILING_TOGETHER_LABEL_DB],
 )
 PUSH_DATA_LABEL_DB = "data/push_data_label.json"
 db.register(
     PUSH_DATA_LABEL_DB,
-    "https://community-tc.services.mozilla.com/api/index/v1/task/project.bugbug.data_test_label_scheduling_history_push_data.latest/artifacts/public/push_data_label.json.zst",
+    lazy_index_url(
+        "project.bugbug.data_test_label_scheduling_history_push_data.latest/artifacts/public/push_data_label.json.zst"
+    ),
     1,
 )
 
@@ -87,14 +97,18 @@ TOUCHED_TOGETHER_RECENT_COMMITS = 10000
 TOUCHED_TOGETHER_RECENT_MARGIN = 2000
 db.register(
     TEST_GROUP_SCHEDULING_DB,
-    "https://community-tc.services.mozilla.com/api/index/v1/task/project.bugbug.data_test_group_scheduling_history.latest/artifacts/public/test_group_scheduling_history.pickle.zst",
+    lazy_index_url(
+        "project.bugbug.data_test_group_scheduling_history.latest/artifacts/public/test_group_scheduling_history.pickle.zst"
+    ),
     2,
     [PAST_FAILURES_GROUP_DB, TOUCHED_TOGETHER_DB],
 )
 PUSH_DATA_GROUP_DB = "data/push_data_group.json"
 db.register(
     PUSH_DATA_GROUP_DB,
-    "https://community-tc.services.mozilla.com/api/index/v1/task/project.bugbug.data_test_group_scheduling_history_push_data.latest/artifacts/public/push_data_group.json.zst",
+    lazy_index_url(
+        "project.bugbug.data_test_group_scheduling_history_push_data.latest/artifacts/public/push_data_group.json.zst"
+    ),
     1,
 )
 
@@ -103,14 +117,18 @@ PAST_FAILURES_CONFIG_GROUP_DB = "past_failures_config_group.lmdb.tar.zst"
 FAILING_TOGETHER_CONFIG_GROUP_DB = "failing_together_config_group.lmdb.tar.zst"
 db.register(
     TEST_CONFIG_GROUP_SCHEDULING_DB,
-    "https://community-tc.services.mozilla.com/api/index/v1/task/project.bugbug.data_test_config_group_scheduling_history.latest/artifacts/public/test_config_group_scheduling_history.pickle.zst",
+    lazy_index_url(
+        "project.bugbug.data_test_config_group_scheduling_history.latest/artifacts/public/test_config_group_scheduling_history.pickle.zst"
+    ),
     20,
     [PAST_FAILURES_CONFIG_GROUP_DB, FAILING_TOGETHER_CONFIG_GROUP_DB],
 )
 PUSH_DATA_CONFIG_GROUP_DB = "data/push_data_config_group.json"
 db.register(
     PUSH_DATA_CONFIG_GROUP_DB,
-    "https://community-tc.services.mozilla.com/api/index/v1/task/project.bugbug.data_test_config_group_scheduling_history_push_data.latest/artifacts/public/push_data_config_group.json.zst",
+    lazy_index_url(
+        "project.bugbug.data_test_config_group_scheduling_history_push_data.latest/artifacts/public/push_data_config_group.json.zst"
+    ),
     1,
 )
 

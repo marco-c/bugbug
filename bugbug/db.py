@@ -31,6 +31,11 @@ class LastModifiedNotAvailable(Exception):
 
 
 def register(path, url, version, support_files=None):
+    """Register a DB.
+
+    `url` is the URL to download it from, or a function returning that URL
+    (e.g. `utils.lazy_index_url(...)`), called when the URL is first needed.
+    """
     if support_files is None:
         support_files = []
     DATABASES[path] = {"url": url, "version": version, "support_files": support_files}
@@ -43,6 +48,11 @@ def register(path, url, version, support_files=None):
             f.write(str(version))
 
 
+def get_url(path: str) -> str:
+    url = DATABASES[path]["url"]
+    return url() if callable(url) else url
+
+
 def is_registered(path: str) -> bool:
     return path in DATABASES
 
@@ -52,8 +62,8 @@ def exists(path):
 
 
 def is_different_schema(path):
-    url = urljoin(DATABASES[path]["url"], f"{os.path.basename(path)}.version")
-    r = utils.get_session("community-tc").get(
+    url = urljoin(get_url(path), f"{os.path.basename(path)}.version")
+    r = utils.get_session("taskcluster").get(
         url,
         headers={
             "User-Agent": utils.get_user_agent(),
@@ -75,7 +85,7 @@ def download_support_file(path, file_name, extract=True):
         return False
 
     try:
-        url = urljoin(DATABASES[path]["url"], file_name)
+        url = urljoin(get_url(path), file_name)
         path = os.path.join(os.path.dirname(path), file_name)
 
         logger.info("Downloading %s to %s", url, path)
@@ -101,7 +111,7 @@ def download(path, support_files_too=False, extract=True):
 
     zst_path = f"{path}.zst"
 
-    url = DATABASES[path]["url"]
+    url = get_url(path)
     try:
         logger.info("Downloading %s to %s", url, zst_path)
         updated = utils.download_check_etag(url, zst_path)
@@ -133,7 +143,7 @@ def last_modified(path):
     if is_different_schema(path):
         raise LastModifiedNotAvailable()
 
-    url = DATABASES[path]["url"]
+    url = get_url(path)
     last_modified = utils.get_last_modified(url)
 
     if last_modified is None:

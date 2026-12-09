@@ -1891,12 +1891,14 @@ def test_fetch_bugs_drops_restricted_bugs() -> None:
     assert requested == ["1,4", "2"]
 
 
-ALERTS_URL = db.DATABASES[datasets.PERF_ALERTS_DB]["url"]
-ALERTS_VERSION_URL = ALERTS_URL.replace(".zst", ".version")
+def _alerts_urls():
+    url = db.get_url(datasets.PERF_ALERTS_DB)
+    return url, url.replace(".zst", ".version")
 
 
 def _publish_alerts(version, records=()):
     """Serve a published alerts snapshot from the Taskcluster index."""
+    ALERTS_URL, ALERTS_VERSION_URL = _alerts_urls()
     responses.add(responses.GET, ALERTS_VERSION_URL, body=str(version))
     body = zstandard.ZstdCompressor().compress(
         "".join(json.dumps(record) + "\n" for record in records).encode()
@@ -1914,6 +1916,7 @@ def test_previous_snapshot_is_downloaded() -> None:
 
 @responses.activate
 def test_first_run_starts_a_new_archive() -> None:
+    ALERTS_URL, ALERTS_VERSION_URL = _alerts_urls()
     responses.add(responses.GET, ALERTS_VERSION_URL, status=404)
     assert not datasets.load_previous_snapshot(datasets.PERF_ALERTS_DB)
 
@@ -1928,6 +1931,7 @@ def test_first_run_starts_a_new_archive() -> None:
 )
 @responses.activate
 def test_unavailable_snapshot_is_never_started_over(version_reply) -> None:
+    ALERTS_URL, ALERTS_VERSION_URL = _alerts_urls()
     responses.add(responses.GET, ALERTS_VERSION_URL, **version_reply)
     with pytest.raises(RuntimeError, match="Not starting perf_alerts.json over"):
         datasets.load_previous_snapshot(datasets.PERF_ALERTS_DB)
@@ -1940,6 +1944,7 @@ def test_unavailable_snapshot_is_never_started_over(version_reply) -> None:
 
 @responses.activate
 def test_failed_snapshot_download_is_never_started_over() -> None:
+    ALERTS_URL, ALERTS_VERSION_URL = _alerts_urls()
     responses.add(responses.GET, ALERTS_VERSION_URL, body="1")
     responses.add(responses.HEAD, ALERTS_URL, status=403)
     with pytest.raises(RuntimeError, match="Could not download"):

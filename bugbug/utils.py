@@ -16,9 +16,9 @@ import urllib.parse
 from collections import deque
 from contextlib import contextmanager
 from datetime import datetime, timezone
-from functools import cache
+from functools import cache, partial
 from importlib.metadata import PackageNotFoundError
-from typing import Any, Iterator
+from typing import Any, Callable, Iterator
 
 import boto3
 import botocore
@@ -37,7 +37,40 @@ from bugbug import get_bugbug_version
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
-TASKCLUSTER_DEFAULT_URL = "https://community-tc.services.mozilla.com"
+
+def get_taskcluster_root_url() -> str:
+    """Return the root URL of the Taskcluster deployment we run on.
+
+    Workers set TASKCLUSTER_ROOT_URL in every task. Elsewhere, such as for local
+    runs, it must be set explicitly.
+    """
+    root_url = os.environ.get("TASKCLUSTER_ROOT_URL")
+    if not root_url:
+        logger.error(
+            "TASKCLUSTER_ROOT_URL is not set: set it to the root URL of the "
+            "Taskcluster deployment to use"
+        )
+        raise RuntimeError("TASKCLUSTER_ROOT_URL must be set")
+    return root_url.rstrip("/")
+
+
+def index_url(path: str) -> str:
+    """Return the URL of `path` in the Taskcluster index, e.g. of an artifact.
+
+    Indexed artifacts (DBs, models, reports) are read from the deployment we run
+    on, unless BUGBUG_INDEX_ROOT_URL names another deployment to read them from.
+    """
+    root_url = os.environ.get("BUGBUG_INDEX_ROOT_URL") or get_taskcluster_root_url()
+    return f"{root_url.rstrip('/')}/api/index/v1/task/{path}"
+
+
+def lazy_index_url(path: str) -> Callable[[], str]:
+    """Return a function that returns `index_url(path)`.
+
+    For URLs that are defined when a module is imported, but only needed once
+    it downloads something.
+    """
+    return partial(index_url, path)
 
 
 def split_tuple_generator(generator):
@@ -84,7 +117,7 @@ def get_taskcluster_options() -> dict:
 
     if "rootUrl" not in options:
         # Always have a value in root url
-        options["rootUrl"] = TASKCLUSTER_DEFAULT_URL
+        options["rootUrl"] = get_taskcluster_root_url()
 
     return options
 
@@ -276,7 +309,9 @@ def download_model(model_name: str) -> str:
                 version = f"v{get_bugbug_version()}"
             except PackageNotFoundError:
                 version = "latest"
-        url = f"https://community-tc.services.mozilla.com/api/index/v1/task/project.bugbug.train_{model_name}.{version}/artifacts/public/{archive}"
+        url = index_url(
+            f"project.bugbug.train_{model_name}.{version}/artifacts/public/{archive}"
+        )
 
     logger.info("Downloading %s...", url)
     # Save it under our own name; the URL can end in anything.

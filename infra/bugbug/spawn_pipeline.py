@@ -31,7 +31,20 @@ logger = getLogger(__name__)
 
 requests.packages.urllib3.disable_warnings()
 
-TASKCLUSTER_DEFAULT_URL = "https://community-tc.services.mozilla.com"
+
+def get_taskcluster_root_url():
+    """Return the root URL of the Taskcluster deployment we run on.
+
+    Workers set it in every task.
+    """
+    root_url = os.environ.get("TASKCLUSTER_ROOT_URL")
+    if not root_url:
+        logger.error(
+            "TASKCLUSTER_ROOT_URL is not set: set it to the root URL of the "
+            "Taskcluster deployment to use"
+        )
+        raise RuntimeError("TASKCLUSTER_ROOT_URL must be set")
+    return root_url.rstrip("/")
 
 
 def get_taskcluster_options():
@@ -48,7 +61,7 @@ def get_taskcluster_options():
 
     if "rootUrl" not in options:
         # Always have a value in root url
-        options["rootUrl"] = TASKCLUSTER_DEFAULT_URL
+        options["rootUrl"] = get_taskcluster_root_url()
 
     return options
 
@@ -77,6 +90,7 @@ def main():
         raw_tasks = yaml.safe_load(pipeline_file.read())
 
     version = os.getenv("TAG", "latest")
+    index_root_url = os.environ.get("BUGBUG_INDEX_ROOT_URL")
     context = {"version": version}
     rendered = jsone.render(raw_tasks, context)
 
@@ -111,6 +125,10 @@ def main():
                 "TAG": version,
             }
 
+        # Pass any index override (see bugbug/utils.py) on to the pipeline's tasks.
+        if index_root_url:
+            task_payload["env"]["BUGBUG_INDEX_ROOT_URL"] = index_root_url
+
         # Process the dependencies
         new_dependencies = []
         for dependency in task.get("dependencies", []):
@@ -129,9 +147,7 @@ def main():
         for task_id, task_payload in tasks:
             queue.createTask(task_id, task_payload)
 
-        logger.info(
-            "https://community-tc.services.mozilla.com/tasks/groups/%s", task_group_id
-        )
+        logger.info("%s/tasks/groups/%s", get_taskcluster_root_url(), task_group_id)
     except taskcluster.exceptions.TaskclusterAuthFailure:
         logger.exception("Failed to authenticate with Taskcluster")
         raise

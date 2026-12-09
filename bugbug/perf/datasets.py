@@ -18,9 +18,8 @@ from bugbug.perf.label_policy import BACKOUT_RE, BUG_RE, REPOSITORY
 logger = logging.getLogger(__name__)
 
 
-def _index_url(index: str, name: str) -> str:
-    return (
-        "https://community-tc.services.mozilla.com/api/index/v1/task/"
+def _index_url(index: str, name: str):
+    return utils.lazy_index_url(
         f"project.bugbug.{index}.latest/artifacts/public/{name}.zst"
     )
 
@@ -128,9 +127,9 @@ def load_previous_snapshot(path: str) -> bool:
             "sources have deleted; rerun once the snapshot can be fetched."
         )
 
-    version_url = urljoin(db.DATABASES[path]["url"], f"{name}.version")
+    version_url = urljoin(db.get_url(path), f"{name}.version")
     try:
-        response = utils.get_session("community-tc").get(
+        response = utils.get_session("taskcluster").get(
             version_url, headers={"User-Agent": utils.get_user_agent()}, timeout=60
         )
     except requests.exceptions.RequestException as e:

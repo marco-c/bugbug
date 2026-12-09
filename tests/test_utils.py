@@ -12,7 +12,7 @@ import pytest
 import requests
 import responses
 
-from bugbug import utils
+from bugbug import db, utils
 
 
 def test_split_tuple_iterator():
@@ -432,3 +432,31 @@ def test_parse_timestamp_handles_zones() -> None:
     assert utils.parse_timestamp(None) is None
     assert utils.parse_timestamp("") is None
     assert utils.utcnow().tzinfo == timezone.utc
+
+
+def test_index_url_uses_taskcluster_root_url(monkeypatch):
+    monkeypatch.setenv("TASKCLUSTER_ROOT_URL", "https://tc.example.com/")
+    assert (
+        utils.index_url("project.bugbug.x.latest/artifacts/public/y")
+        == "https://tc.example.com/api/index/v1/task/project.bugbug.x.latest/artifacts/public/y"
+    )
+
+
+def test_index_url_override(monkeypatch):
+    monkeypatch.setenv("BUGBUG_INDEX_ROOT_URL", "https://other.example.com")
+    assert utils.index_url("a").startswith("https://other.example.com/api/index/")
+
+
+def test_index_url_requires_taskcluster_root_url(monkeypatch, caplog):
+    monkeypatch.delenv("TASKCLUSTER_ROOT_URL")
+    with pytest.raises(RuntimeError, match="TASKCLUSTER_ROOT_URL must be set"):
+        utils.index_url("a")
+    assert "TASKCLUSTER_ROOT_URL is not set" in caplog.text
+
+
+def test_registered_db_url_is_resolved_when_used(monkeypatch):
+    db.register("data/lazy.json", utils.lazy_index_url("project.bugbug.lazy"), 1)
+    monkeypatch.setenv("TASKCLUSTER_ROOT_URL", "https://tc.example.com")
+    assert db.get_url("data/lazy.json") == (
+        "https://tc.example.com/api/index/v1/task/project.bugbug.lazy"
+    )
