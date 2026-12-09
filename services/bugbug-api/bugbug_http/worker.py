@@ -43,7 +43,7 @@ def main():
     w = Worker(qs, connection=redis_conn)
 
     # Write readiness probe file.
-    open("/tmp/ready", "w").close()
+    open(bugbug_http.boot.READY_PATH, "w").close()
 
     w.work()
 

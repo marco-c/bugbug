@@ -24,13 +24,30 @@ from bugbug_http.sentry import setup_sentry
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
+# How often to check whether the worker is ready (in seconds).
+WORKER_READY_POLL_INTERVAL = 10
+
 if os.environ.get("SENTRY_DSN"):
     setup_sentry(dsn=os.environ.get("SENTRY_DSN"))
+
+
+def _refresh_commits() -> None:
+    try:
+        boot.refresh_commits()
+    except Exception:
+        logger.exception("Failed to refresh the commits")
 
 
 def main() -> None:
     # Mining commits uses all the CPUs: don't slow the jobs down.
     os.nice(10)
+
+    # The worker boot doesn't add the commits landed since the commits DB was built, so that the
+    # worker is ready sooner: they are added as soon as it is ready, as they are mined from the
+    # repository it clones.
+    while not os.path.exists(boot.READY_PATH):
+        time.sleep(WORKER_READY_POLL_INTERVAL)
+    _refresh_commits()
 
     # The test tasks among which configs are selected are updated much more often than the rest,
     # so that the selected configs run on tasks renamed since the latest backstop push, and the
@@ -47,10 +64,7 @@ def main() -> None:
             continue
 
         if time.monotonic() >= next_commits_refresh:
-            try:
-                boot.refresh_commits()
-            except Exception:
-                logger.exception("Failed to refresh the commits")
+            _refresh_commits()
             next_commits_refresh = time.monotonic() + boot.COMMITS_REFRESH_INTERVAL
 
         try:

@@ -37,6 +37,9 @@ COMMITS_REFRESH_INTERVAL = 30 * 60
 # seconds, see bugbug_http.refresh and update_config_selection_tasks).
 CONFIG_SELECTION_TASKS_REFRESH_INTERVAL = 10 * 60
 CONFIG_SELECTION_TASKS_PATH = "config_selection_tasks.json"
+# Written by the worker when it is booted (see bugbug_http.worker), for the readiness probe and for
+# bugbug_http.refresh.
+READY_PATH = "/tmp/ready"
 # The timeouts of the requests for the current tasks (to connect, and between bytes received, in
 # seconds), so that a stalled request fails (and is retried) instead of blocking the boot or the
 # refresh forever.
@@ -662,7 +665,7 @@ def boot_worker() -> None:
                 "Touched together DB not extracted, but missing models are allowed."
             )
 
-    def extract_commits() -> bool:
+    def extract_commits() -> None:
         try:
             utils.extract_file(f"{repository.COMMITS_DB}.zst")
             logger.info("Commits DB extracted.")
@@ -670,11 +673,9 @@ def boot_worker() -> None:
             repository.delete_commits_index()
             repository.update_commits_index()
             logger.info("Commits DB indexed.")
-            return True
         except FileNotFoundError:
             logger.info("Commits DB not extracted, but missing models are allowed.")
             assert ALLOW_MISSING_MODELS
-            return False
 
     def extract_commit_experiences() -> None:
         try:
@@ -695,25 +696,15 @@ def boot_worker() -> None:
             retrieve_build_platforms, clone_autoland_future
         )
 
-        commits_db_extracted = extract_commits()
+        # The commits landed since the commits DB was built are added to it by bugbug_http.refresh
+        # once the worker is ready, instead of delaying it (by minutes, or more when the DB is old).
+        extract_commits()
         extract_commit_experiences()
         extract_touched_together()
         extract_past_failures_label()
         extract_past_failures_group()
         extract_failing_together_label()
         extract_failing_together_config_group()
-
-        if commits_db_extracted:
-            # Wait repository to be cloned, as it's required to call repository.download_commits.
-            logger.info("Waiting autoland to be cloned...")
-            clone_autoland_future.result()
-
-            try:
-                refresh_commits()
-            except Exception:
-                # It's not ideal, but better not to crash the service! The commits DB will be
-                # updated by the next refresh.
-                logger.exception("Failed to refresh the commits")
 
         # Wait list of schedulable tasks to be downloaded and written to disk.
         retrieve_schedulable_tasks_future.result()

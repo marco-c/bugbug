@@ -276,7 +276,7 @@ def test_update_commits_touched_together(monkeypatch: pytest.MonkeyPatch) -> Non
     ]
 
 
-def test_refresh_main(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_refresh_main(monkeypatch: pytest.MonkeyPatch, tmp_path) -> None:
     calls: list[str] = []
     now = [0.0]
 
@@ -285,20 +285,23 @@ def test_refresh_main(monkeypatch: pytest.MonkeyPatch) -> None:
 
     def sleep(seconds: float) -> None:
         assert seconds == boot.CONFIG_SELECTION_TASKS_REFRESH_INTERVAL
-        if len(calls) == 11:
+        if len(calls) == 12:
             raise Stop()
         now[0] += seconds
 
     def refresh_config_selection_tasks() -> None:
         calls.append("tasks")
-        if len(calls) == 1:
+        if len(calls) == 2:
             raise Exception("pushlog unavailable")
 
     def refresh_commits() -> None:
         calls.append("commits")
-        if len(calls) == 2:
+        if len(calls) == 1:
             raise Exception("hg.mozilla.org unavailable")
 
+    ready_path = tmp_path / "ready"
+    ready_path.touch()
+    monkeypatch.setattr(boot, "READY_PATH", str(ready_path))
     monkeypatch.setattr(boot, "REFRESH_INTERVAL", 60)
     monkeypatch.setattr(boot, "COMMITS_REFRESH_INTERVAL", 20)
     monkeypatch.setattr(boot, "CONFIG_SELECTION_TASKS_REFRESH_INTERVAL", 10)
@@ -311,11 +314,13 @@ def test_refresh_main(monkeypatch: pytest.MonkeyPatch) -> None:
         boot, "refresh_config_selection_tasks", refresh_config_selection_tasks
     )
 
-    # The config selection tasks are refreshed often and the commits less often (also after a
-    # failure), the rest of the data (including them) once per REFRESH_INTERVAL.
+    # The commits are refreshed right away (as the worker boot doesn't), then the config selection
+    # tasks often and the commits less often (also after a failure), the rest of the data
+    # (including them) once per REFRESH_INTERVAL.
     with pytest.raises(Stop):
         refresh.main()
     assert calls == [
+        "commits",
         "tasks",
         "commits",
         "tasks",
@@ -328,6 +333,36 @@ def test_refresh_main(monkeypatch: pytest.MonkeyPatch) -> None:
         "commits",
         "tasks",
     ]
+
+
+def test_refresh_main_waits_for_the_worker(
+    monkeypatch: pytest.MonkeyPatch, tmp_path
+) -> None:
+    calls: list[str] = []
+
+    class Stop(Exception):
+        pass
+
+    ready_path = tmp_path / "ready"
+
+    def sleep(seconds: float) -> None:
+        if seconds == refresh.WORKER_READY_POLL_INTERVAL:
+            calls.append("wait")
+            if len(calls) == 2:
+                # The worker is ready.
+                ready_path.touch()
+        else:
+            raise Stop()
+
+    monkeypatch.setattr(boot, "READY_PATH", str(ready_path))
+    monkeypatch.setattr(refresh.os, "nice", lambda increment: None)
+    monkeypatch.setattr(refresh.time, "sleep", sleep)
+    monkeypatch.setattr(boot, "refresh_commits", lambda: calls.append("commits"))
+
+    # The commits are only mined once the worker has cloned the repository.
+    with pytest.raises(Stop):
+        refresh.main()
+    assert calls == ["wait", "wait", "commits"]
 
 
 def _task(
