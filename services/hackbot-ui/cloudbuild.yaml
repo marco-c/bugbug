@@ -93,7 +93,7 @@ steps:
 
   # After the deploy, so a Sentry outage can't hold one up.
   - id: Sentry
-    name: getsentry/sentry-cli
+    name: getsentry/sentry-cli:3
     entrypoint: sh
     secretEnv:
       - SENTRY_AUTH_TOKEN
