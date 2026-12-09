@@ -34,7 +34,7 @@ def fit_isotonic_breakpoints(
     )
 
 
-class IsotonicRegressionCalibrator(BaseEstimator, ClassifierMixin):
+class IsotonicRegressionCalibrator(ClassifierMixin, BaseEstimator):
     def __init__(self, base_clf):
         self.base_clf = base_clf
         self.calibrated_clf = CalibratedClassifierCV(
