@@ -598,9 +598,9 @@ def boot_worker() -> None:
     # Clone autoland
     def clone_autoland() -> None:
         logger.info("Cloning autoland in %s...", REPO_DIR)
-        repository.clone(
-            REPO_DIR, "https://hg.mozilla.org/integration/autoland", update=True
-        )
+        # Without a working directory, as the files are read with Mercurial at the revisions
+        # needed, and updating the working directory of mozilla-central takes a minute and a half.
+        repository.clone(REPO_DIR, "https://hg.mozilla.org/integration/autoland")
 
     def extract_past_failures_label() -> None:
         try:
