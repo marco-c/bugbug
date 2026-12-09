@@ -951,10 +951,12 @@ def test_schedule_tests_from_patch(
     base_desc: str,
     pulled: bool,
 ) -> None:
-    _, remote_repo_dir = mock_repo
+    repo_dir, remote_repo_dir = mock_repo
 
     with hglib.open(str(remote_repo_dir)) as hg:
         hg_base_rev = hg.log(revrange=f"desc('{base_desc}')".encode())[0].node
+    with hglib.open(str(repo_dir)) as hg:
+        working_dir_parent = hg.log(revrange=b".")[0].node
 
     git_base_rev = "b" * 40
     responses.add(
@@ -1000,6 +1002,13 @@ diff --git a/test.txt b/test.txt
 
     # The base revision is only pulled when it isn't in the local repository.
     assert len(pulls) == pulled
+
+    # The patch is imported on top of the base, without updating the working directory.
+    with hglib.open(str(repo_dir)) as hg:
+        imported = hg.log(revrange=b"children(%s)" % hg_base_rev)
+        assert [c.desc for c in imported] == [b"Bug 123 - Change the test file"]
+        assert hg.log(revrange=b".")[0].node == working_dir_parent
+        assert hg.status() == []
 
     value = models.redis.get(
         f"bugbug:job_result:schedule_tests_from_patch:{git_base_rev}_{patch_hash}"
@@ -1098,6 +1107,8 @@ def test_schedule_git_try(
         hg_base_rev = hg.log(revrange=f"desc('{base_desc}')".encode())[0].node.decode(
             "ascii"
         )
+    with hglib.open(str(repo_dir)) as hg:
+        working_dir_parent = hg.log(revrange=b".")[0].node
 
     git_base_rev, push = mock_git_try
     rev = push(git_base_rev)
@@ -1144,6 +1155,9 @@ def test_schedule_git_try(
         b"Try parameters",
     ]
     assert stacks == [[imported[0].node]]
+    with hglib.open(str(repo_dir)) as hg:
+        assert hg.log(revrange=b".")[0].node == working_dir_parent
+        assert hg.status() == []
 
     value = models.redis.get(f"bugbug:job_result:schedule_tests:firefox-dev_{rev}")
     assert value is not None

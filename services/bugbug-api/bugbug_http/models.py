@@ -816,7 +816,7 @@ def select_configs(
 
 
 def _pull_base_revision(hg_base_rev: str) -> None:
-    """Pull a landed revision from autoland and update the working directory to it.
+    """Pull a landed revision from autoland, without updating the working directory to it.
 
     The revision is not pulled when it is already in the local repository, as a pull makes
     requests to hg.mozilla.org even when there is nothing new.
@@ -825,11 +825,9 @@ def _pull_base_revision(hg_base_rev: str) -> None:
 
     if repository.has_revision(REPO_DIR, hg_base_rev):
         LOGGER.info("Base revision already in the local repository")
-        with hglib.open(REPO_DIR) as hg:
-            hg.update(hg_base_rev.encode("ascii"), clean=True)
     else:
         LOGGER.info("Pulling base revision from the remote repository...")
-        repository.pull(REPO_DIR, "integration/autoland", hg_base_rev, update=True)
+        repository.pull(REPO_DIR, "integration/autoland", hg_base_rev)
 
 
 def _import_git_push(repo: str, rev: str) -> list[bytes]:
@@ -869,9 +867,9 @@ def _import_git_push(repo: str, rev: str) -> list[bytes]:
     _pull_base_revision(hg_base_rev)
 
     LOGGER.info("Importing the commits...")
-    repository.import_commits(REPO_DIR, hg_base_rev, patch=patch)
-    with hglib.open(REPO_DIR) as hg:
-        head = hg.log(revrange=b".")[0].node.decode("ascii")
+    head = repository.import_commits(REPO_DIR, hg_base_rev, patch=patch)[-1].decode(
+        "ascii"
+    )
 
     # The imported changesets are draft and the base, from autoland, is public, so the stack is
     # computed as for hg try pushes.
