@@ -1,12 +1,17 @@
-"""Stdio configs for the DevTools MCP servers the agents drive.
+"""Configs for the MCP servers the agents use.
 
 The MCP servers are npm packages pinned in ``package.json`` and installed into
 each agent image with ``npm ci`` (see the agents' Dockerfiles).
 """
 
+import asyncio
+from dataclasses import dataclass
 from pathlib import Path
 
+from claude_agent_sdk import McpServerConfig, create_sdk_mcp_server, tool
 from claude_agent_sdk.types import McpStdioServerConfig
+
+from autowebcompat_tools.android_emulator import AndroidEmulator
 
 NODE_MODULES = Path("/app/node_modules")
 
@@ -103,3 +108,55 @@ def build_chrome_devtools_server(
         args += ["--chromeArg=--no-sandbox", "--chromeArg=--disable-setuid-sandbox"]
 
     return McpStdioServerConfig(command=resolve_bin("chrome-devtools-mcp"), args=args)
+
+
+@dataclass(frozen=True)
+class ToolText:
+    text: str
+
+    def to_dict(self) -> dict:
+        return {"content": [{"type": "text", "text": self.text}]}
+
+
+@dataclass(frozen=True)
+class ToolFailure:
+    text: str
+
+    def to_dict(self) -> dict:
+        return {"content": [{"type": "text", "text": self.text}], "is_error": True}
+
+
+ToolResult = ToolText | ToolFailure
+
+
+def build_emulator_server(
+    emulator: AndroidEmulator, max_restarts: int = 2
+) -> McpServerConfig:
+    """MCP server with a restart_emulator tool the agent can call mid-task."""
+    restarts = 0
+
+    async def restart() -> ToolResult:
+        nonlocal restarts
+        if restarts >= max_restarts:
+            return ToolFailure(
+                f"The emulator was already restarted {restarts} times in this "
+                "task. Stop and submit your result."
+            )
+        restarts += 1
+        try:
+            await asyncio.to_thread(emulator.restart)
+        except Exception as e:
+            return ToolFailure(f"Restarting the emulator failed: {e}")
+        if not await asyncio.to_thread(emulator.healthy):
+            return ToolFailure("The emulator restarted but Android is not healthy.")
+        return ToolText("The emulator restarted and Android is healthy.")
+
+    @tool(
+        "restart_emulator",
+        "Restart the Android emulator when Android stops responding.",
+        {},
+    )
+    async def restart_emulator(args: dict) -> dict:
+        return (await restart()).to_dict()
+
+    return create_sdk_mcp_server(name="android-emulator", tools=[restart_emulator])

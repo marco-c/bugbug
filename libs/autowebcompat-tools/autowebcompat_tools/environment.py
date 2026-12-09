@@ -3,6 +3,8 @@ import os
 import subprocess
 from typing import Self
 
+from .helpers import terminate
+
 logger = logging.getLogger(__name__)
 
 
@@ -36,8 +38,4 @@ class Environment:
 
     def __exit__(self, *args, **kwargs) -> None:
         for process in self.started_processes:
-            process.terminate()
-            try:
-                process.wait(timeout=30)
-            except subprocess.TimeoutExpired:
-                process.kill()
+            terminate(process)
