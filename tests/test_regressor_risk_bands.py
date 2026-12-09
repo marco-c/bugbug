@@ -19,7 +19,7 @@ def test_compute_risk_bands():
     # The bands are contiguous and cover the whole risk scale.
     assert risk_bands[0][1] == 0.0
     assert risk_bands[-1][2] == 1.0
-    for (_, _, end), (_, start, _) in zip(risk_bands, risk_bands[1:]):
+    for (_, _, end), (_, start, _) in zip(risk_bands, risk_bands[1:], strict=False):
         assert end == start
 
     model = RegressorModel()
@@ -67,7 +67,7 @@ def test_fit_classifier_bug_weights(monkeypatch):
     )
     model.fit_classifier(X, y)
 
-    w = dict(zip(X.index, captured["w"]))
+    w = dict(zip(X.index, captured["w"], strict=True))
     # Each regressor bug gets the same total weight, split among its commits.
     assert np.isclose(w[0] + w[1] + w[2], w[3])
     assert np.isclose(w[0], w[1]) and np.isclose(w[1], w[2])
@@ -88,7 +88,7 @@ def test_cross_validation_bug_weights(monkeypatch):
 
     def items_gen(classes):
         model.train_bug_ids = bug_ids
-        return iter(zip(range(40), labels))
+        return iter(zip(range(40), labels, strict=True))
 
     monkeypatch.setattr(model, "get_labels", lambda: ({}, [0, 1]))
     monkeypatch.setattr(model, "items_gen", items_gen)

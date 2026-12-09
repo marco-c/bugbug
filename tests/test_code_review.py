@@ -632,7 +632,7 @@ def make_phabricator_stack(
     first_public_parent, if any. Returns the top patch and the list of requests.
     """
     phids = [f"PHID-DREV-{i}" for i in range(len(revisions))]
-    by_phid = dict(zip(phids, revisions))
+    by_phid = dict(zip(phids, revisions, strict=True))
     if stack_graph is None:
         stack_graph = {phid: phids[i - 1 : i] for i, phid in enumerate(phids)}
 

@@ -46,7 +46,7 @@ def read(get_fixture_path):
 
         with open(path, "r") as f:
             results = (feature_extractor(json.loads(line)) for line in f)
-            for result, expected_result in zip(results, expected_results):
+            for result, expected_result in zip(results, expected_results, strict=True):
                 assert result == expected_result
 
     return _read

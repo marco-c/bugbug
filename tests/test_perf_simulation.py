@@ -850,12 +850,15 @@ def test_production_replay_matches_the_recorded_backstops() -> None:
     assert len(ours) == len(recorded)
     shifted = sorted(set(ours) ^ set(recorded))
     assert len(shifted) <= 6
-    assert all(b - a == 1 for a, b in zip(shifted[::2], shifted[1::2]))
-    assert all(a in ours and b in recorded for a, b in zip(shifted[::2], shifted[1::2]))
+    assert all(b - a == 1 for a, b in zip(shifted[::2], shifted[1::2], strict=True))
+    assert all(
+        a in ours and b in recorded
+        for a, b in zip(shifted[::2], shifted[1::2], strict=True)
+    )
 
     time_triggered = next(
         b
-        for a, b in zip(recorded, recorded[1:])
+        for a, b in zip(recorded, recorded[1:], strict=False)
         if by_id[b]["date"] - by_id[a]["date"] >= 4 * 3600
     )
     assert replay_from(time_triggered) == [p for p in recorded if p >= time_triggered]
