@@ -34,6 +34,9 @@ PATCH_ACTION_TYPES = frozenset(
     {"phabricator.submit_patch", "phabricator.update_patch", "github.submit_patch"}
 )
 
+# Actions the API creates when it groups recorded actions; agents never record them.
+INTERNAL_ACTION_TYPES = frozenset({"phabricator.edit_revision"})
+
 # Maps a recorded action's dotted `type` to the handler that applies it.
 # Adding a new action type later is a one-line addition here — the dispatch
 # loop (see the apply-run-actions route) never changes.
