@@ -1300,6 +1300,13 @@ class Experiences:
 def calculate_experiences(
     commits: Collection[Commit], first_pushdate: datetime, save: bool = True
 ) -> None:
+    # The experiences can only be updated in the order of the push dates, while the commits can be
+    # in a different order: e.g. in a clone of autoland, which starts from a bundle of
+    # mozilla-central, the commits landed directly on mozilla-central can come before the autoland
+    # commits merged after them into mozilla-central, while they were pushed later to autoland.
+    # The sort is stable, so the commits pushed together keep their order.
+    commits = sorted(commits, key=lambda commit: commit.pushdate)
+
     experiences = Experiences(save)
     try:
         _calculate_experiences(experiences, commits, first_pushdate)

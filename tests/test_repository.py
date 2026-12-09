@@ -1526,27 +1526,60 @@ def test_calculate_experiences(tmp_path) -> None:
     repository.close_component_mapping()
 
 
-def test_calculate_experiences_failure(tmp_path) -> None:
+def _make_experience_commit(
+    node: str,
+    pushdate: datetime,
+    author: str = "author1",
+    reviewer: str = "reviewer1",
+    path: str = "dom/file1.cpp",
+):
+    return repository.Commit(
+        node=node,
+        author=author,
+        desc=node,
+        pushdate=pushdate,
+        bug_id=123,
+        backsout=[],
+        backedoutby="",
+        author_email=f"{author}@mozilla.org",
+        reviewers=[reviewer],
+    ).set_files([path], {})
+
+
+def test_calculate_experiences_out_of_order(tmp_path) -> None:
     repository.path_to_component = LMDBDict(
         str(tmp_path / "component_mapping.lmdb"), readonly=False
     )
     repository.path_to_component[b"dom/file1.cpp"] = b"Core::DOM"
 
-    def make_commit(node: str, pushdate: datetime) -> repository.Commit:
-        return repository.Commit(
-            node=node,
-            author="author1",
-            desc=node,
-            pushdate=pushdate,
-            bug_id=123,
-            backsout=[],
-            backedoutby="",
-            author_email="author1@mozilla.org",
-            reviewers=["reviewer1"],
-        ).set_files(["dom/file1.cpp"], {})
+    # The commits are not in the order of their push dates, e.g. the commits landed directly on
+    # mozilla-central before the autoland commits merged after them, in a clone of autoland.
+    commits = [
+        _make_experience_commit("commit1", datetime(2019, 6, 1)),
+        _make_experience_commit("commit2", datetime(2019, 3, 1)),
+    ]
+    repository.calculate_experiences(commits, datetime(2019, 1, 1))
+
+    assert commits[0].seniority_author == 86400.0 * 92
+    assert commits[0].touched_prev_total_author_sum == 1
+    assert commits[0].touched_prev_total_component_sum == 1
+    assert commits[1].seniority_author == 0
+    assert commits[1].touched_prev_total_author_sum == 0
+    assert commits[1].touched_prev_total_component_sum == 0
+
+    repository.close_component_mapping()
+
+
+def test_calculate_experiences_failure(tmp_path) -> None:
+    repository.path_to_component = LMDBDict(
+        str(tmp_path / "component_mapping.lmdb"), readonly=False
+    )
+    repository.path_to_component[b"dom/file1.cpp"] = b"Core::DOM"
+    repository.path_to_component[b"apps/file2.jsm"] = b"Firefox::Boh"
 
     repository.calculate_experiences(
-        [make_commit("commit1", datetime(2019, 1, 1))], datetime(2019, 1, 1)
+        [_make_experience_commit("commit1", datetime(2019, 6, 1))],
+        datetime(2019, 1, 1),
     )
 
     def read_experiences() -> dict:
@@ -1558,13 +1591,19 @@ def test_calculate_experiences_failure(tmp_path) -> None:
 
     experiences_before = read_experiences()
 
-    # The commit pushed earlier than the one before it fails after the experiences of the one
-    # before it are updated.
+    # A commit pushed earlier than the commits whose experiences are in the DB fails, after the
+    # experiences of a commit touching other files, by other people, are updated.
     with pytest.raises(AssertionError) as exc_info:
         repository.calculate_experiences(
             [
-                make_commit("commit2", datetime(2019, 6, 1)),
-                make_commit("commit3", datetime(2019, 3, 1)),
+                _make_experience_commit(
+                    "commit2",
+                    datetime(2019, 2, 1),
+                    author="author2",
+                    reviewer="reviewer2",
+                    path="apps/file2.jsm",
+                ),
+                _make_experience_commit("commit3", datetime(2019, 3, 1)),
             ],
             datetime(2019, 1, 1),
         )
