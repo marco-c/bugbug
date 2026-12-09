@@ -50,6 +50,8 @@ class IsotonicRegressionCalibrator(BaseEstimator, ClassifierMixin):
         )
         self.base_clf.fit(X_train, y_train, sample_weight=w_train)
         self.calibrated_clf.fit(X_val, y_val, sample_weight=w_val)
+        self.classes_ = self.calibrated_clf.classes_
+        return self
 
     def predict(self, X):
         return self.calibrated_clf.predict(X)
