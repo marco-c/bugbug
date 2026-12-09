@@ -1245,9 +1245,13 @@ class Experiences:
     def __init__(self, save):
         self.save = save
 
+        self.lmdb_experiences: LMDBDict | None = None
         try:
+            self.lmdb_experiences = LMDBDict(
+                "data/commit_experiences.lmdb", readonly=not save
+            )
             self.db_experiences = shelve.Shelf(
-                LMDBDict("data/commit_experiences.lmdb", readonly=not save),
+                self.lmdb_experiences,
                 protocol=pickle.DEFAULT_PROTOCOL,
                 writeback=save,
             )
@@ -1259,6 +1263,16 @@ class Experiences:
 
         if not save:
             self.mem_experiences = {}
+
+    def close(self, commit: bool = True) -> None:
+        """Close the DB, saving the experiences, or discarding them when `commit` is False."""
+        if self.lmdb_experiences is None:
+            return
+        if not commit:
+            # The shelf would otherwise write back the experiences it cached.
+            self.db_experiences.cache.clear()
+            self.lmdb_experiences.close(commit=False)
+        self.db_experiences.close()
 
     def __contains__(self, key):
         if self.save:
@@ -1286,9 +1300,23 @@ class Experiences:
 def calculate_experiences(
     commits: Collection[Commit], first_pushdate: datetime, save: bool = True
 ) -> None:
-    logger.info("Analyzing seniorities from %d commits...", len(commits))
-
     experiences = Experiences(save)
+    try:
+        _calculate_experiences(experiences, commits, first_pushdate)
+    except Exception:
+        # Close the DB right away, as the exception can be kept (e.g. by Sentry) with the frames
+        # referencing it, and LMDB can't open it again in the process (or its forks) until then.
+        # Without saving the experiences of the commits before the failure, as they aren't added
+        # to the commits DB, so they'll be counted again when they are mined again.
+        experiences.close(commit=False)
+        raise
+    experiences.close()
+
+
+def _calculate_experiences(
+    experiences: Experiences, commits: Collection[Commit], first_pushdate: datetime
+) -> None:
+    logger.info("Analyzing seniorities from %d commits...", len(commits))
 
     for commit in tqdm(commits):
         key = f"first_commit_time${commit.author}"

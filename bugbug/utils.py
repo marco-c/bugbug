@@ -461,11 +461,22 @@ class LMDBDict:
             readonly=readonly,
         )
         self.txn = self.db.begin(buffers=True, write=not readonly)
+        self.closed = False
 
-    def close(self) -> None:
-        self.txn.commit()
-        if not self.readonly:
-            self.db.sync()
+    def close(self, commit: bool = True) -> None:
+        """Close the DB, committing the changes, or discarding them when `commit` is False.
+
+        Closing a closed DB does nothing, e.g. when a shelve.Shelf closes it after it was aborted.
+        """
+        if self.closed:
+            return
+        self.closed = True
+        if commit:
+            self.txn.commit()
+            if not self.readonly:
+                self.db.sync()
+        else:
+            self.txn.abort()
         self.db.close()
 
     def __contains__(self, key: bytes) -> bool:

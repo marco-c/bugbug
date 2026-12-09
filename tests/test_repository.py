@@ -1526,6 +1526,67 @@ def test_calculate_experiences(tmp_path) -> None:
     repository.close_component_mapping()
 
 
+def test_calculate_experiences_failure(tmp_path) -> None:
+    repository.path_to_component = LMDBDict(
+        str(tmp_path / "component_mapping.lmdb"), readonly=False
+    )
+    repository.path_to_component[b"dom/file1.cpp"] = b"Core::DOM"
+
+    def make_commit(node: str, pushdate: datetime) -> repository.Commit:
+        return repository.Commit(
+            node=node,
+            author="author1",
+            desc=node,
+            pushdate=pushdate,
+            bug_id=123,
+            backsout=[],
+            backedoutby="",
+            author_email="author1@mozilla.org",
+            reviewers=["reviewer1"],
+        ).set_files(["dom/file1.cpp"], {})
+
+    repository.calculate_experiences(
+        [make_commit("commit1", datetime(2019, 1, 1))], datetime(2019, 1, 1)
+    )
+
+    def read_experiences() -> dict:
+        db = LMDBDict("data/commit_experiences.lmdb", readonly=True)
+        try:
+            return {bytes(key): bytes(value) for key, value in db.txn.cursor()}
+        finally:
+            db.close()
+
+    experiences_before = read_experiences()
+
+    # The commit pushed earlier than the one before it fails after the experiences of the one
+    # before it are updated.
+    with pytest.raises(AssertionError) as exc_info:
+        repository.calculate_experiences(
+            [
+                make_commit("commit2", datetime(2019, 6, 1)),
+                make_commit("commit3", datetime(2019, 3, 1)),
+            ],
+            datetime(2019, 1, 1),
+        )
+
+    # While the exception is kept with its traceback (as Sentry does), the DB can be opened again,
+    # also in a forked process (as the jobs of the HTTP service workers), and it has none of the
+    # experiences of the failed calculation.
+    assert exc_info.value.__traceback__ is not None
+    pid = os.fork()
+    if pid == 0:
+        try:
+            LMDBDict("data/commit_experiences.lmdb", readonly=True).close()
+        except BaseException:
+            os._exit(1)
+        os._exit(0)
+    _, status = os.waitpid(pid, 0)
+    assert os.waitstatus_to_exitcode(status) == 0
+    assert read_experiences() == experiences_before
+
+    repository.close_component_mapping()
+
+
 def test_calculate_experiences_no_save(tmp_path) -> None:
     repository.path_to_component = LMDBDict(
         str(tmp_path / "component_mapping.lmdb"), readonly=False
