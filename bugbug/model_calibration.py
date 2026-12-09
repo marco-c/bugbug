@@ -10,6 +10,7 @@ from typing import Sequence
 import numpy as np
 from sklearn.base import BaseEstimator, ClassifierMixin
 from sklearn.calibration import CalibratedClassifierCV
+from sklearn.frozen import FrozenEstimator
 from sklearn.model_selection import train_test_split
 
 
@@ -37,7 +38,7 @@ class IsotonicRegressionCalibrator(BaseEstimator, ClassifierMixin):
     def __init__(self, base_clf):
         self.base_clf = base_clf
         self.calibrated_clf = CalibratedClassifierCV(
-            base_clf, cv="prefit", method="isotonic"
+            FrozenEstimator(base_clf), method="isotonic"
         )
 
     def fit(self, X_train, y_train, sample_weight=None):
