@@ -33,6 +33,8 @@ services:
     build:
       context: ../..
       dockerfile: services/bugbug-api/Dockerfile.bg_worker
+      args:
+        - TASKCLUSTER_ROOT_URL
     image: mozilla/bugbug-http-service-bg-worker
     environment:
       - BUGBUG_BUGZILLA_TOKEN
