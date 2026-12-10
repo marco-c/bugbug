@@ -195,7 +195,7 @@ class Retriever(object):
         inconsistent_bug_ids = {
             bug["id"] for bug in bug_snapshot.get_inconsistencies(downloaded_bugs)
         }
-        del downloaded_bugs, new_bugs
+        del new_bugs
         if inconsistent_bug_ids:
             logger.info(
                 "Re-downloading %d bugs, as they were inconsistent",
@@ -209,9 +209,14 @@ class Retriever(object):
                 "%d bugs are still inconsistent after re-downloading",
                 len(bug_snapshot.get_inconsistencies(redownloaded_bugs)),
             )
+            # Replace the old copies of the re-downloaded bugs, which are no longer in the DB.
+            downloaded_bugs = [
+                bug for bug in downloaded_bugs if bug["id"] not in inconsistent_bug_ids
+            ] + redownloaded_bugs
 
         # TODO: Figure out why we have missing fields in the first place.
-        handle_missing_fields(["history", "comments"])
+        # As for inconsistencies, only the bugs downloaded in this run need to be checked.
+        handle_missing_fields(downloaded_bugs, ["history", "comments"])
 
         zstd_compress(bugzilla.BUGS_DB)
 
@@ -229,43 +234,42 @@ def get_regression_related_ids(bugs: Iterable[bugzilla.BugDict]) -> list[int]:
 
 
 def handle_missing_fields(
-    fields: list[str], trial_number: int = 1, max_tries: int = 2
+    bugs: list[bugzilla.BugDict], fields: list[str], max_tries: int = 2
 ) -> int:
     """Handle bugs that are missing a mandatory field.
 
-    This function will try to re-download the bugs that are missing any of the
-    given fields and delete them if they are still missing a field after the
+    This function will try to re-download the given bugs that are missing any of
+    the given fields and delete them if they are still missing a field after the
     maximum number of tries.
 
     Args:
+        bugs: The bugs to check.
         fields: The list of field names to check for.
-        trial_number: The current try number. It should be 1 on the first call.
         max_tries: The maximum number of tries to re-download the bugs.
 
     Returns:
         Number of bugs that were deleted.
     """
-    missing_field_bug_ids = {
-        bug["id"]
-        for bug in db.read(bugzilla.BUGS_DB)
-        if any(field not in bug for field in fields)
-    }
+    for trial_number in range(1, max_tries + 2):
+        missing_field_bug_ids = {
+            bug["id"] for bug in bugs if any(field not in bug for field in fields)
+        }
 
-    if not missing_field_bug_ids:
-        return 0
+        if not missing_field_bug_ids:
+            return 0
 
-    bugzilla.delete_bugs(lambda bug: bug["id"] in missing_field_bug_ids)
+        bugzilla.delete_bugs(lambda bug, ids=missing_field_bug_ids: bug["id"] in ids)
 
-    if trial_number <= max_tries:
+        if trial_number > max_tries:
+            break
+
         logger.info(
             "Re-downloading %d bugs, as they were missing the fields (re-trial %d of %d)",
             len(missing_field_bug_ids),
             trial_number,
             max_tries,
         )
-        bugzilla.download_bugs(missing_field_bug_ids, existing_ids=())
-
-        return handle_missing_fields(fields, trial_number + 1, max_tries)
+        bugs = bugzilla.download_bugs(missing_field_bug_ids, existing_ids=())
 
     logger.info(
         "Deleted %d bugs as we couldn't retrieve their missing fields",
