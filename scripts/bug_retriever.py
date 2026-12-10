@@ -163,6 +163,7 @@ class Retriever(object):
         del db_bugs
 
         new_bugs = bugzilla.download_bugs(all_ids, existing_ids=kept_ids)
+        downloaded_bugs = list(new_bugs)
         requested_ids = set(all_ids_set)
 
         # Get regression_related_ids again (the set could have changed after downloading new bugs).
@@ -184,35 +185,29 @@ class Retriever(object):
             # The DB only contains bugs we requested, so these are not in the DB
             # and we can avoid scanning it.
             new_bugs = bugzilla.download_bugs(missing_ids, existing_ids=())
+            downloaded_bugs += new_bugs
 
         # Bugzilla sometimes returns bad data, which is correct on another attempt,
-        # so try to re-download inconsistent bugs, up to twice.
-        # We look for inconsistencies in all bugs first, then, on following passes,
-        # only in the freshly re-downloaded bugs (rollback modifies bugs in place, so
-        # we can't re-check the old copies, but these have already been written to the DB).
-        bugs_to_check: Iterable[bugzilla.BugDict] = bugzilla.get_bugs(
-            include_invalid=True,
-            include_additional_products=bugzilla.ADDITIONAL_PRODUCTS,
-        )
-        for _ in range(2):
-            inconsistent_bug_ids = {
-                bug["id"] for bug in bug_snapshot.get_inconsistencies(bugs_to_check)
-            }
-            if len(inconsistent_bug_ids) == 0:
-                break
-
+        # so re-download inconsistent bugs once.
+        # Bugs kept from the previous DB were already checked when they were downloaded,
+        # so we only check the bugs downloaded in this run (rollback modifies bugs in
+        # place, so this has to happen after we are done reading them above).
+        inconsistent_bug_ids = {
+            bug["id"] for bug in bug_snapshot.get_inconsistencies(downloaded_bugs)
+        }
+        del downloaded_bugs, new_bugs
+        if inconsistent_bug_ids:
             logger.info(
                 "Re-downloading %d bugs, as they were inconsistent",
                 len(inconsistent_bug_ids),
             )
-            bugzilla.delete_bugs(lambda bug, ids=inconsistent_bug_ids: bug["id"] in ids)
-            bugs_to_check = bugzilla.download_bugs(
+            bugzilla.delete_bugs(lambda bug: bug["id"] in inconsistent_bug_ids)
+            redownloaded_bugs = bugzilla.download_bugs(
                 inconsistent_bug_ids, existing_ids=()
             )
-        else:
             logger.info(
                 "%d bugs are still inconsistent after re-downloading",
-                len(bug_snapshot.get_inconsistencies(bugs_to_check)),
+                len(bug_snapshot.get_inconsistencies(redownloaded_bugs)),
             )
 
         # TODO: Figure out why we have missing fields in the first place.
