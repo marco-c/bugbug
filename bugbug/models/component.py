@@ -14,6 +14,7 @@ from sklearn.calibration import CalibratedClassifierCV
 from sklearn.compose import ColumnTransformer
 from sklearn.feature_extraction import DictVectorizer
 from sklearn.feature_extraction.text import TfidfVectorizer
+from sklearn.multiclass import OneVsRestClassifier
 from sklearn.pipeline import Pipeline
 from sklearn.svm import LinearSVC
 
@@ -88,12 +89,13 @@ class BaseComponentModel(BugModel):
         # to train) than gradient boosted trees for this task. The L1 penalty
         # keeps the weights sparse, so the model stays small despite the large
         # vocabulary. Probabilities are calibrated on out-of-fold predictions.
+        # LinearSVC trains its one-vs-rest problems sequentially, so we wrap it
+        # in OneVsRestClassifier to train them in parallel on all cores.
         estimator = CalibratedClassifierCV(
-            LinearSVC(penalty="l1", dual=False),
+            OneVsRestClassifier(LinearSVC(penalty="l1", dual=False), n_jobs=-1),
             method="isotonic",
             cv=3,
             ensemble=False,
-            n_jobs=3,
         )
 
         self.clf = Pipeline(
@@ -195,7 +197,8 @@ class BaseComponentModel(BugModel):
         for calibrated_classifier in self.clf.named_steps[
             "estimator"
         ].calibrated_classifiers_:
-            calibrated_classifier.estimator.sparsify()
+            for estimator in calibrated_classifier.estimator.estimators_:
+                estimator.sparsify()
 
     def get_feature_names(self):
         return self.clf.named_steps["union"].get_feature_names_out()
