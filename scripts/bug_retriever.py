@@ -3,6 +3,7 @@
 import argparse
 import contextlib
 from collections.abc import Iterable
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from logging import getLogger
 
@@ -28,6 +29,17 @@ DB_SUMMARY_FIELDS = (
 class Retriever(object):
     def retrieve_bugs(self, limit: int | None = None) -> None:
         bugzilla.set_token(get_secret("BUGZILLA_TOKEN"))
+
+        # The commits DB is needed later to get the bug IDs linked to recent commits.
+        # Download it in the background while we work on the bugs DB.
+        # XXX: Temporarily avoid downloading the commits DB when a limit is set, to avoid the integration test fail when the commits DB is bumped.
+        executor = ThreadPoolExecutor(1)
+        commits_db_download = (
+            executor.submit(db.download, repository.COMMITS_DB)
+            if limit is None
+            else None
+        )
+        executor.shutdown(wait=False)
 
         last_modified = None
         db.download(bugzilla.BUGS_DB)
@@ -92,10 +104,8 @@ class Retriever(object):
             labelled_bug_ids = labelled_bug_ids[-limit:]
         logger.info("%d labelled bugs to download.", len(labelled_bug_ids))
 
-        # Get the commits DB, as we need it to get the bug IDs linked to recent commits.
-        # XXX: Temporarily avoid downloading the commits DB when a limit is set, to avoid the integration test fail when the commits DB is bumped.
-        if limit is None:
-            assert db.download(repository.COMMITS_DB)
+        if commits_db_download is not None:
+            assert commits_db_download.result()
 
         # Get IDs of bugs linked to commits (used for some commit-based models, e.g. backout and regressor).
         start_date = datetime.now() - relativedelta(years=3)
