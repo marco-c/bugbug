@@ -4,6 +4,7 @@ import asyncio
 import logging
 from typing import Annotated
 
+from bugzilla_client import BugzillaClient
 from fastapi import (
     APIRouter,
     Depends,
@@ -94,8 +95,7 @@ def get_bugzilla_authorizer(request: Request) -> BugzillaAuthorizer:
     authorizer = getattr(request.app.state, "bugzilla_authorizer", None)
     if authorizer is None:
         authorizer = BugzillaAuthorizer(
-            settings.bugzilla_api_url,
-            settings.bugzilla_api_key,
+            BugzillaClient(settings.bugzilla),
             settings.bugzilla_webhook.authorized_group,
         )
         request.app.state.bugzilla_authorizer = authorizer

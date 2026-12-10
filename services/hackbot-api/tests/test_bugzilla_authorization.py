@@ -4,19 +4,16 @@ from unittest.mock import AsyncMock
 
 import httpx
 from app.bugzilla_authorization import BugzillaAuthorizer
+from bugzilla_client import BugzillaClient, BugzillaSettings
 
 AUTHORIZED_GROUP_NAME = "authorized-group"
 
-BUGZILLA_API_KEY = "test-bugzilla-api-key"
+BUGZILLA_API_KEY = "a" * 40
 
 
 def _authorizer(member: bool) -> tuple[BugzillaAuthorizer, AsyncMock]:
     """An authorizer whose membership lookup is stubbed to ``member``."""
-    authorizer = BugzillaAuthorizer(
-        "https://bugzilla.example.com/rest",
-        BUGZILLA_API_KEY,
-        AUTHORIZED_GROUP_NAME,
-    )
+    authorizer = BugzillaAuthorizer(object(), AUTHORIZED_GROUP_NAME)
     lookup = AsyncMock(return_value=member)
     authorizer._is_user_in_group = lookup
     return authorizer, lookup
@@ -52,7 +49,7 @@ async def test_is_authorized_normalizes_login_case():
 def _http_authorizer(
     monkeypatch, json_body: dict
 ) -> tuple[BugzillaAuthorizer, list[httpx.Request]]:
-    """An authorizer whose HTTP layer replays ``json_body``, capturing requests."""
+    """An authorizer whose client's HTTP layer replays ``json_body``, capturing requests."""
     requests: list[httpx.Request] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -67,12 +64,12 @@ def _http_authorizer(
             transport=httpx.MockTransport(handler), **kwargs
         ),
     )
-    authorizer = BugzillaAuthorizer(
-        "https://bugzilla.example.com/rest",
-        BUGZILLA_API_KEY,
-        AUTHORIZED_GROUP_NAME,
+    client = BugzillaClient(
+        BugzillaSettings(
+            api_key=BUGZILLA_API_KEY, api_url="https://bugzilla.example.com/rest"
+        )
     )
-    return authorizer, requests
+    return BugzillaAuthorizer(client, AUTHORIZED_GROUP_NAME), requests
 
 
 async def test_lookup_authorizes_group_member(monkeypatch):

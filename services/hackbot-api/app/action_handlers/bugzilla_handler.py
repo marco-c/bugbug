@@ -1,60 +1,31 @@
 """Apply-side Bugzilla actions: turns a recorded intent into a real REST call.
 
 Pairs with the recording side in ``actions/bugzilla.py`` — one handler per
-action type recorded there. Talks to Bugzilla's REST API directly (not via
-``bugbug.bugzilla``/``libmozdata``, which are built around bulk, futures-based
-read pipelines): a single-bug write from an event-driven handler doesn't fit
-that shape, and a plain ``requests`` call is simpler to reason about and test.
+action type recorded there. Talks to Bugzilla's REST API through the shared
+``bugzilla_client`` lib, a small ``httpx``-based client that avoids
+``libmozdata``'s bulk, futures-oriented client for these single-bug writes.
 """
 
 import base64
 import logging
-import os
 from functools import lru_cache
 from typing import Any
 
-import requests
+from bugzilla_client import BugzillaClient
 
 from app.action_handlers.base import ActionResult, ApplyContext
 from app.config import settings
 
 log = logging.getLogger(__name__)
 
-_DEFAULT_BUGZILLA_URL = "https://bugzilla.mozilla.org"
-_TIMEOUT_SECONDS = 30
-
 
 @lru_cache(maxsize=1)
-def _base_url() -> str:
-    return os.environ.get("BUGZILLA_URL", _DEFAULT_BUGZILLA_URL).rstrip("/") + "/rest"
+def _client() -> BugzillaClient:
+    return BugzillaClient(settings.bugzilla)
 
 
-def _bug_url(bug_id: int) -> str:
-    root = os.environ.get("BUGZILLA_URL", _DEFAULT_BUGZILLA_URL).rstrip("/")
-    return f"{root}/show_bug.cgi?id={bug_id}"
-
-
-def _headers() -> dict[str, str]:
-    api_key = os.environ.get("BUGZILLA_API_KEY", "")
-    if not api_key:
-        raise RuntimeError("BUGZILLA_API_KEY is not configured")
-    headers = {"X-Bugzilla-API-Key": api_key, "Content-Type": "application/json"}
-    edge_key = settings.bugzilla_edge_key
-    if edge_key:
-        headers["Mozilla-Edge-Key"] = edge_key
-    return headers
-
-
-def _request(method: str, path: str, json_body: dict[str, Any]) -> dict[str, Any]:
-    response = requests.request(
-        method,
-        f"{_base_url()}/{path}",
-        json=json_body,
-        headers=_headers(),
-        timeout=_TIMEOUT_SECONDS,
-    )
-    response.raise_for_status()
-    return response.json()
+async def _request(method: str, path: str, json_body: dict[str, Any]) -> dict[str, Any]:
+    return await _client().request(method, path, json=json_body)
 
 
 def _front_matter(ctx: ApplyContext) -> str:
@@ -136,11 +107,11 @@ class UpdateBugHandler:
         if body.get("comment"):
             body["comment"] = _with_front_matter(body["comment"], ctx)
         try:
-            _request("PUT", f"bug/{bug_id}", body)
+            await _request("PUT", f"bug/{bug_id}", body)
         except Exception as exc:
             log.exception("Failed to update bug %s", bug_id)
             return ActionResult.failed(str(exc))
-        return ActionResult.ok({"bug_id": bug_id, "url": _bug_url(bug_id)})
+        return ActionResult.ok({"bug_id": bug_id, "url": _client().bug_url(bug_id)})
 
 
 class AddCommentHandler:
@@ -150,11 +121,11 @@ class AddCommentHandler:
         body: dict[str, Any] = {"comment": comment}
         body["comment_tags"] = [ctx.agent]
         try:
-            _request("PUT", f"bug/{bug_id}", body)
+            await _request("PUT", f"bug/{bug_id}", body)
         except Exception as exc:
             log.exception("Failed to add comment to bug %s", bug_id)
             return ActionResult.failed(str(exc))
-        return ActionResult.ok({"bug_id": bug_id, "url": _bug_url(bug_id)})
+        return ActionResult.ok({"bug_id": bug_id, "url": _client().bug_url(bug_id)})
 
 
 class AddAttachmentHandler:
@@ -182,7 +153,7 @@ class AddAttachmentHandler:
             body["comment"] = _escape_front_matter(params["comment"])
 
         try:
-            data = _request("POST", f"bug/{bug_id}/attachment", body)
+            data = await _request("POST", f"bug/{bug_id}/attachment", body)
         except Exception as exc:
             log.exception("Failed to attach file to bug %s", bug_id)
             return ActionResult.failed(str(exc))
@@ -191,7 +162,7 @@ class AddAttachmentHandler:
         return ActionResult.ok(
             {
                 "bug_id": bug_id,
-                "url": _bug_url(bug_id),
+                "url": _client().bug_url(bug_id),
                 "attachment_id": attachment_ids[0] if attachment_ids else None,
             }
         )
@@ -206,14 +177,14 @@ class CreateBugHandler:
                 "description": _escape_front_matter(params["description"]),
             }
         try:
-            data = _request("POST", "bug", params)
+            data = await _request("POST", "bug", params)
         except Exception as exc:
             log.exception("Failed to create bug: %s", params.get("summary"))
             return ActionResult.failed(str(exc))
 
         bug_id = data.get("id")
         return ActionResult.ok(
-            {"bug_id": bug_id, "url": _bug_url(bug_id) if bug_id else None}
+            {"bug_id": bug_id, "url": _client().bug_url(bug_id) if bug_id else None}
         )
 
 
