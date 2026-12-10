@@ -45,6 +45,7 @@ def _fake_run(**overrides):
         status="succeeded",
         inputs={"bug_id": 123},
         requested_by=None,
+        dedupe_key=None,
         created_at=datetime(2026, 7, 21, 12, 0, tzinfo=timezone.utc),
         updated_at=datetime(2026, 7, 21, 12, 5, tzinfo=timezone.utc),
         execution_name=None,
@@ -161,7 +162,7 @@ def test_list_runs_ignores_blank_requested_by(client, db, raw):
         (Source.ui, "someone@mozilla.com", "Hackbot UI by someone"),
         (Source.phabricator, None, "Phabricator"),
         (Source.bugbot, None, "BugBot"),
-        (None, None, "Hackbot"),
+        (None, None, "-"),
     ],
 )
 async def test_list_bug_runs_returns_what_bugzilla_shows(source, username, origin_note):
