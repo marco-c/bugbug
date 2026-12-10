@@ -123,7 +123,11 @@ async def push(
     This records the push for review rather than performing it, so you will not
     see the results.
 
-    Later actions can reference its `url`.
+    Record this before your patch action, then link the push as
+    ``{{actions.<action_id>.url}}``: in ``submit_patch``'s `test_plan`, or, when
+    updating a revision, in an ``add_comment`` recorded after ``update_patch``.
+    If that revision's test plan already links a Try push, also pass
+    ``update_patch`` the updated `test_plan` with the new link.
     """
     cleaned_tasks = [task.strip() for task in (tasks or []) if task and task.strip()]
     if cleaned_tasks and auto:

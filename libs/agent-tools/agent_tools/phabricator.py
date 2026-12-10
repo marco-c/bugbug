@@ -181,7 +181,7 @@ async def get_revision(
         int, Field(description="Revision id without the 'D' prefix, e.g. 12345.")
     ],
 ) -> dict:
-    """Fetch a Differential revision's metadata: title, summary, status, reviewers.
+    """Fetch a Differential revision's metadata: title, summary, test plan, status, reviewers.
 
     'latest_diff_id' is the diff that line numbers in the newest comments refer to.
     """
@@ -203,6 +203,7 @@ async def get_revision(
         "url": ctx.client.revision_url(revision_id),
         "title": fields.get("title"),
         "summary": fields.get("summary"),
+        "test_plan": fields.get("testPlan"),
         "status": status.get("name"),
         "is_closed": status.get("closed"),
         "author": names.get(author_phid),

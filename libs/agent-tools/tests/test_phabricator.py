@@ -93,6 +93,7 @@ def _revision(revision_id=42, diff_id=9, **fields) -> dict:
         "fields": {
             "title": "Fix the thing",
             "summary": "A longer explanation.",
+            "testPlan": "Ran the tests.",
             "status": {"name": "Needs Review", "closed": False},
             "authorPHID": "PHID-USER-1",
             "bugzilla.bug-id": "12345",
@@ -155,6 +156,7 @@ async def test_get_revision_returns_metadata_and_reviewer_names():
 
     assert result["revision_id"] == 42
     assert result["title"] == "Fix the thing"
+    assert result["test_plan"] == "Ran the tests."
     assert result["status"] == "Needs Review"
     assert result["is_closed"] is False
     assert result["author"] == "author"

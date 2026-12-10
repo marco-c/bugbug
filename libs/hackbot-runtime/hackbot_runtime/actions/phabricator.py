@@ -173,7 +173,8 @@ async def update_patch(
         Field(
             description=(
                 "New test plan for the revision. Replaces the current one "
-                "entirely. Leave unset to keep the same test plan."
+                "entirely. Leave unset to keep the same test plan. If it already "
+                "links a Try push and you recorded a new one, link it here."
             )
         ),
     ] = None,
