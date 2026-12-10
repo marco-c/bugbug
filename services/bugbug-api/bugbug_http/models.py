@@ -1167,8 +1167,11 @@ def _analyze_patch(
     """
     from bugbug_http import REPO_DIR
 
+    timer = utils.StepTimer(LOGGER)
+
     all_commits = _get_commits(revs, branch, include_no_bug=True, include_backouts=True)
     commits = [commit for commit in all_commits if not commit["backsout"]]
+    timer.done("Mining the commits")
 
     # On backouts, select the tasks and manifests which failed recently, as they
     # might have been caused by the backed-out commits.
@@ -1194,6 +1197,7 @@ def _analyze_patch(
                 len(backout_tasks),
                 len(backout_groups),
             )
+        timer.done("Retrieving the recent failures")
 
     if not commits and not backout_tasks and not backout_groups:
         return {
@@ -1212,6 +1216,7 @@ def _analyze_patch(
 
     testlabelselect_model = MODEL_CACHE.get("testlabelselect")
     testgroupselect_model = MODEL_CACHE.get("testgroupselect")
+    timer.done("Loading the models")
 
     # The confidence thresholds computed when training the models for the low/medium/high levels
     # used by the taskgraph, as the scale of the confidences depends on the models.
@@ -1242,10 +1247,12 @@ def _analyze_patch(
         if commits
         else {}
     )
+    timer.done("Selecting the tasks")
     for task in test_scheduling.find_tasks_for_paths(
         REPO_DIR, known_tasks, modified_paths, head_rev
     ):
         tasks[task] = 1.0
+    timer.done("Finding the tasks for the modified paths")
     for task in backout_tasks:
         tasks[task] = 1.0
 
@@ -1268,6 +1275,7 @@ def _analyze_patch(
         )
         | backout_tasks
     )
+    timer.done("Reducing the task configurations")
 
     groups = (
         testgroupselect_model.select_tests(
@@ -1276,6 +1284,7 @@ def _analyze_patch(
         if commits
         else {}
     )
+    timer.done("Selecting the manifests")
     # Config selection weighs groups by their probability of regressing, not by their confidence.
     risks = testgroupselect_model.calibrated_probabilities(groups)
     # The manifests including the modified tests, and the groups selected with at least the group
@@ -1293,6 +1302,7 @@ def _analyze_patch(
         groups[group] = 1.0
         risks[group] = 1.0
         very_likely_groups.add(group)
+    timer.done("Finding the manifests for the modified paths")
     for group in backout_groups:
         groups[group] = 1.0
 
@@ -1324,6 +1334,7 @@ def _analyze_patch(
     # their configuration.
     for group in backout_groups:
         config_groups[group] = ["*"]
+    timer.done("Selecting the configurations of the manifests")
 
     data = {
         "tasks": tasks,

@@ -18,6 +18,7 @@ from contextlib import contextmanager
 from datetime import datetime, timezone
 from functools import cache, partial
 from importlib.metadata import PackageNotFoundError
+from time import monotonic
 from typing import Any, Callable, Iterator
 
 import boto3
@@ -724,3 +725,16 @@ def get_github_try_task_config(repo: str, rev: str, token: str | None = None) ->
     )
     r.raise_for_status()
     return r.json()
+
+
+class StepTimer:
+    """Log how long each step of a sequence took, to find out which ones are slow."""
+
+    def __init__(self, logger: logging.Logger) -> None:
+        self.logger = logger
+        self.start = monotonic()
+
+    def done(self, step: str) -> None:
+        now = monotonic()
+        self.logger.info("%s took %.2f s", step, now - self.start)
+        self.start = now
