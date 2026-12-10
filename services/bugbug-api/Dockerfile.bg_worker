@@ -35,5 +35,5 @@ ENV BUGBUG_GIT_REPO_DIR=/code/bugbug-git
 
 RUN bash /code/http_service/ensure_models.sh
 
-# Refresh the data retrieved at boot in the background, as workers can run for weeks.
-CMD (bugbug-http-refresh-data &) && bugbug-http-worker high default low
+# The worker starts the process which refreshes its data in the background (see bugbug_http.worker).
+CMD ["bugbug-http-worker", "high", "default", "low"]
