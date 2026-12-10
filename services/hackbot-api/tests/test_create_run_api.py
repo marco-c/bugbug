@@ -17,6 +17,8 @@ from app import gcs, jobs
 from app.auth import require_api_key
 from app.database.models import Account
 from app.schemas import IdentityProvider, RunStatus
+from sqlalchemy import Select
+from sqlalchemy.dialects import postgresql
 
 
 @pytest.fixture(autouse=True)
@@ -59,21 +61,31 @@ def test_create_run_records_requested_via_from_caller(client, db):
     assert db.added.requested_via == "listener@example.iam.gserviceaccount.com"
 
 
+def _requester(**identity):
+    return json.dumps(identity)
+
+
 def test_create_run_records_the_account_and_source(client, db):
     _create(
         client,
         {
             "Hackbot-Source": "bugzilla",
-            "Hackbot-Requester-Identity-Provider": "bugzilla",
-            "Hackbot-Requester-Id": "560562",
-            "Hackbot-Requester-Username": "jos%C3%A9",
+            "Hackbot-Requester": _requester(
+                provider="bugzilla",
+                id="560562",
+                nick="josé",
+                name="José",
+                email="jose@example.com",
+            ),
         },
     )
 
     assert db.account == {
         "identity_provider": "bugzilla",
         "external_id": "560562",
-        "username": "josé",
+        "nickname": "josé",
+        "real_name": "José",
+        "email": "jose@example.com",
     }
     assert db.added.account_id == db.account_id
     assert db.added.source == "bugzilla"
@@ -85,7 +97,9 @@ def test_create_run_links_the_ui_email_to_a_google_account(client, db):
     assert db.account == {
         "identity_provider": "google",
         "external_id": "someone@mozilla.com",
-        "username": "someone@mozilla.com",
+        "nickname": "someone",
+        "real_name": None,
+        "email": "someone@mozilla.com",
     }
     assert db.added.account_id == db.account_id
     assert db.added.source == "ui"
@@ -96,16 +110,16 @@ def test_create_run_reuses_a_returning_persons_account_without_writing_it(client
         id=5,
         identity_provider=IdentityProvider.bugzilla,
         external_id="560562",
-        username="alice@example.com",
+        nickname="alice",
     )
 
     _create(
         client,
         {
             "Hackbot-Source": "bugzilla",
-            "Hackbot-Requester-Identity-Provider": "bugzilla",
-            "Hackbot-Requester-Id": "560562",
-            "Hackbot-Requester-Username": "alice@example.com",
+            "Hackbot-Requester": _requester(
+                provider="bugzilla", id="560562", nick="alice"
+            ),
         },
     )
 
@@ -113,27 +127,54 @@ def test_create_run_reuses_a_returning_persons_account_without_writing_it(client
     assert db.added.account_id == 5
 
 
+def test_create_run_finds_a_google_account_still_keyed_on_the_email(client, db):
+    db.existing_account = Account(
+        id=5, identity_provider=IdentityProvider.google, external_id="a@mozilla.com"
+    )
+
+    _create(
+        client,
+        {
+            "Hackbot-Requester": _requester(
+                provider="google", id="104857362910485736291", email="A@Mozilla.com"
+            )
+        },
+    )
+
+    (lookup,) = [
+        stmt
+        for stmt in db.statements
+        if isinstance(stmt, Select) and Account.__table__ in stmt.columns_clause_froms
+    ]
+    params = lookup.compile(dialect=postgresql.dialect()).params
+    assert ["104857362910485736291", "a@mozilla.com"] in params.values()
+    assert db.account is None
+    assert db.added.account_id == 5
+
+
 @pytest.mark.parametrize(
-    "headers",
+    "requester",
     [
-        {"Hackbot-Requester-Identity-Provider": "bugzilla"},
-        {"Hackbot-Requester-Id": "560562"},
+        "not json",
+        _requester(provider="bugzilla"),
+        _requester(provider="pulse", id="560562"),
     ],
 )
-def test_create_run_rejects_an_identity_sent_in_part(client, db, headers):
+def test_create_run_rejects_an_invalid_requester(client, db, requester):
     resp = client.post(
-        "/agents/bug-fix/runs", json={"bug_id": 1889001}, headers=headers
+        "/agents/bug-fix/runs",
+        json={"bug_id": 1889001},
+        headers={"Hackbot-Requester": requester},
     )
     assert resp.status_code == 422
     assert db.added is None
 
 
-@pytest.mark.parametrize(
-    "header", ["Hackbot-Source", "Hackbot-Requester-Identity-Provider"]
-)
-def test_create_run_rejects_an_unknown_source_or_identity_provider(client, header):
+def test_create_run_rejects_an_unknown_source(client):
     resp = client.post(
-        "/agents/bug-fix/runs", json={"bug_id": 1889001}, headers={header: "pulse"}
+        "/agents/bug-fix/runs",
+        json={"bug_id": 1889001},
+        headers={"Hackbot-Source": "pulse"},
     )
     assert resp.status_code == 422
 

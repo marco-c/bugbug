@@ -156,18 +156,18 @@ def test_list_runs_ignores_blank_requested_by(client, db, raw):
 
 
 @pytest.mark.parametrize(
-    "source, username, origin_note",
+    "source, nickname, origin_note",
     [
         (Source.bugzilla, "jdoe", "Bugzilla by jdoe"),
-        (Source.ui, "someone@mozilla.com", "Hackbot UI by someone"),
+        (Source.ui, None, "Hackbot UI"),
         (Source.phabricator, None, "Phabricator"),
         (Source.bugbot, None, "BugBot"),
         (None, None, "-"),
     ],
 )
-async def test_list_bug_runs_returns_what_bugzilla_shows(source, username, origin_note):
+async def test_list_bug_runs_returns_what_bugzilla_shows(source, nickname, origin_note):
     run = _fake_run(bug_id=1846789, source=source)
-    db = _CapturingDB([(run, username)])
+    db = _CapturingDB([(run, nickname)])
     result = await runs_router.list_bug_runs(bug_id=1846789, db=db)
     assert "runs.bug_id =" in _sql(db.stmt)
     assert 1846789 in db.stmt.compile(dialect=postgresql.dialect()).params.values()

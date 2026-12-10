@@ -42,13 +42,15 @@ class IdentityProvider(str, Enum):
 class Identity(BaseModel):
     """A person on an identity provider, such as a Bugzilla or GitHub user.
 
-    `user_id` is their stable ID there. `username` is their readable name,
-    which they can change.
+    `id` is their stable ID there. The others are what the provider reports
+    about them, when the caller has it.
     """
 
-    identity_provider: IdentityProvider
-    user_id: str
-    username: str | None = None
+    provider: IdentityProvider
+    id: str
+    nick: str | None = None
+    name: str | None = None
+    email: str | None = None
 
 
 class RunRef(BaseModel):

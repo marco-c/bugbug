@@ -1,38 +1,41 @@
 """Accounts: the people who trigger runs, one row per person per identity provider."""
 
 from typing import Annotated
-from urllib.parse import unquote
 
 from fastapi import Depends, Header, HTTPException
-from pydantic import BeforeValidator, StringConstraints
+from pydantic import ValidationError
 from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database.connection import get_db
 from app.database.models import Account
-from app.schemas import IdentityProvider
+from app.schemas import Identity, IdentityProvider
 
 
-async def find_or_create_account(
-    db: AsyncSession,
-    identity_provider: IdentityProvider,
-    external_id: str,
-    username: str | None,
-) -> int:
+async def find_or_create_account(db: AsyncSession, identity: Identity) -> int:
     """Return the ID of this person's account, creating it the first time.
 
-    A username the provider reports is kept up to date; a missing one leaves
-    the stored username alone.
+    The nick, name and email the provider reports are kept up to date; missing
+    ones leave the stored values alone.
     """
+    ids = [identity.id]
+    # TODO: drop once the Google accounts keyed on the UI's email are moved to
+    # the Google ID.
+    if identity.provider == IdentityProvider.google and identity.email:
+        ids.append(identity.email.lower())
     same_person = select(Account).where(
-        Account.identity_provider == identity_provider,
-        Account.external_id == external_id,
+        Account.identity_provider == identity.provider,
+        Account.external_id.in_(ids),
     )
     account = await db.scalar(same_person)
     if account:
-        if username and account.username != username:
-            account.username = username
+        if identity.nick:
+            account.nickname = identity.nick
+        if identity.name:
+            account.real_name = identity.name
+        if identity.email:
+            account.email = identity.email
         return account.id
 
     # Only two requests for the same new person at once can conflict here; the
@@ -40,9 +43,11 @@ async def find_or_create_account(
     account_id = await db.scalar(
         pg_insert(Account)
         .values(
-            identity_provider=identity_provider,
-            external_id=external_id,
-            username=username,
+            identity_provider=identity.provider,
+            external_id=identity.id,
+            nickname=identity.nick,
+            real_name=identity.name,
+            email=identity.email,
         )
         .on_conflict_do_nothing(index_elements=["identity_provider", "external_id"])
         .returning(Account.id)
@@ -54,33 +59,14 @@ async def find_or_create_account(
 
 async def get_account_id(
     db: Annotated[AsyncSession, Depends(get_db)],
-    identity_provider: Annotated[
-        IdentityProvider | None,
-        Header(
-            alias="Hackbot-Requester-Identity-Provider",
-            description=(
-                "The service `Hackbot-Requester-Id` belongs to, e.g. `bugzilla`."
-            ),
-        ),
-    ] = None,
-    user_id: Annotated[
+    requester: Annotated[
         str | None,
-        StringConstraints(strip_whitespace=True, min_length=1),
         Header(
-            alias="Hackbot-Requester-Id",
-            description="The stable ID, on the identity provider, of the person "
-            "who triggered the request.",
-        ),
-    ] = None,
-    username: Annotated[
-        str | None,
-        # Sent percent-encoded, as headers are ASCII-only.
-        BeforeValidator(lambda value: unquote(value).strip() or None),
-        Header(
-            alias="Hackbot-Requester-Username",
+            alias="Hackbot-Requester",
             description=(
-                "That person's readable name on the identity provider, as "
-                "percent-encoded UTF-8."
+                "The person who triggered the request, as JSON with non-ASCII "
+                "characters escaped as `\\uXXXX`: `provider` and `id` (their "
+                "stable ID there), and optionally `nick`, `name` and `email`."
             ),
         ),
     ] = None,
@@ -90,14 +76,13 @@ async def get_account_id(
     It shares the request's session, so the account is saved with whatever the
     endpoint commits.
     """
-    if not identity_provider and not user_id:
+    if requester is None:
         return None
-    if not identity_provider or not user_id:
+    try:
+        identity = Identity.model_validate_json(requester)
+    except ValidationError as exc:
         raise HTTPException(
             status_code=422,
-            detail=(
-                "Hackbot-Requester-Identity-Provider and Hackbot-Requester-Id "
-                "must be sent together"
-            ),
-        )
-    return await find_or_create_account(db, identity_provider, user_id, username)
+            detail="Hackbot-Requester must be JSON with a provider and an id",
+        ) from exc
+    return await find_or_create_account(db, identity)

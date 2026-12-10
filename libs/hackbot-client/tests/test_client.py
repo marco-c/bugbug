@@ -1,5 +1,6 @@
 """Tests for the shared Hackbot client."""
 
+import json
 from uuid import UUID
 
 import httpx
@@ -148,20 +149,17 @@ async def test_trigger_run_sends_who_triggered_the_run_and_from_where(monkeypatc
         "bug-fix",
         {"bug_id": 1234},
         source=Source.bugzilla,
-        identity=Identity(
-            identity_provider=IdentityProvider.bugzilla,
-            user_id="560562",
-            username="josé",
-        ),
+        identity=Identity(provider=IdentityProvider.bugzilla, id="560562", nick="josé"),
     )
 
-    assert captured["headers"] == {
-        "X-API-Key": "secret",
-        "Hackbot-Source": "bugzilla",
-        "Hackbot-Requester-Identity-Provider": "bugzilla",
-        "Hackbot-Requester-Id": "560562",
-        "Hackbot-Requester-Username": "jos%C3%A9",
+    requester = captured["headers"].pop("Hackbot-Requester")
+    assert requester.isascii()
+    assert json.loads(requester) == {
+        "provider": "bugzilla",
+        "id": "560562",
+        "nick": "josé",
     }
+    assert captured["headers"] == {"X-API-Key": "secret", "Hackbot-Source": "bugzilla"}
 
 
 async def test_trigger_run_raises_for_http_errors(monkeypatch):

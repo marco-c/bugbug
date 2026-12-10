@@ -4,7 +4,6 @@ import asyncio
 from collections.abc import Mapping
 from types import TracebackType
 from typing import Any, Self
-from urllib.parse import quote
 from uuid import UUID
 
 import httpx
@@ -127,13 +126,9 @@ class HackbotClient:
         if source is not None:
             headers["Hackbot-Source"] = source.value
         if identity is not None:
-            headers["Hackbot-Requester-Identity-Provider"] = (
-                identity.identity_provider.value
+            headers["Hackbot-Requester"] = identity.model_dump_json(
+                exclude_none=True, ensure_ascii=True
             )
-            headers["Hackbot-Requester-Id"] = identity.user_id
-            if identity.username is not None:
-                # Headers are ASCII-only, so the name is percent-encoded.
-                headers["Hackbot-Requester-Username"] = quote(identity.username)
 
         params = {} if dedupe_key is None else {"dedupe_key": dedupe_key}
 

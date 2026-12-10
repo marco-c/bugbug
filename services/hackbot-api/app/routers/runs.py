@@ -28,6 +28,7 @@ from app.schemas import (
     ArtifactRef,
     BugRun,
     BugRuns,
+    Identity,
     IdentityProvider,
     RunActionDoc,
     RunDoc,
@@ -160,7 +161,13 @@ async def create_run(
     # the UI's email to a google account, as the migration did for past runs.
     if account_id is None and on_behalf_of:
         account_id = await find_or_create_account(
-            db, IdentityProvider.google, on_behalf_of, on_behalf_of
+            db,
+            Identity(
+                provider=IdentityProvider.google,
+                id=on_behalf_of,
+                nick=on_behalf_of.split("@")[0],
+                email=on_behalf_of,
+            ),
         )
         source = Source.ui
 
@@ -322,15 +329,14 @@ def _source_from_trigger(run: Run) -> Source | None:
     return None
 
 
-def _origin_note(run: Run, username: str | None) -> str:
+def _origin_note(run: Run, nickname: str | None) -> str:
     source = run.source or _source_from_trigger(run)
     if source is None:
         return "-"
     label = _SOURCE_LABELS.get(source, source.value)
-    if not username:
+    if not nickname:
         return label
-    # Google usernames are still emails
-    return f"{label} by {username.split('@')[0]}"
+    return f"{label} by {nickname}"
 
 
 @router.get("/bugs/{bug_id}/runs")
@@ -338,7 +344,7 @@ async def list_bug_runs(
     bug_id: int, db: Annotated[AsyncSession, Depends(get_db)]
 ) -> BugRuns:
     stmt = (
-        select(Run, Account.username)
+        select(Run, Account.nickname)
         .outerjoin(Account, Account.id == Run.account_id)
         .where(Run.bug_id == bug_id)
         .order_by(Run.created_at.desc(), Run.run_id.desc())
@@ -351,12 +357,12 @@ async def list_bug_runs(
                 agent=run.agent,
                 status=run.status,
                 source=run.source,
-                origin_note=_origin_note(run, username),
+                origin_note=_origin_note(run, nickname),
                 bug_id=run.bug_id,
                 created_at=run.created_at,
                 updated_at=run.updated_at,
             )
-            for run, username in result.all()
+            for run, nickname in result.all()
         ]
     )
 
