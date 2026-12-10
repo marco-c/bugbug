@@ -167,7 +167,9 @@ class Retriever(object):
         requested_ids = set(all_ids_set)
 
         # Get regression_related_ids again (the set could have changed after downloading new bugs).
-        for _ in range(7):
+        # With a limit, every round picks the last N IDs of a different set, so it would never
+        # converge: a single round is enough to exercise the code.
+        for _ in range(1 if limit else 7):
             regression_related_ids = get_regression_related_ids(new_bugs)
             logger.info(
                 "%d bugs which caused regressions fixed by commits.",
