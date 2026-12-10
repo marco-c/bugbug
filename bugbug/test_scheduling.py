@@ -246,6 +246,8 @@ def get_full_graph_tasks(content: bytes, labels: set[str]) -> dict[str, dict]:
     return tasks
 
 
+# The same few thousand task names recur in every push.
+@functools.cache
 def rename_task(task: str) -> str:
     # https://bugzilla.mozilla.org/show_bug.cgi?id=1602863
     task = task.replace("test-linux64", "test-linux1804-64")
