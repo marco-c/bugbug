@@ -1774,6 +1774,7 @@ def download_commits(
 
     code_analysis_server.terminate()
 
+    logger.info("Calculating experiences...")
     calculate_experiences(commits, first_pushdate, save)
 
     logger.info("Applying final commits filtering...")
@@ -1785,6 +1786,8 @@ def download_commits(
         # The git hash is only stored in the DB, it isn't used by the callers.
         set_git_hash(commit_dicts)
         db.append(COMMITS_DB, commit_dicts)
+
+    logger.info("Mined %d commits.", len(commit_dicts))
 
     return tuple(
         filter_commits(
