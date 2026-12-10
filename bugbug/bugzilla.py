@@ -105,6 +105,11 @@ MAINTENANCE_EFFECTIVENESS_SEVERITY_DEFAULT_WEIGHT = 3
 
 INCLUDE_FIELDS = ["_default", "filed_via"]
 
+# libmozdata splits the bugs passed to Bugzilla into chunks of BUGZILLA_CHUNK_SIZE
+# and fetches them concurrently with MAX_WORKERS threads (cpu_count by default, too
+# low for these network-bound requests). More than 10 overflows its connection pool.
+Bugzilla.MAX_WORKERS = 10
+
 
 def get_bugs(
     include_invalid: bool | None = False,
@@ -271,7 +276,10 @@ def download_bugs(
 
     new_bug_ids = sorted(list(new_bug_ids_set))
 
-    chunks = itertools.batched(new_bug_ids, Bugzilla.BUGZILLA_CHUNK_SIZE, strict=False)
+    # Pass several of libmozdata's chunks at a time, so they are fetched in parallel.
+    chunks = itertools.batched(
+        new_bug_ids, 4 * Bugzilla.BUGZILLA_CHUNK_SIZE, strict=False
+    )
 
     @tenacity.retry(
         stop=tenacity.stop_after_attempt(7),
