@@ -1121,10 +1121,7 @@ class TestSelectModel(Model):
                 _push_runnables,
                 possible_regressions,
                 likely_regressions,
-            ) in tqdm(push_data_iter(), total=push_data_count):
-                if revisions[0] not in test_pushes:
-                    continue
-
+            ) in tqdm(push_data_iter(test_pushes.keys()), total=len(test_pushes)):
                 test_pushes[revisions[0]]["config_group_failures"] = (
                     possible_regressions + likely_regressions
                 )

@@ -559,7 +559,7 @@ def get_config_select_regressions(
 
 def get_push_data(
     granularity: str,
-) -> tuple[Callable[[], Iterator[PushResult]], int, tuple[Runnable, ...]]:
+) -> tuple[Callable[..., Iterator[PushResult]], int, tuple[Runnable, ...]]:
     if granularity == "label":
         push_data_db = PUSH_DATA_LABEL_DB
     elif granularity == "group":
@@ -617,7 +617,9 @@ def get_push_data(
     all_runnables_set = set(all_runnables)
     logger.info("%d runnables run in the last 28 pushes", len(all_runnables_set))
 
-    def push_data_iter() -> Iterator[PushResult]:
+    # Pass `revs` to only get the pushes whose first revision is in it, skipping the renaming
+    # and filtering of the others.
+    def push_data_iter(revs: Set[str] | None = None) -> Iterator[PushResult]:
         return (
             (
                 revisions,
@@ -641,6 +643,7 @@ def get_push_data(
             for revisions, fix_revision, push_tasks, possible_regressions, likely_regressions in db.read(
                 push_data_db
             )
+            if revs is None or revisions[0] in revs
         )
 
     if granularity == "config_group":

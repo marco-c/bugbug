@@ -1152,7 +1152,13 @@ def test_train_end_to_end(monkeypatch, tmp_path, model_class, runnables) -> None
     monkeypatch.setattr(
         testselect.test_scheduling,
         "get_push_data",
-        lambda granularity: (lambda: iter(push_data), len(push_data), ()),
+        lambda granularity: (
+            lambda revs=None: (
+                push for push in push_data if revs is None or push[0][0] in revs
+            ),
+            len(push_data),
+            (),
+        ),
     )
 
     # The past failures DB, whose push number is used to find the past failures of each test push.
