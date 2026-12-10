@@ -1,0 +1,142 @@
+{
+    "schema_version": 2,
+    "generator": "hackbot-deploy",
+    "hash_algorithm": "sha256-canonical-json-v1",
+    "agents": {
+        "autowebcompat-diagnosis": {
+            "runner": [
+                {
+                    "name": "default",
+                    "runtime": "cloud_run_job",
+                    "cpu": "6",
+                    "memory": "24Gi",
+                    "timeout_seconds": 7200,
+                    "broker": {
+                        "cpu": "1",
+                        "memory": "512Mi"
+                    }
+                }
+            ],
+            "config_hash": "2a86bdd41aba75ea",
+            "compatible": [
+                "e885f3354ff8a74c",
+                "2a86bdd41aba75ea"
+            ]
+        },
+        "autowebcompat-repro": {
+            "runner": [
+                {
+                    "name": "default",
+                    "runtime": "cloud_run_job",
+                    "cpu": "6",
+                    "memory": "24Gi",
+                    "timeout_seconds": 7200,
+                    "broker": {
+                        "cpu": "1",
+                        "memory": "512Mi"
+                    }
+                }
+            ],
+            "config_hash": "037f114682c1afa9",
+            "compatible": [
+                "9843f44b4f4cee92",
+                "037f114682c1afa9"
+            ]
+        },
+        "bug-fix": {
+            "runner": [
+                {
+                    "name": "default",
+                    "runtime": "cloud_run_job",
+                    "cpu": "6",
+                    "memory": "24Gi",
+                    "timeout_seconds": 7200,
+                    "workspace": {
+                        "size": "40Gi"
+                    },
+                    "broker": {
+                        "cpu": "1",
+                        "memory": "512Mi"
+                    }
+                }
+            ],
+            "config_hash": "969d3b1712fd913b",
+            "compatible": [
+                "b7fa703d8856234e",
+                "969d3b1712fd913b"
+            ]
+        },
+        "build-repair": {
+            "runner": [
+                {
+                    "name": "default",
+                    "runtime": "cloud_run_job",
+                    "cpu": "6",
+                    "memory": "24Gi",
+                    "timeout_seconds": 7200,
+                    "broker": {
+                        "cpu": "1",
+                        "memory": "512Mi"
+                    }
+                }
+            ],
+            "config_hash": "bac6c569bdff95f7",
+            "compatible": [
+                "ae4c8525b6aecb26",
+                "bac6c569bdff95f7"
+            ]
+        },
+        "frontend-triage": {
+            "runner": [
+                {
+                    "name": "default",
+                    "runtime": "cloud_run_job",
+                    "cpu": "6",
+                    "memory": "24Gi",
+                    "timeout_seconds": 7200,
+                    "broker": {
+                        "cpu": "1",
+                        "memory": "512Mi"
+                    }
+                }
+            ],
+            "config_hash": "ec477a757a8527e7",
+            "compatible": [
+                "dc535e086f833155",
+                "ec477a757a8527e7"
+            ]
+        },
+        "test-plan-generator": {
+            "runner": [
+                {
+                    "name": "default",
+                    "runtime": "cloud_run_job",
+                    "cpu": "6",
+                    "memory": "24Gi",
+                    "timeout_seconds": 7200
+                }
+            ],
+            "config_hash": "0c671d1977b63402",
+            "compatible": [
+                "8aed6b3c5c99e9c2",
+                "0c671d1977b63402"
+            ]
+        },
+        "test-repair": {
+            "runner": [
+                {
+                    "name": "default",
+                    "runtime": "cloud_run_job",
+                    "cpu": "6",
+                    "memory": "24Gi",
+                    "timeout_seconds": 7200
+                }
+            ],
+            "config_hash": "899941e61cb01863",
+            "compatible": [
+                "40f35310e8b2554b",
+                "899941e61cb01863"
+            ]
+        }
+    }
+}

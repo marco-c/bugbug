@@ -108,11 +108,8 @@ def plan(
             config = manifest.load_config(root / name / "hackbot.toml")
             if config is None:
                 raise deploy.DeployError(f"{name} has no [deploy] table")
-            entry = config.manifest_entry()
-            config_hash, has_broker = (
-                manifest.config_hash(short, entry),
-                "broker" in entry,
-            )
+            config_hash = manifest.config_hash(short, config.manifest_entry())
+            has_broker = config.has_broker
         planned.append(Planned(name, version, previous, config_hash, has_broker))
     return planned
 

@@ -177,9 +177,10 @@ def info(agent: str, agents_dir: AgentsDir = Path("agents")) -> None:
         print(f"{agent} has no [deploy] table", file=sys.stderr)
         raise typer.Exit(1)
     entry = config.manifest_entry()
+    runners = ",".join(f"{r['name']}:{r['runtime']}" for r in entry["runner"])
     print(f"CONFIG_HASH={manifest.config_hash(agent, entry)}")
-    print(f"RUNTIME={entry['runtime']}")
-    print(f"HAS_BROKER={'true' if 'broker' in entry else 'false'}")
+    print(f"RUNNERS={runners}")
+    print(f"HAS_BROKER={'true' if config.has_broker else 'false'}")
 
 
 @app.command()
@@ -207,7 +208,7 @@ def resolve_images(
         agent,
         tag,
         manifest.config_hash(agent, entry),
-        "broker" in entry,
+        config.has_broker,
     )
     if images is None:
         print(

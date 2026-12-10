@@ -8,13 +8,14 @@
 #
 # Local runs took 2-3 minutes. The memory is for profiler-cli, which loads a
 # linked profile whole.
-[deploy]
+[[deploy.runner]]
+name = "default"
 runtime = "cloud_run_job"
 cpu = "2"
 memory = "8Gi"
 timeout_seconds = 1800
 
-[deploy.broker]
+[deploy.runner.broker]
 cpu = "1"
 memory = "512Mi"
 

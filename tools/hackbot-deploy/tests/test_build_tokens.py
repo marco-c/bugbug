@@ -10,7 +10,7 @@ REV = "8" * 40
 PLUGINS = (
     f'[[build.github]]\nrepository = "mozilla/internal-aidev-plugins"\nrev = "{REV}"\n'
 )
-NO_BUILD = "[deploy]\nruntime = 'cloud_run_job'\n"
+NO_BUILD = "[[deploy.runner]]\nname = 'default'\nruntime = 'cloud_run_job'\n"
 
 
 def _agent(root: Path, name: str, toml: str) -> None:

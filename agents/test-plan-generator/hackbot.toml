@@ -5,7 +5,8 @@
 # Infrastructure this agent runs on, applied by Terraform. Changing anything here
 # changes the agent's shape and goes through an infra PR; the image ships on
 # its own.
-[deploy]
+[[deploy.runner]]
+name = "default"
 runtime = "cloud_run_job"
 cpu = "6"
 memory = "24Gi"

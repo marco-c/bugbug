@@ -6,9 +6,12 @@ images something runs in one environment, then record that in the
 environment's registry bucket (``deployments/<id>.json``).
 
 Everything deployable is named by where it lives in the repository, which also
-says what it is: ``agents/<name>`` (a Cloud Run Job, from an agent's
-``[deploy]`` table) or ``services/<name>`` (a Cloud Run service, with its own
+says what it is: ``agents/<name>`` (an agent's runners, from its ``[deploy]``
+table) or ``services/<name>`` (a Cloud Run service, with its own
 ``cloudbuild.yaml``).
+
+An agent deploy puts its images on the Cloud Run Job of every
+``cloud_run_job`` runner.
 
 The gate, for agents. Every agent image carries the ``config_hash`` of the
 shape it was built for (the ``hackbot.config_hash`` label), and every
@@ -33,6 +36,8 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any, Protocol
+
+from hackbot_deploy.schema import DEFAULT_RUNNER, resource_stem
 
 REGION = "us-west1"
 LABEL_CONFIG_HASH = "hackbot.config_hash"
@@ -90,8 +95,9 @@ class Environment:
     def registry_bucket(self) -> str:
         return f"{self.project_id}-registry{self.name_suffix}"
 
-    def job_name(self, agent: str) -> str:
-        return f"hackbot-agent-{agent}{self.name_suffix}"
+    def job_name(self, agent: str, runner: str = DEFAULT_RUNNER) -> str:
+        """The Cloud Run Job of one of an agent's ``cloud_run_job`` runners."""
+        return f"hackbot-agent-{resource_stem(agent, runner)}{self.name_suffix}"
 
     def service_name(self, service: str) -> str:
         return f"{service}{self.name_suffix}"
@@ -289,12 +295,14 @@ def _ship(
     dry_run: bool,
     actor: str,
     update: Callable[[], None],
+    runners: dict[str, str] | None = None,
 ) -> Result:
     """Build the deployment record, apply the update, and write the record."""
-    record = {
+    record: dict[str, Any] = {
         "name": name,
         "environment": env.name,
         "runtime": runtime,
+        **({"runners": runners} if runners else {}),
         "images": images,
         "config_hash": config_hash,
         "version": labels.get(LABEL_VERSION),
@@ -349,12 +357,78 @@ def _image_hash(cloud: Cloud, images: dict[str, str]) -> tuple[str, dict[str, st
     return next(iter(hashes.values())), labels["agent"]  # type: ignore[return-value]
 
 
+def _applied_runners(applied: dict[str, Any]) -> list[dict[str, Any]]:
+    """The runners applied in an environment, each with at least its name and runtime.
+
+    Terraform copies each agent's ``runner`` list from agents.json. An
+    applied.json written before runners existed has one ``runtime`` per
+    agent instead, which is its ``default`` runner.
+    """
+    if "runner" in applied:
+        return applied["runner"]
+    return [{"name": DEFAULT_RUNNER, "runtime": applied["runtime"]}]
+
+
+def _job_runners(
+    env: Environment, agent: str, runners: list[dict[str, Any]]
+) -> dict[str, dict[str, Any]]:
+    """The Cloud Run Jobs an agent deploy updates, by name, its default runner's first."""
+    jobs = sorted(
+        (r for r in runners if r["runtime"] == "cloud_run_job"),
+        key=lambda r: (r["name"] != DEFAULT_RUNNER, r["name"]),
+    )
+    return {env.job_name(agent, r["name"]): r for r in jobs}
+
+
+def _check_job_containers(
+    applied: dict[str, Any], job_name: str, runner: dict[str, Any], running: set[str]
+) -> None:
+    """Refuse a Job whose containers aren't what its runner declares.
+
+    An applied.json from before runners doesn't say what its runner
+    declares, so its Job is taken as it is.
+    """
+    if "runner" not in applied:
+        return
+    declared = {"agent", "broker"} if "broker" in runner else {"agent"}
+    if running != declared:
+        raise DeployError(
+            f"{job_name} runs containers {sorted(running)}, but its {runner['name']!r} runner "
+            f"declares {sorted(declared)}; a Terraform apply looks incomplete"
+        )
+
+
+def _job_images(job: dict[str, Any]) -> dict[str, str]:
+    return {c["name"]: c["image"] for c in job["template"]["template"]["containers"]}
+
+
+def _required_containers(
+    applied: dict[str, Any], jobs: dict[str, dict[str, str]]
+) -> set[str]:
+    """The images a deploy must be given: one build serves every runner.
+
+    A broker on any runner needs the broker image. An applied.json from
+    before runners doesn't say, so its Job does.
+    """
+    if "runner" in applied:
+        has_broker = any("broker" in r for r in applied["runner"])
+        return {"agent", "broker"} if has_broker else {"agent"}
+    return set().union(*jobs.values())
+
+
+def _runs(jobs: dict[str, dict[str, str]], images: dict[str, str]) -> bool:
+    """Whether every Job runs ``images``, each for the containers it has."""
+    return all(
+        running == {c: images.get(c) for c in running} for running in jobs.values()
+    )
+
+
 def _adopt_terraform_deploy(
     cloud: Cloud,
     env: Environment,
     key: str,
     applied: dict[str, Any],
-    running: dict[str, str],
+    jobs: dict[str, dict[str, str]],
     current: dict[str, Any] | None,
     generation: int,
     *,
@@ -365,28 +439,30 @@ def _adopt_terraform_deploy(
     An apply that moves an agent to a new shape also puts on the images pinned
     for it (``images`` in applied.json), without touching the record. Left
     alone, the record would name the old images, and a rollback would step
-    back past them.
+    back past them. Each Job runs only the pinned images for its containers.
     """
     pinned = applied.get("images")
     if (
         not pinned
-        or running != pinned
-        or (current and current.get("images") == running)
+        or not _runs(jobs, pinned)
+        or (current and current.get("images") == pinned)
     ):
         return current, generation
-    labels = cloud.image_labels(running["agent"])
+    runners = _applied_runners(applied)
+    labels = cloud.image_labels(pinned["agent"])
     record = {
         "name": key,
         "environment": env.name,
-        "runtime": applied["runtime"],
-        "images": running,
+        "runtime": _default_runtime(runners),
+        "runners": {r["name"]: r["runtime"] for r in runners},
+        "images": pinned,
         "config_hash": applied["applied"],
         "version": labels.get(LABEL_VERSION),
         "revision": labels.get(LABEL_REVISION),
         "created": labels.get(LABEL_CREATED),
         "deployed_at": _now(),
         "deployed_by": "terraform",
-        "history": _history(current, running, rollback=False)[:HISTORY_LIMIT],
+        "history": _history(current, pinned, rollback=False)[:HISTORY_LIMIT],
     }
     if dry_run:
         return record, generation
@@ -397,6 +473,10 @@ def _adopt_terraform_deploy(
         if_generation_match=generation,
     )
     return _read_record(cloud, env, key)
+
+
+def _default_runtime(runners: list[dict[str, Any]]) -> str:
+    return next(r["runtime"] for r in runners if r["name"] == DEFAULT_RUNNER)
 
 
 def deploy_agent(
@@ -413,26 +493,30 @@ def deploy_agent(
     """Put ``images`` on ``agent`` in ``env``, or roll back to the last deployment.
 
     ``images`` maps container name to image digest: ``agent``, plus ``broker``
-    for agents that have one. With ``rollback``, leave ``images`` out to go
-    back to the deployment before the current one.
+    for agents with a broker on any runner. They go on the Job of every
+    ``cloud_run_job`` runner, and into the record. With ``rollback``, leave
+    ``images`` out to go back to the deployment before the current one.
     """
     if rollback and images is not None:
         raise DeployError(_ROLLBACK_WITH_IMAGES)
     key = f"{AGENTS}/{agent}"
     current, generation = _read_record(cloud, env, key)
     applied = _applied(cloud, env, agent)
+    runners = _applied_runners(applied)
 
-    job_name = env.job_name(agent)
-    job = cloud.get_job(env.project_id, REGION, job_name)
-    job_hash = job.get("labels", {}).get(JOB_LABEL_CONFIG_HASH)
-    if job_hash != applied["applied"]:
-        raise DeployError(
-            f"{job_name} is labelled {job_hash or 'with no config hash'} but applied.json says {applied['applied']}; "
-            "a Terraform apply looks incomplete"
-        )
-    running = {c["name"]: c["image"] for c in job["template"]["template"]["containers"]}
+    jobs: dict[str, dict[str, str]] = {}
+    for job_name, runner in _job_runners(env, agent, runners).items():
+        job = cloud.get_job(env.project_id, REGION, job_name)
+        job_hash = job.get("labels", {}).get(JOB_LABEL_CONFIG_HASH)
+        if job_hash != applied["applied"]:
+            raise DeployError(
+                f"{job_name} is labelled {job_hash or 'with no config hash'} but applied.json says {applied['applied']}; "
+                "a Terraform apply looks incomplete"
+            )
+        jobs[job_name] = _job_images(job)
+        _check_job_containers(applied, job_name, runner, set(jobs[job_name]))
     current, generation = _adopt_terraform_deploy(
-        cloud, env, key, applied, running, current, generation, dry_run=dry_run
+        cloud, env, key, applied, jobs, current, generation, dry_run=dry_run
     )
 
     if rollback:
@@ -456,28 +540,28 @@ def deploy_agent(
             "Deploy again once the infra PR for this change is applied."
         )
 
-    if set(running) != set(images):
+    required = _required_containers(applied, jobs)
+    if set(images) != required:
         raise DeployError(
-            f"{job_name} runs containers {sorted(running)}, but images were given for {sorted(images)}"
+            f"{agent} runs containers {sorted(required)}, but images were given for {sorted(images)}"
         )
-    # Compared with what the Job runs, not just the record: Terraform can
+    # Compared with what the Jobs run, not just the record: Terraform can
     # recreate a Job on its placeholder image, and a redeploy must repair that.
-    if current and current.get("images") == images == running:
+    if current and current.get("images") == images and _runs(jobs, images):
         return Result(key, env.name, "unchanged", images, image_hash, current)
     _refuse_stale(
         current, labels.get(LABEL_CREATED), agent, env, rollback=rollback, force=force
     )
 
     def update() -> None:
-        cloud.set_job_images(env.project_id, REGION, job_name, images)
-        after = cloud.get_job(env.project_id, REGION, job_name)
-        running = {
-            c["name"]: c["image"] for c in after["template"]["template"]["containers"]
-        }
-        if running != images:
-            raise DeployError(
-                f"{job_name} reports {running} after the update, not {images}"
-            )
+        for job_name, running in jobs.items():
+            wanted = {c: images[c] for c in running}
+            cloud.set_job_images(env.project_id, REGION, job_name, wanted)
+            after = _job_images(cloud.get_job(env.project_id, REGION, job_name))
+            if after != wanted:
+                raise DeployError(
+                    f"{job_name} reports {after} after the update, not {wanted}"
+                )
 
     return _ship(
         cloud,
@@ -485,7 +569,8 @@ def deploy_agent(
         key,
         images=images,
         config_hash=image_hash,
-        runtime=applied["runtime"],
+        runtime=_default_runtime(runners),
+        runners={r["name"]: r["runtime"] for r in runners},
         labels=labels,
         current=current,
         generation=generation,

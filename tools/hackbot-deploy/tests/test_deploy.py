@@ -42,9 +42,14 @@ class FakeCloud:
         applied: str,
         compatible: list[str] | None = None,
         images: dict[str, str] | None = None,
+        runners: list[dict[str, Any]] | None = None,
     ) -> None:
+        # Without runners, the applied.json Terraform wrote before them.
+        shape: dict[str, Any] = (
+            {"runner": runners} if runners else {"runtime": "cloud_run_job"}
+        )
         entry: dict[str, Any] = {
-            "runtime": "cloud_run_job",
+            **shape,
             "applied": applied,
             "compatible": compatible or [applied],
         }
@@ -59,8 +64,9 @@ class FakeCloud:
         agent: str,
         containers: list[str],
         label: str | None = None,
+        runner: str = "default",
     ) -> None:
-        self.jobs[env.job_name(agent)] = {
+        self.jobs[env.job_name(agent, runner)] = {
             "labels": {deploy.JOB_LABEL_CONFIG_HASH: label} if label else {},
             "template": {
                 "template": {
@@ -481,7 +487,11 @@ def test_deployables_are_named_by_their_path() -> None:
 
 def test_deployables_are_discovered(tmp_path) -> None:
     for name, table in (
-        ("a", "[deploy]\nruntime = 'cloud_run_job'\ncpu = '1'\nmemory = '1Gi'\n"),
+        (
+            "a",
+            "[[deploy.runner]]\nname = 'default'\nruntime = 'cloud_run_job'\n"
+            "cpu = '1'\nmemory = '1Gi'\n",
+        ),
         ("draft", ""),
     ):
         (tmp_path / "agents" / name).mkdir(parents=True)
@@ -883,9 +893,12 @@ def test_waiting_gives_up_after_the_timeout() -> None:
 def write_agent(root, agent: str, version: str, broker: bool = False) -> None:
     (root / "agents" / agent).mkdir(parents=True)
     (root / "agents" / agent / "VERSION").write_text(f"{version}\n")
-    table = '[deploy]\nruntime = "cloud_run_job"\ncpu = "1"\nmemory = "1Gi"\n'
+    table = (
+        '[[deploy.runner]]\nname = "default"\nruntime = "cloud_run_job"\n'
+        'cpu = "1"\nmemory = "1Gi"\n'
+    )
     if broker:
-        table += "[deploy.broker]\n"
+        table += "[deploy.runner.broker]\n"
     (root / "agents" / agent / "hackbot.toml").write_text(table)
 
 
@@ -1166,3 +1179,102 @@ def test_the_workflow_list_starts_with_all(tmp_path) -> None:
         "- all\n          - agents/bug-fix\n          - services/hackbot-ui\n"
         in workflow.read_text()
     )
+
+
+# --- Runners -----------------------------------------------------------------
+
+DEFAULT = {"name": "default", "runtime": "cloud_run_job", "cpu": "6", "memory": "24Gi"}
+
+
+def runner_cloud(*runners: dict[str, Any], jobs: dict[str, list[str]]) -> FakeCloud:
+    """Repro with ``runners`` applied at h1, and a Job for each name in ``jobs``."""
+    fake = FakeCloud()
+    fake.apply(DEV, "repro", "h1", runners=list(runners))
+    for runner, containers in jobs.items():
+        fake.job(DEV, "repro", containers, label="h1", runner=runner)
+    return fake
+
+
+def repro_images(cloud: FakeCloud, n: int, *containers: str) -> dict[str, str]:
+    return {c: cloud.build(image(f"repro-{c}", n), "h1") for c in containers}
+
+
+def test_a_runner_job_name_adds_the_runner() -> None:
+    assert DEV.job_name("repro", "default") == "hackbot-agent-repro-dev"
+    assert DEV.job_name("repro", "big") == "hackbot-agent-repro--big-dev"
+    assert ENVIRONMENTS["prod"].job_name("repro", "big") == "hackbot-agent-repro--big"
+
+
+def test_every_cloud_run_runner_gets_the_images_for_its_containers() -> None:
+    cloud = runner_cloud(
+        {**DEFAULT, "broker": {}},
+        {**DEFAULT, "name": "big", "cpu": "8", "memory": "32Gi"},
+        jobs={"default": ["agent", "broker"], "big": ["agent"]},
+    )
+    images = repro_images(cloud, 1, "agent", "broker")
+
+    deploy_agent(cloud, "repro", DEV, images, actor="test")
+
+    assert cloud.updates == [
+        ("hackbot-agent-repro-dev", images),
+        ("hackbot-agent-repro--big-dev", {"agent": images["agent"]}),
+    ]
+    assert deploy_agent(cloud, "repro", DEV, images).action == "unchanged"
+
+
+def test_every_runner_job_must_be_fully_applied() -> None:
+    cloud = runner_cloud(
+        DEFAULT,
+        {**DEFAULT, "name": "big"},
+        jobs={"default": ["agent"], "big": ["agent"]},
+    )
+    cloud.jobs[DEV.job_name("repro", "big")]["labels"] = {}
+    with pytest.raises(DeployError, match="hackbot-agent-repro--big-dev is labelled"):
+        deploy_agent(cloud, "repro", DEV, repro_images(cloud, 1, "agent"))
+    assert cloud.updates == []
+
+
+@pytest.mark.parametrize(
+    ("runners", "jobs", "images"),
+    [
+        # A broker on a Job whose runner has none.
+        ((DEFAULT,), {"default": ["agent", "broker"]}, ("agent",)),
+        # The same, while another runner's broker gives the agent a broker image.
+        (
+            ({**DEFAULT, "broker": {}}, {**DEFAULT, "name": "big"}),
+            {"default": ["agent", "broker"], "big": ["agent", "broker"]},
+            ("agent", "broker"),
+        ),
+        # A Job missing the broker its runner declares.
+        (
+            ({**DEFAULT, "broker": {}}, {**DEFAULT, "name": "big", "broker": {}}),
+            {"default": ["agent", "broker"], "big": ["agent"]},
+            ("agent", "broker"),
+        ),
+    ],
+)
+def test_a_job_must_run_exactly_the_containers_its_runner_declares(
+    runners: tuple, jobs: dict, images: tuple
+) -> None:
+    cloud = runner_cloud(*runners, jobs=jobs)
+    with pytest.raises(DeployError, match="runner declares"):
+        deploy_agent(cloud, "repro", DEV, repro_images(cloud, 1, *images))
+    assert cloud.updates == []
+
+
+def test_images_terraform_put_on_every_runner_job_are_recorded() -> None:
+    big = {**DEFAULT, "name": "big"}
+    cloud = runner_cloud(DEFAULT, big, jobs={"default": ["agent"], "big": ["agent"]})
+    pinned = repro_images(cloud, 2, "agent")
+    cloud.apply(DEV, "repro", "h1", images=pinned, runners=[DEFAULT, big])
+    for runner in ("default", "big"):
+        cloud.jobs[DEV.job_name("repro", runner)]["template"]["template"]["containers"][
+            0
+        ]["image"] = pinned["agent"]
+
+    result = deploy_agent(cloud, "repro", DEV, pinned, actor="test")
+
+    assert result.action == "unchanged"
+    record = cloud.record(DEV, "agents/repro")
+    assert (record["images"], record["deployed_by"]) == (pinned, "terraform")
+    assert record["runners"] == {"default": "cloud_run_job", "big": "cloud_run_job"}

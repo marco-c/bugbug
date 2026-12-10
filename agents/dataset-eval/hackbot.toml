@@ -11,11 +11,12 @@ objdir = "objdir-dataset-eval"
 weave_project = "moz-bugbug/hackbot-evals-dev"
 
 # One run evaluates one experiment: every example in sequence, in one container.
-[deploy]
+[[deploy.runner]]
+name = "default"
 runtime = "cloud_run_job"
 cpu = "8"
 memory = "32Gi"
 timeout_seconds = 172800
 
-[deploy.workspace]
+[deploy.runner.workspace]
 size = "60Gi"

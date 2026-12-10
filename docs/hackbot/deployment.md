@@ -39,10 +39,13 @@ copied into the image's working directory, where the runtime discovers it.
 Registering the agent in `AGENT_REGISTRY` requires the Job to exist under the `job_name`
 given there.
 
-The Job's infrastructure is declared in the agent's own `hackbot.toml`, under `[deploy]`
-(runtime, sizing, broker, workspace and secrets), and applied by Terraform in
-mozilla/webservices-infra. Images ship separately and never need an infra PR. See
-[tools/hackbot-deploy](../../tools/hackbot-deploy/README.md).
+The agent's infrastructure is declared in its own `hackbot.toml`, under `[deploy]`, and
+applied by Terraform in mozilla/webservices-infra. `[deploy]` holds the agent's secrets and
+one or more **runners** (`[[deploy.runner]]`), the places a run can execute, each with its
+own runtime, sizing, timeout, workspace and broker. Every agent has a runner called
+`default`, whose Job is the `hackbot-agent-<name>` above; another `cloud_run_job` runner gets
+the Job `hackbot-agent-<name>--<runner>`. Images ship separately and never need an infra PR;
+one build serves every runner. See [tools/hackbot-deploy](../../tools/hackbot-deploy/README.md).
 
 ## Environments
 

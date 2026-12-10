@@ -1,8 +1,10 @@
 """Generate ``agents.json`` from every agent's ``[deploy]`` table.
 
 ``agents.json`` is what the Terraform in mozilla/webservices-infra reads to
-create agent infrastructure. Each entry carries two bookkeeping keys besides
-the shape itself:
+create agent infrastructure. An entry mirrors the ``[deploy]`` table: the
+agent-wide ``secret_env`` and the ``runner`` list (sorted by name), so the
+Terraform can later read ``hackbot.toml`` itself with the same code. Each
+entry carries three bookkeeping keys besides the shape itself:
 
 - ``config_hash`` identifies the shape. Cloud Build bakes it into the agent's
   image as a label, and the deploy script only puts an image onto
@@ -18,6 +20,7 @@ An agent without a ``[deploy]`` table isn't deployed yet and is left out.
 
 import hashlib
 import json
+import re
 import tomllib
 from enum import StrEnum
 from pathlib import Path
@@ -25,10 +28,17 @@ from typing import Any
 
 from pydantic import ValidationError
 
-from hackbot_deploy.deploy import split_image
-from hackbot_deploy.schema import DeployConfig
+from hackbot_deploy.deploy import ENVIRONMENTS, split_image
+from hackbot_deploy.schema import DEFAULT_RUNNER, NAME_PATTERN, DeployConfig
 
-SCHEMA_VERSION = 1
+# A Cloud Run Job name is a DNS label, so at most 63 characters (tested: Cloud
+# Run creates and runs a Job with a 63-character name, shortening its
+# executions' names to fit). 49 is the limit for services, not Jobs.
+MAX_JOB_NAME = 63
+
+# 2: the shape is a list of runners. A version 1 manifest (one runtime per
+# agent) is still read, as --previous or --pending, by upgrading its entries.
+SCHEMA_VERSION = 2
 HASH_ALGORITHM = "sha256-canonical-json-v1"
 GENERATOR = "hackbot-deploy"
 
@@ -110,48 +120,112 @@ def load_configs(agents_dir: Path) -> dict[str, DeployConfig]:
     # Deploys say "all" for every agent (dev/agents/all, promote all).
     if "all" in configs:
         raise ManifestError(f"{agents_dir}/all: no agent can be called 'all'")
+    check_names(configs)
     return configs
+
+
+def check_names(configs: dict[str, DeployConfig]) -> None:
+    """Refuse names that can't name an agent's infrastructure.
+
+    An agent's name follows the same rule as a runner's: no ``--``, which
+    joins the two in resource names, so names never collide. And every
+    runner's Job name has to fit, in every environment.
+    """
+    for agent in sorted(configs):
+        if not re.match(NAME_PATTERN, agent):
+            raise ManifestError(
+                f"agents/{agent}: an agent name is lowercase words joined by single hyphens"
+            )
+        for runner in configs[agent].runner:
+            for env in ENVIRONMENTS.values():
+                name = env.job_name(agent, runner.name)
+                if len(name) > MAX_JOB_NAME:
+                    raise ManifestError(
+                        f"{agent}'s {runner.name!r} runner would need the {len(name)}-character "
+                        f"name {name!r}; the limit is {MAX_JOB_NAME}, so shorten the runner's name"
+                    )
 
 
 def classify(previous: dict[str, Any], current: dict[str, Any]) -> Change:
     """Decide whether moving from one shape to another is an expand or a contract.
 
     A contract is anything an image built for the old shape might not survive:
-    a different runtime, a different container set (a broker added or removed),
-    a workspace taken away, or a secret it may read taken away or pointed at a
-    different secret. Everything else, sizing and added secrets included, is an
-    expand.
+    a runner taken away, or one that changed runtime or container set (a
+    broker added or removed); a workspace taken away; or a secret it may read
+    taken away or pointed at a different secret. So is a change to the images
+    the agent needs, even through an added runner: a build from before the
+    agent's first broker has no broker image to roll back to. Everything
+    else, added runners, sizing and added secrets included, is an expand.
     """
-    if previous.get("runtime") != current.get("runtime"):
+    if _secret_removed_or_changed(previous, current):
         return Change.CONTRACT
-    if ("broker" in previous) != ("broker" in current):
+    if required_containers(previous) != required_containers(current):
         return Change.CONTRACT
-    if "workspace" in previous and "workspace" not in current:
-        return Change.CONTRACT
-
-    def secret_removed_or_changed(old: dict[str, Any], new: dict[str, Any]) -> bool:
-        before, after = old.get("secret_env", {}), new.get("secret_env", {})
-        return any(after.get(name) != secret for name, secret in before.items())
-
-    if secret_removed_or_changed(previous, current):
-        return Change.CONTRACT
-    if secret_removed_or_changed(previous.get("broker", {}), current.get("broker", {})):
-        return Change.CONTRACT
+    after = {r["name"]: r for r in current["runner"]}
+    for old in previous["runner"]:
+        new = after.get(old["name"])
+        if new is None or _runner_contracts(old, new):
+            return Change.CONTRACT
     return Change.EXPAND
+
+
+def _secret_removed_or_changed(old: dict[str, Any], new: dict[str, Any]) -> bool:
+    before, after = old.get("secret_env", {}), new.get("secret_env", {})
+    return any(after.get(name) != secret for name, secret in before.items())
+
+
+def _runner_contracts(old: dict[str, Any], new: dict[str, Any]) -> bool:
+    if old.get("runtime") != new.get("runtime"):
+        return True
+    if ("broker" in old) != ("broker" in new):
+        return True
+    if "workspace" in old and "workspace" not in new:
+        return True
+    return _secret_removed_or_changed(old.get("broker", {}), new.get("broker", {}))
+
+
+def upgrade_entry(entry: dict[str, Any]) -> dict[str, Any]:
+    """Turn a version 1 entry (one runtime per agent) into a version 2 one.
+
+    Its shape becomes the ``default`` runner and its ``secret_env`` stays
+    agent-wide. The bookkeeping keys are kept as they are: the hash changes
+    with the format, but ``classify`` sees the same shape and calls it an
+    expand, so ``compatible`` keeps the old hash and a rollback onto an image
+    built before the upgrade still works.
+    """
+    shape = {k: v for k, v in entry.items() if k not in _BOOKKEEPING}
+    upgraded: dict[str, Any] = {}
+    if "secret_env" in shape:
+        upgraded["secret_env"] = shape.pop("secret_env")
+    upgraded["runner"] = [{"name": DEFAULT_RUNNER, **shape}]
+    for key in _BOOKKEEPING:
+        if key in entry:
+            upgraded[key] = entry[key]
+    return upgraded
 
 
 def _agents_of(manifest: dict[str, Any] | None, what: str) -> dict[str, Any]:
     if manifest is None:
         return {}
-    if manifest.get("schema_version") != SCHEMA_VERSION:
+    version = manifest.get("schema_version")
+    agents = manifest.get("agents", {})
+    if version == 1:
+        return {name: upgrade_entry(entry) for name, entry in agents.items()}
+    if version != SCHEMA_VERSION:
         raise ManifestError(
-            f"{what} manifest has schema_version {manifest.get('schema_version')}; expected {SCHEMA_VERSION}"
+            f"{what} manifest has schema_version {version}; expected {SCHEMA_VERSION} (or 1)"
         )
-    return manifest.get("agents", {})
+    return agents
+
+
+def required_containers(entry: dict[str, Any]) -> set[str]:
+    """The images an agent needs. One build serves every runner."""
+    has_broker = any("broker" in runner for runner in entry["runner"])
+    return {"agent", "broker"} if has_broker else {"agent"}
 
 
 def _check_images(name: str, entry: dict[str, Any], images: dict[str, str]) -> None:
-    containers = {"agent", "broker"} if "broker" in entry else {"agent"}
+    containers = required_containers(entry)
     if set(images) != containers:
         raise ManifestError(
             f"{name} runs containers {sorted(containers)}, but images were given for {sorted(images)}"
