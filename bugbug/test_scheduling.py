@@ -485,6 +485,14 @@ def get_config_select_regressions(
         ]
     ] = []
     failures_at: dict[int, dict[Group, set[str]]] = {}
+    # The first push after the culprit each config ran the group on. The windows (see below) are
+    # only known at the end, but they're at most CONFIG_SELECT_MAX_LATER pushes long: runs are
+    # recorded for the culprits of the last CONFIG_SELECT_MAX_LATER pushes, and those after the
+    # window are dropped at the end.
+    later_runs: dict[tuple[int, Group], dict[str, int]] = collections.defaultdict(dict)
+    recent_culprits: collections.deque[tuple[int, dict[Group, set[str]]]] = (
+        collections.deque()
+    )
     for index, push in enumerate(push_data_factory()):
         (
             revisions,
@@ -495,46 +503,31 @@ def get_config_select_regressions(
         ) = push
         for revision in revisions:
             rev_index[revision] = index
+
+        while (
+            recent_culprits and recent_culprits[0][0] < index - CONFIG_SELECT_MAX_LATER
+        ):
+            recent_culprits.popleft()
+        runs = _configs_by_group(push_tasks)
+        for culprit, culprit_failed in recent_culprits:
+            for group in culprit_failed.keys() & runs.keys():
+                for config in runs[group]:
+                    later_runs[(culprit, group)].setdefault(config, index)
+
         if possible_regressions or likely_regressions:
             failed = _configs_by_group(
                 tuple(possible_regressions) + tuple(likely_regressions)
             )
             failures_at[index] = failed
-            culprits.append(
-                (
-                    index,
-                    tuple(revisions),
-                    fix_revision,
-                    failed,
-                    _configs_by_group(push_tasks),
-                )
-            )
+            culprits.append((index, tuple(revisions), fix_revision, failed, runs))
+            recent_culprits.append((index, failed))
 
-    # Later pushes whose runs we need: push index -> group -> culprit indices.
-    needed: dict[int, dict[Group, set[int]]] = collections.defaultdict(
-        lambda: collections.defaultdict(set)
-    )
     windows: dict[int, range] = {}
-    for index, _, fix_revision, failed, _ in culprits:
+    for index, _, fix_revision, _, _ in culprits:
         end = index + 1
         if fix_revision in rev_index and rev_index[fix_revision] > index:
             end = min(rev_index[fix_revision], index + CONFIG_SELECT_MAX_LATER + 1)
         windows[index] = range(index + 1, end)
-        for later in windows[index]:
-            for group in failed:
-                needed[later][group].add(index)
-
-    # The first push of the window each config ran the group on.
-    later_runs: dict[tuple[int, Group], dict[str, int]] = collections.defaultdict(dict)
-    for index, push in enumerate(push_data_factory()):
-        groups_needed = needed.get(index)
-        if groups_needed is None:
-            continue
-
-        for group, configs in _configs_by_group(push[2]).items():
-            for culprit in groups_needed.get(group, ()):
-                for config in configs:
-                    later_runs[(culprit, group)].setdefault(config, index)
 
     regressions = []
     for index, culprit_revs, _, failed, culprit_runs in culprits:
@@ -546,7 +539,8 @@ def get_config_select_regressions(
             passed = culprit_runs.get(group, set()) | {
                 config
                 for config, first_run in later_runs.get((index, group), {}).items()
-                if first_failure.get(config, first_run + 1) > first_run
+                if first_run < windows[index].stop
+                and first_failure.get(config, first_run + 1) > first_run
             }
             regressions.append(
                 ConfigSelectRegression(
