@@ -6,6 +6,7 @@
 import bisect
 import collections
 import dataclasses
+import functools
 import glob
 import itertools
 import json
@@ -303,6 +304,7 @@ def rename_runnables(
 CONFIG_SELECT_MAX_LATER = 100
 
 
+@functools.cache
 def config_platform_family(config: str) -> str:
     """The platform of a config without its version (e.g. macosx for test-macosx1500-aarch64/debug-*).
 
@@ -313,6 +315,7 @@ def config_platform_family(config: str) -> str:
     return match.group(0) if match else ""
 
 
+@functools.cache
 def config_tokens(config: str) -> tuple[str, ...]:
     """The tokens of a config (split on "-" and "/"), without numbers and the suite placeholder.
 
@@ -330,6 +333,7 @@ def config_tokens(config: str) -> tuple[str, ...]:
     return tokens + (family,) if family and family not in tokens else tokens
 
 
+@functools.cache
 def config_platform_token(config: str) -> str:
     """The platform token of a config (e.g. windows11 for test-windows11-64-25h2/debug-*)."""
     tokens = config_tokens(config)

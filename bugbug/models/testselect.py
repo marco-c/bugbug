@@ -13,7 +13,7 @@ import multiprocessing as mp
 import pickle
 import random
 import statistics
-from functools import reduce
+from functools import cache, reduce
 from typing import Any, Callable, Collection, Iterable, Mapping, Sequence, Set
 
 import numpy as np
@@ -54,6 +54,7 @@ def get_commit_map(
     return commit_map
 
 
+@cache
 def _get_cost(config: str) -> int:
     # Configurations on cloud workers are ordered by machine time, configurations on
     # hardware workers are more expensive and ordered by the size of their pool.
