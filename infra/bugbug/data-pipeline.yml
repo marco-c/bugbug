@@ -2046,37 +2046,6 @@ tasks:
         owner: mcastelluccio@mozilla.com
         source: ${repository}/raw/master/data-pipeline.yml
 
-    - ID: update_hook_classify_patch
-      created: { $fromNow: "" }
-      deadline: { $fromNow: "2 days" }
-      expires: { $fromNow: "1 year" }
-      dependencies:
-        - past-bugs-by-unit
-        - train-regressor
-      scopes:
-        - hooks:modify-hook:project-bugbug/bugbug-classify-patch
-        - assume:hook-id:project-bugbug/bugbug-classify-patch
-      provisionerId: proj-bugbug
-      workerType: batch
-      payload:
-        features:
-          taskclusterProxy: true
-        maxRunTime: 3600
-        image: ${taskboot_image}
-        command:
-          - "/bin/sh"
-          - "-cxe"
-          - "git clone --quiet ${repository} ai-dev &&
-            cd ai-dev &&
-            git -c advice.detachedHead=false checkout ${version} &&
-            python infra/bugbug/set_hook_version.py ${version} infra/bugbug/taskcluster-hook-classify-patch.json &&
-            taskboot --target . build-hook infra/bugbug/taskcluster-hook-classify-patch.json project-bugbug bugbug-classify-patch"
-      metadata:
-        name: bugbug update classify patch hook
-        description: bugbug update classify patch hook
-        owner: mcastelluccio@mozilla.com
-        source: ${repository}/raw/master/data-pipeline.yml
-
     - ID: update_hook_landings_risk_report
       created: { $fromNow: "" }
       deadline: { $fromNow: "3 days" }

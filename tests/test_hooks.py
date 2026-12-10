@@ -16,13 +16,9 @@ from infra.bugbug.set_hook_version import set_hook
 with open(os.path.join("VERSION")) as f:
     version = f.read().strip()
 
-parameters = [
+parameters: list[tuple[str, dict]] = [
     (os.path.realpath("infra/bugbug/taskcluster-hook-data-pipeline.json"), {}),
     (os.path.realpath("infra/bugbug/taskcluster-hook-check-models-start.json"), {}),
-    (
-        os.path.realpath("infra/bugbug/taskcluster-hook-classify-patch.json"),
-        {"PHABRICATOR_DEPLOYMENT": "prod", "DIFF_ID": 123},
-    ),
     (os.path.realpath("infra/bugbug/taskcluster-hook-landings-risk-report.json"), {}),
 ]
 
