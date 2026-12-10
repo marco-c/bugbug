@@ -767,8 +767,17 @@ def test_select_configs(
         1.0,
     )
     assert len(result) == 2
-    assert set(result["group1"]) == {"linux2404-64/opt", "linux2404-64-asan/debug"}
-    assert set(result["group3"]) == {"windows10/debug", "linux2404-64/opt"}
+    # Both solutions have the same cost.
+    assert {group: set(configs) for group, configs in result.items()} in (
+        {
+            "group1": {"linux2404-64/opt", "linux2404-64-asan/debug"},
+            "group3": {"windows10/debug", "linux2404-64/opt"},
+        },
+        {
+            "group1": {"windows10/debug", "linux2404-64-asan/debug"},
+            "group3": {"windows10/debug", "linux2404-64-asan/debug"},
+        },
+    )
 
     result = testselect.select_configs(
         {"group2": 0.0, "group3": 0.0},

@@ -246,7 +246,7 @@ def reduce_configs(
         return pickle.loads(failing_together[key])
 
     solver = pywraplp.Solver(
-        "select_configs", pywraplp.Solver.CBC_MIXED_INTEGER_PROGRAMMING
+        "select_configs", pywraplp.Solver.SCIP_MIXED_INTEGER_PROGRAMMING
     )
 
     task_vars = {task: solver.BoolVar(task) for task in tasks}
@@ -305,7 +305,7 @@ def select_configs(
     groups = [group for group in all_groups if group not in high_confidence_groups]
 
     solver = pywraplp.Solver(
-        "select_configs", pywraplp.Solver.CBC_MIXED_INTEGER_PROGRAMMING
+        "select_configs", pywraplp.Solver.SCIP_MIXED_INTEGER_PROGRAMMING
     )
 
     config_vars = {config: solver.BoolVar(config) for config in all_configs}
