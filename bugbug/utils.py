@@ -491,6 +491,32 @@ class ExpQueue:
         assert day == self.last_day
 
 
+class ExpCommits:
+    """The commits until each of the last days (see ExpQueue), e.g. the ones touching a file.
+
+    Commits are only added on the latest day, so the commits until any day are the first ones
+    until the latest day: they are stored once, with their number until each day.
+    """
+
+    def __init__(self, start_day: int, maxlen: int) -> None:
+        self.commits: list[str] = []
+        self.counts = ExpQueue(start_day, maxlen, 0)
+
+    def __deepcopy__(self, memo):
+        result = ExpCommits.__new__(ExpCommits)
+        # We don't need to deepcopy the commits, as they are immutable.
+        result.commits = self.commits.copy()
+        result.counts = self.counts.__deepcopy__(memo)
+        return result
+
+    def __getitem__(self, day: int) -> list[str]:
+        return self.commits[: self.counts[day]]
+
+    def append(self, day: int, commit: str) -> None:
+        self.commits.append(commit)
+        self.counts[day] = len(self.commits)
+
+
 class LMDBDict:
     def __init__(self, path: str, readonly: bool = False):
         self.readonly = readonly

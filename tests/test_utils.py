@@ -3,6 +3,7 @@
 # License, v. 2.0. If a copy of the MPL was not distributed with this file,
 # You can obtain one at http://mozilla.org/MPL/2.0/.
 
+import copy
 import json
 import os
 import pickle
@@ -25,6 +26,35 @@ def test_split_tuple_iterator():
     assert list(y) == ["label1", "label2", "label3"]
     assert list(X()) == ["val1", "val2", "val3"]
     assert list(y) == ["label1", "label2", "label3"]
+
+
+def test_exp_commits():
+    c = utils.ExpCommits(10, 3)
+    assert c[10] == []
+    c.append(10, "a")
+    c.append(10, "b")
+    assert c[10] == ["a", "b"]
+    assert c[9] == []
+    c.append(11, "c")
+    assert c[11] == ["a", "b", "c"]
+    assert c[12] == ["a", "b", "c"]
+    assert c[10] == ["a", "b"]
+    c.append(12, "d")
+    assert c[12] == ["a", "b", "c", "d"]
+    assert c[11] == ["a", "b", "c"]
+    assert c[10] == ["a", "b"]
+
+    copied = copy.deepcopy(c)
+    copied.append(12, "e")
+    assert copied[12] == ["a", "b", "c", "d", "e"]
+    assert c[12] == ["a", "b", "c", "d"]
+
+    loaded = pickle.loads(pickle.dumps(c))
+    assert loaded[11] == ["a", "b", "c"]
+    assert loaded[12] == ["a", "b", "c", "d"]
+
+    with pytest.raises(AssertionError):
+        c.append(11, "f")
 
 
 def test_exp_queue():

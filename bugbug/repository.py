@@ -24,7 +24,7 @@ import sys
 import threading
 from datetime import datetime
 from functools import lru_cache
-from typing import Collection, Iterable, Iterator, NamedTuple, NewType, Set, Union
+from typing import Collection, Iterable, Iterator, NamedTuple, NewType, Set
 
 import hglib
 import lmdb
@@ -55,7 +55,7 @@ db.register(
     utils.lazy_index_url(
         "project.bugbug.data_commits.latest/artifacts/public/commits.json.zst"
     ),
-    25,
+    26,
     [COMMIT_EXPERIENCES_DB],
 )
 
@@ -1347,22 +1347,33 @@ def _calculate_experiences(
         return f"{exp_type}${commit_type}${item}"
 
     def get_experience(
-        exp_type: str, commit_type: str, item: str, day: int, default: Union[int, tuple]
+        exp_type: str, commit_type: str, item: str, day: int
     ) -> utils.ExpQueue:
         key = get_key(exp_type, commit_type, item)
         try:
             return experiences[key]
         except KeyError:
-            queue = utils.ExpQueue(day, EXPERIENCE_TIMESPAN + 1, default)
+            queue = utils.ExpQueue(day, EXPERIENCE_TIMESPAN + 1, 0)
             experiences[key] = queue
             return queue
+
+    def get_complex_experience(
+        exp_type: str, commit_type: str, item: str, day: int
+    ) -> utils.ExpCommits:
+        key = get_key(exp_type, commit_type, item)
+        try:
+            return experiences[key]
+        except KeyError:
+            exp_commits = utils.ExpCommits(day, EXPERIENCE_TIMESPAN + 1)
+            experiences[key] = exp_commits
+            return exp_commits
 
     def update_experiences(
         experience_type: str, day: int, items: Collection[str]
     ) -> None:
         for commit_type in ("", "backout"):
             exp_queues = tuple(
-                get_experience(experience_type, commit_type, item, day, 0)
+                get_experience(experience_type, commit_type, item, day)
                 for item in items
             )
             total_exps = tuple(exp_queues[i][day] for i in range(len(items)))
@@ -1405,57 +1416,46 @@ def _calculate_experiences(
         experience_type: str, day: int, items: Collection[str]
     ) -> None:
         for commit_type in ("", "backout"):
-            exp_queues = tuple(
-                get_experience(experience_type, commit_type, item, day, tuple())
+            exp_commits = tuple(
+                get_complex_experience(experience_type, commit_type, item, day)
                 for item in items
             )
-            all_commit_lists = tuple(exp_queues[i][day] for i in range(len(items)))
-            before_commit_lists = tuple(
-                exp_queues[i][day - EXPERIENCE_TIMESPAN] for i in range(len(items))
+            all_counts = tuple(c.counts[day] for c in exp_commits)
+            before_counts = tuple(
+                c.counts[day - EXPERIENCE_TIMESPAN] for c in exp_commits
             )
-            timespan_commit_lists = tuple(
-                commit_list[len(before_commit_list) :]
-                for commit_list, before_commit_list in zip(
-                    all_commit_lists, before_commit_lists
-                )
+            timespan_counts = tuple(
+                count - before_count
+                for count, before_count in zip(all_counts, before_counts)
             )
 
-            all_commits = set(sum(all_commit_lists, tuple()))
-            timespan_commits = set(sum(timespan_commit_lists, tuple()))
+            all_commits = set().union(
+                *(c.commits[:count] for c, count in zip(exp_commits, all_counts))
+            )
+            timespan_commits = set().union(
+                *(
+                    c.commits[before_count:count]
+                    for c, before_count, count in zip(
+                        exp_commits, before_counts, all_counts
+                    )
+                )
+            )
 
             commit.set_experience(
                 experience_type,
                 commit_type,
                 "total",
                 len(all_commits),
-                max(
-                    (len(all_commit_list) for all_commit_list in all_commit_lists),
-                    default=0,
-                ),
-                min(
-                    (len(all_commit_list) for all_commit_list in all_commit_lists),
-                    default=0,
-                ),
+                max(all_counts, default=0),
+                min(all_counts, default=0),
             )
             commit.set_experience(
                 experience_type,
                 commit_type,
                 EXPERIENCE_TIMESPAN_TEXT,
                 len(timespan_commits),
-                max(
-                    (
-                        len(timespan_commit_list)
-                        for timespan_commit_list in timespan_commit_lists
-                    ),
-                    default=0,
-                ),
-                min(
-                    (
-                        len(timespan_commit_list)
-                        for timespan_commit_list in timespan_commit_lists
-                    ),
-                    default=0,
-                ),
+                max(timespan_counts, default=0),
+                min(timespan_counts, default=0),
             )
 
             # We don't want to consider backed out commits when calculating normal experiences.
@@ -1465,8 +1465,8 @@ def _calculate_experiences(
                 or commit_type == "backout"
                 and commit.backedoutby
             ):
-                for i in range(len(items)):
-                    exp_queues[i][day] = all_commit_lists[i] + (commit.node,)
+                for c in exp_commits:
+                    c.append(day, commit.node)
 
     for commit in tqdm(commits):
         # The push date is unreliable, e.g. 4d0e3037210dd03bdb21964a6a8c2e201c45794b was pushed after
