@@ -337,6 +337,29 @@ def test_hg_modified_files(fake_hg_repo, tmp_path):
     repository.close_component_mapping()
 
 
+def test_get_ignore_revs(fake_hg_repo):
+    hg, local, remote = fake_hg_repo
+    repository._read_ignore_revs.cache_clear()
+
+    add_file(hg, local, ".hg-annotate-ignore-revs", "a" * 40 + " # Reformat\n")
+    commit(hg, "Bug 1 - Ignore a. r=moz")
+    assert repository.get_ignore_revs(hg, local) == {"a" * 40}
+    assert repository._read_ignore_revs.cache_info().misses == 1
+
+    # The file is only read again when it changes.
+    add_file(hg, local, "file1", "1\n")
+    commit(hg, "Bug 2 - Prova. r=moz")
+    assert repository.get_ignore_revs(hg, local) == {"a" * 40}
+    assert repository._read_ignore_revs.cache_info().misses == 1
+
+    add_file(hg, local, ".hg-annotate-ignore-revs", "a" * 40 + "\n" + "b" * 40 + "\n")
+    commit(hg, "Bug 3 - Ignore b. r=moz")
+    assert repository.get_ignore_revs(hg, local) == {"a" * 40, "b" * 40}
+    assert repository._read_ignore_revs.cache_info().misses == 2
+    assert repository.get_ignore_revs(hg, local) == {"a" * 40, "b" * 40}
+    assert repository._read_ignore_revs.cache_info().misses == 2
+
+
 def test_refresh_backouts_and_ignored(fake_hg_repo):
     hg, local, remote = fake_hg_repo
 

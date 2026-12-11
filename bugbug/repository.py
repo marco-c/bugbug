@@ -1505,10 +1505,29 @@ def _calculate_experiences(
 
 
 def get_ignore_revs(hg: hglib.client, repo_dir: str) -> set[str]:
-    ignore_revs_content = hg.cat(
-        [os.path.join(repo_dir, ".hg-annotate-ignore-revs").encode("ascii")],
-        rev=b"default",
-    ).decode("utf-8")
+    """Get the revisions in .hg-annotate-ignore-revs on the default branch.
+
+    Reading the file reads the manifest of the revision, which takes seconds on mozilla-central
+    (its delta chains are very long), while finding the last revision modifying it is fast: the
+    file is only read again when it changed.
+    """
+    path = os.path.join(repo_dir, ".hg-annotate-ignore-revs")
+    last_rev = hg.rawcommand(
+        hglib.util.cmdbuilder(
+            b"log", rev=f'last(filelog("{path}") and ::default)', template="{node}"
+        )
+    )
+    return _read_ignore_revs(repo_dir, last_rev)
+
+
+@lru_cache(maxsize=1)
+def _read_ignore_revs(repo_dir: str, last_rev: bytes) -> set[str]:
+    # `last_rev` (the last revision modifying the file) is only used as the cache key.
+    with hglib.open(repo_dir) as hg:
+        ignore_revs_content = hg.cat(
+            [os.path.join(repo_dir, ".hg-annotate-ignore-revs").encode("ascii")],
+            rev=b"default",
+        ).decode("utf-8")
     return set(line[:40] for line in ignore_revs_content.splitlines())
 
 

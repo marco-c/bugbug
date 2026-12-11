@@ -721,4 +721,12 @@ def boot_worker() -> None:
     except Exception:
         logger.exception("Failed to parse the test manifests")
 
+    # Read .hg-annotate-ignore-revs once too, so that the jobs which mine commits only need to read
+    # it when it changed (see repository.get_ignore_revs).
+    try:
+        with hglib.open(REPO_DIR) as hg:
+            repository.get_ignore_revs(hg, REPO_DIR)
+    except Exception:
+        logger.exception("Failed to read the revisions to ignore")
+
     logger.info("Worker boot done")
