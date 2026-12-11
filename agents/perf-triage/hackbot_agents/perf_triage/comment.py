@@ -172,8 +172,6 @@ def render_comment(
         *_memory_report(result, current_component),
         _component(result, current_component),
     ]
-    if result.severity:
-        sections.append([f"Suggested severity: {result.severity}"])
     if mode == "comment_only":
         sections.append(
             [

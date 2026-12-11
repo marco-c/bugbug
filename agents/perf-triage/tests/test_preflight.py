@@ -9,6 +9,7 @@ from hackbot_agents.perf_triage.preflight import profile_urls, write_mode
         ("---", "full"),
         ("", "full"),
         (None, "full"),
+        ("pending-needinfo", "full"),
         ("none", "comment_only"),
         ("low", "comment_only"),
         ("high", "comment_only"),

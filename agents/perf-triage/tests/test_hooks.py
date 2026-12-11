@@ -115,3 +115,16 @@ def test_private_or_empty_comment_refused():
     refused(lambda: comment(r, is_private=True))
     refused(lambda: comment(r, text="  "))
     assert r.actions == []
+
+
+def test_a_needinfo_without_new_is_refused():
+    """It would replace an existing needinfo instead of adding one."""
+    r = recorder()
+    with pytest.raises(ToolError):
+        update(
+            r,
+            {
+                "cf_performance_impact": "high",
+                "flags": [{k: v for k, v in REVIEW_FLAGS[0].items() if k != "new"}],
+            },
+        )

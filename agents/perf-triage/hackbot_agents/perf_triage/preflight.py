@@ -22,8 +22,9 @@ BUG_FIELDS = "id,product,component,cf_performance_impact,keywords,url"
 WriteMode = Literal["full", "comment_only"]
 
 # Values that mean nobody has rated the bug. Anything else is a person's rating,
-# which this agent may comment on but never overwrites.
-_UNRATED = {"?", "---", "", None}
+# which this agent may comment on but never overwrites. `pending-needinfo` is
+# triage waiting on diagnostics; BugBot sends the bug once the needinfo clears.
+_UNRATED = {"?", "---", "", None, "pending-needinfo"}
 
 # A shared short link, or a profiler.firefox.com URL that names a profile. The
 # bare site (https://profiler.firefox.com/) is where you capture one, not one.

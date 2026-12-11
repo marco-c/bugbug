@@ -150,12 +150,9 @@ def test_unanalysed_profile_is_said():
     assert "Profile not analysed: 404" in text
 
 
-def test_severity_suggested():
-    assert "Suggested severity: S3" in render()
-
-
-def test_no_severity_line_when_null():
-    assert "Suggested severity" not in render(result(severity=None))
+def test_severity_is_not_shown():
+    """It has no criteria or stated reason behind it (bug 2083441: low + S2)."""
+    assert "severity" not in render().lower()
 
 
 def test_comment_only_shows_both_ratings():
