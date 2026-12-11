@@ -478,7 +478,9 @@ name = "autowebcompat-tools"
 source = { editable = "libs/autowebcompat-tools" }
 dependencies = [
     { name = "claude-agent-sdk" },
+    { name = "fastmcp" },
     { name = "hackbot-runtime", extra = ["claude-sdk"] },
+    { name = "mcp" },
     { name = "mozdevice" },
     { name = "mozdownload" },
     { name = "mozinstall" },
@@ -495,7 +497,9 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "claude-agent-sdk", specifier = ">=0.2.165" },
+    { name = "fastmcp", specifier = ">=3.4.0" },
     { name = "hackbot-runtime", extras = ["claude-sdk"], editable = "libs/hackbot-runtime" },
+    { name = "mcp", specifier = ">=1.0.0" },
     { name = "mozdevice", specifier = ">=4.4.0" },
     { name = "mozdownload" },
     { name = "mozinstall" },

@@ -5,12 +5,16 @@ each agent image with ``npm ci`` (see the agents' Dockerfiles).
 """
 
 import asyncio
+import json
+import sys
+from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
 from claude_agent_sdk import McpServerConfig, create_sdk_mcp_server, tool
 from claude_agent_sdk.types import McpStdioServerConfig
 
+from autowebcompat_tools.android_browser import AndroidBrowser, AndroidFirefox
 from autowebcompat_tools.android_emulator import AndroidEmulator
 
 NODE_MODULES = Path("/app/node_modules")
@@ -127,6 +131,58 @@ class ToolFailure:
 
 
 ToolResult = ToolText | ToolFailure
+
+
+def _build_android_server(
+    browser: AndroidBrowser,
+    extensions: Sequence[str],
+    bin_name: str,
+    args: list[str],
+) -> McpStdioServerConfig:
+    return McpStdioServerConfig(
+        command=sys.executable,
+        args=[
+            "-m",
+            "autowebcompat_tools.android_mcp_proxy",
+            str(browser),
+            json.dumps(list(extensions)),
+            resolve_bin(bin_name),
+            *args,
+        ],
+    )
+
+
+def build_android_firefox_devtools_server(
+    browser: AndroidBrowser,
+    *,
+    enable_privileged_context: bool = False,
+    extensions: Sequence[str] = (),
+) -> McpStdioServerConfig:
+    args = [
+        "--connect-existing",
+        "--marionette-port",
+        str(AndroidFirefox.marionette_port),
+        "--enable-script",
+    ]
+    if enable_privileged_context:
+        args.append("--enable-privileged-context")
+    return _build_android_server(browser, extensions, "firefox-devtools-mcp-moz", args)
+
+
+def build_android_chrome_devtools_server(
+    browser: AndroidBrowser,
+) -> McpStdioServerConfig:
+    return _build_android_server(
+        browser,
+        (),
+        "chrome-devtools-mcp",
+        [
+            "--browserUrl",
+            browser.endpoint,
+            "--usageStatistics=false",
+            "--performanceCrux=false",
+        ],
+    )
 
 
 def build_emulator_server(

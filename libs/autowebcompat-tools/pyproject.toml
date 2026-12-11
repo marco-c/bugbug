@@ -6,6 +6,8 @@ requires-python = ">=3.14"
 dependencies = [
     "claude-agent-sdk>=0.2.165",
     "hackbot-runtime[claude-sdk]",
+    "fastmcp>=3.4.0",
+    "mcp>=1.0.0",
     "mozdevice>=4.4.0",
     "mozdownload",
     "mozinstall",
