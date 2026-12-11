@@ -18,5 +18,6 @@ RUN --mount=type=bind,target=/tmp/workspace,rw \
 ENV MPLCONFIGDIR=/opt/matplotlib
 RUN python -c "import matplotlib.font_manager" && chmod -R a+rwX $MPLCONFIGDIR
 
-# Run the Pulse listener in the background
-CMD (bugbug-http-pulse-listener &) && gunicorn -c python:bugbug_http.gunicorn_conf -b 0.0.0.0:$PORT bugbug_http.app --preload --timeout 30 -w 3
+# Run the Pulse listener in the background, and exec gunicorn so that it receives SIGTERM directly
+# and shuts down gracefully
+CMD bugbug-http-pulse-listener & exec gunicorn -c python:bugbug_http.gunicorn_conf -b 0.0.0.0:$PORT bugbug_http.app --preload --timeout 30 -w 3
