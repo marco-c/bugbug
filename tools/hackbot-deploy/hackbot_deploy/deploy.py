@@ -11,7 +11,9 @@ table) or ``services/<name>`` (a Cloud Run service, with its own
 ``cloudbuild.yaml``).
 
 An agent deploy puts its images on the Cloud Run Job of every
-``cloud_run_job`` runner.
+``cloud_run_job`` runner. A ``cloud_batch`` runner has no lasting resource to
+update: the API starts each Batch job from the images in the deployment record,
+so writing the record is what deploys it.
 
 The gate, for agents. Every agent image carries the ``config_hash`` of the
 shape it was built for (the ``hackbot.config_hash`` label), and every
@@ -365,6 +367,10 @@ def _job_runners(
         (r for r in runners if r["runtime"] == "cloud_run_job"),
         key=lambda r: (r["name"] != DEFAULT_RUNNER, r["name"]),
     )
+    if not jobs:
+        raise DeployError(
+            f"{agent} has no cloud_run_job runner; deploying an agent without one isn't supported yet"
+        )
     return {env.job_name(agent, r["name"]): r for r in jobs}
 
 
@@ -387,7 +393,7 @@ def _job_images(job: dict[str, Any]) -> dict[str, str]:
 def _required_containers(applied: dict[str, Any]) -> set[str]:
     """The images a deploy must be given: one build serves every runner.
 
-    A broker on any runner needs the broker image.
+    A broker on any runner, a Batch one included, needs the broker image.
     """
     has_broker = any("broker" in r for r in applied["runner"])
     return {"agent", "broker"} if has_broker else {"agent"}
@@ -417,12 +423,18 @@ def _adopt_terraform_deploy(
     for it (``images`` in applied.json), without touching the record. Left
     alone, the record would name the old images, and a rollback would step
     back past them. Each Job runs only the pinned images for its containers.
+
+    Only a record from before that shape is behind. Once a deployment of the
+    shape is recorded, the pins are history: a Job can't tell them apart from
+    a later deploy that changed only images no Job runs (a broker only on
+    Batch), and adopting them again would put the old ones back in the record.
     """
     pinned = applied.get("images")
     if (
         not pinned
         or not _runs(jobs, pinned)
         or (current and current.get("images") == pinned)
+        or (current and current.get("config_hash") == applied["applied"])
     ):
         return current, generation
     runners = applied["runner"]
@@ -471,7 +483,8 @@ def deploy_agent(
 
     ``images`` maps container name to image digest: ``agent``, plus ``broker``
     for agents with a broker on any runner. They go on the Job of every
-    ``cloud_run_job`` runner, and into the record. With ``rollback``, leave
+    ``cloud_run_job`` runner, and into the record, which is where the API
+    takes a ``cloud_batch`` runner's images from. With ``rollback``, leave
     ``images`` out to go back to the deployment before the current one.
     """
     if rollback and images is not None:

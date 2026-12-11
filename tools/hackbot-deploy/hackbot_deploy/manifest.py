@@ -149,11 +149,12 @@ def classify(previous: dict[str, Any], current: dict[str, Any]) -> Change:
     """Decide whether moving from one shape to another is an expand or a contract.
 
     A contract is anything an image built for the old shape might not survive:
-    a runner taken away, or one that changed runtime or container set (a
-    broker added or removed); a workspace taken away; or a secret it may read
-    taken away or pointed at a different secret. So is a change to the images
-    the agent needs, even through an added runner: a build from before the
-    agent's first broker has no broker image to roll back to. Everything
+    a runner taken away, or one that changed runtime, container set (a broker
+    added or removed) or VM image, or lost KVM; a workspace taken away; or a
+    secret it may read taken away or pointed at a different secret. So is a
+    change to the images the agent needs, even through an added runner: a
+    build from before the agent's first broker has no broker image to roll
+    back to. Everything
     else, added runners, sizing and added secrets included, is an expand.
     """
     if _secret_removed_or_changed(previous, current):
@@ -175,6 +176,10 @@ def _secret_removed_or_changed(old: dict[str, Any], new: dict[str, Any]) -> bool
 
 def _runner_contracts(old: dict[str, Any], new: dict[str, Any]) -> bool:
     if old.get("runtime") != new.get("runtime"):
+        return True
+    if old.get("host_image") != new.get("host_image"):
+        return True
+    if old.get("nested_virtualization") and not new.get("nested_virtualization"):
         return True
     if ("broker" in old) != ("broker" in new):
         return True

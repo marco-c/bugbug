@@ -70,8 +70,10 @@ on every request
 
 ## The signed upload policy
 
-The agent Job has **no GCP write identity**. Its only write capability is a V4 signed GCS
-POST policy minted per run by hackbot-api and passed in as env:
+An agent has **no GCP write identity for results** (in an environment with a `cloud_batch`
+runner, its account has three narrow roles that write nothing of a run's, see
+[Cloud Batch runners](#cloud-batch-runners)). Its only write capability for results is a V4
+signed GCS POST policy minted per run by hackbot-api and passed in as env:
 
 - `starts-with $key, runs/<run_id>/` — cannot write outside its own prefix.
 - `content-length-range 0..5 GiB`.
@@ -85,6 +87,58 @@ On Cloud Run the API has no private key to sign with (the metadata server gives 
 only), so it wraps its own credentials with `impersonated_credentials` targeting itself,
 delegating `sign_bytes` to the IAM `signBlob` API. This is why its service account needs
 `roles/iam.serviceAccountTokenCreator` **on itself**.
+
+## Cloud Batch runners
+
+A `cloud_batch` runner runs each job on its own VM, discarded after the run. On Cloud Run,
+Google's platform collects the containers' output and tracks the execution with its own
+identity. On Batch, an agent process on the VM does both, as the VM's service account.
+
+That account is the agent account, `hackbot-agent-job`, the one Cloud Run agents run as,
+so the Workload Identity Federation rules for model providers apply unchanged. In an
+environment with any `cloud_batch` runner it gains three roles:
+
+- `roles/logging.logWriter`, to ship the containers' output to Cloud Logging.
+- `roles/batch.agentReporter`, to report the task's state to Batch.
+- `roles/serviceusage.serviceUsageConsumer`, without which Batch can't send the job's
+  notifications.
+
+The agent container reaches the VM's metadata server, as it must: the runtime gets its
+identity tokens for Workload Identity Federation there. So it can also get an access token
+for that account, and use these roles. Because the account is shared, so can every agent
+in that environment, Cloud Run ones included. The exposure is accepted:
+
+- A forged log entry can't be an audit log, and a run's completion reaches hackbot-api as
+  a Batch notification through Pub/Sub, not through logs, so it can't fake a run ending.
+- `serviceUsageConsumer` lets the account call APIs billed to the project; it grants no
+  access to any resource.
+- `agentReporter` reports task state for the project's Batch jobs. We haven't checked
+  whether Batch ties a report to the VM sending it; if it doesn't, an agent could misreport
+  another Batch run's task, ending it early or marking it failed. It can't read that run's
+  inputs or results.
+- The VM serves one run, so escaping the container gains nothing the container doesn't
+  already have. Kernel sandboxes (gVisor, microVMs) would not help here, and would get in
+  the way of `/dev/kvm`, which the Android emulator needs.
+
+A separate account for Batch VMs would keep these roles away from Cloud Run agents, at the
+cost of duplicating every federation rule for it.
+
+The broker's secrets are no different from Cloud Run: there too, the Job's service account
+reads them (the platform resolves them with it), and the agent container can get a token
+for it from the metadata server. The broker keeps the keys out of the agent's environment
+and prompts; it is not a boundary against agent code that goes looking for them.
+
+Batch does add one exposure: its agent logs the full `docker run` command it builds, in
+`batch_agent_logs`, with the values of the broker's `secretVariables` and every
+environment variable of the run (the signed upload policy included). Anyone who can read
+the project's logs can read them. Per-run env is also readable on Cloud Run, from the
+execution's overrides. Accepted for now, since only developers can read the logs, and to
+be fixed for both runtimes together: for example, the broker reading its secrets from
+Secret Manager by name, and per-run values passed outside env.
+
+Possible hardening, not done: a metadata filter in front of the agent container that serves
+identity tokens for the audiences the runtime uses and refuses access tokens. That would
+take away these roles and the secrets, on Batch, where we own the VM.
 
 ## Authenticating callers of hackbot-api
 

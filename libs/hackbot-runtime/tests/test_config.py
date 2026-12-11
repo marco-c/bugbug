@@ -72,7 +72,7 @@ def test_deploy_table_is_ignored(tmp_path):
         FULL_TOML
         + '\n[[deploy.runner]]\nname = "default"\nruntime = "cloud_run_job"\ncpu = "6"\n'
         + '\n[deploy.runner.broker]\ncpu = "1"\n'
-        + '\n[[deploy.runner]]\nname = "big"\nruntime = "cloud_run_job"\n'
+        + '\n[[deploy.runner]]\nname = "android"\nruntime = "cloud_batch"\n'
     )
 
     cfg = load_config(path)

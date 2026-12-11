@@ -28,6 +28,7 @@ from pydantic import (
     BeforeValidator,
     ConfigDict,
     Field,
+    StrictBool,
     field_validator,
 )
 
@@ -55,6 +56,10 @@ Memory = Annotated[str, Field(pattern=r"^\d+(Mi|Gi)$")]
 # runner pair can name the same resource as another.
 NAME_PATTERN = r"^[a-z](-?[a-z0-9])*$"
 RunnerName = Annotated[str, Field(pattern=NAME_PATTERN, max_length=20)]
+# e.g. n2-standard-8, c3-highcpu-22, n2-custom-8-32768.
+MachineType = Annotated[str, Field(pattern=r"^[a-z][a-z0-9]*(-[a-z0-9]+)+$")]
+# A logical name Terraform maps to a real GCE image; not an image path.
+HostImage = Annotated[str, Field(pattern=r"^[a-z][a-z0-9-]*$")]
 Timeout = Annotated[int, Field(gt=0)]
 
 
@@ -121,6 +126,13 @@ class CloudRunBroker(_Broker):
         return {"cpu": self.cpu, "memory": self.memory, **super().manifest_entry()}
 
 
+class CloudBatchBroker(_Broker):
+    """A background runnable on the job's VM.
+
+    Runnables share the VM's resources, so there is nothing to size.
+    """
+
+
 class _Runner(_Strict):
     name: RunnerName
     timeout_seconds: Timeout = 7200
@@ -153,7 +165,36 @@ class CloudRunJobRunner(_Runner):
         }
 
 
-Runner = CloudRunJobRunner
+class CloudBatchRunner(_Runner):
+    """A Cloud Batch job: a VM per run, for what Cloud Run can't offer.
+
+    That is bigger machines and KVM (``nested_virtualization``, which needs a
+    machine family that supports it). The containers get the whole VM.
+    """
+
+    runtime: Literal["cloud_batch"]
+    machine_type: MachineType
+    # Turns on nested virtualization and passes /dev/kvm to the agent.
+    nested_virtualization: StrictBool = False
+    # Only for a custom VM image; the stock one is used without it.
+    host_image: HostImage | None = None
+    broker: CloudBatchBroker | None = None
+
+    def manifest_entry(self) -> dict[str, Any]:
+        entry: dict[str, Any] = {
+            "name": self.name,
+            "runtime": self.runtime,
+            "machine_type": self.machine_type,
+        }
+        # Left out when off, so writing the default out hashes the same.
+        if self.nested_virtualization:
+            entry["nested_virtualization"] = True
+        if self.host_image is not None:
+            entry["host_image"] = self.host_image
+        return {**entry, **self._tail(self.broker)}
+
+
+Runner = Annotated[CloudRunJobRunner | CloudBatchRunner, Field(discriminator="runtime")]
 
 
 class DeployConfig(_Strict):

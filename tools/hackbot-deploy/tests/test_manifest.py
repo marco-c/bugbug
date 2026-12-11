@@ -17,7 +17,7 @@ from pydantic import ValidationError
 FIXTURE = Path(__file__).parent / "fixtures" / "agents-v2.json"
 
 JOB = {"name": "default", "runtime": "cloud_run_job", "cpu": "6", "memory": "24Gi"}
-OTHER = {"name": "android", "runtime": "cloud_run_job", "cpu": "8", "memory": "32Gi"}
+BATCH = {"name": "android", "runtime": "cloud_batch", "machine_type": "n2-standard-8"}
 
 TOML = '[[deploy.runner]]\nname = "default"\nruntime = "cloud_run_job"\ncpu = "1"\n'
 
@@ -93,7 +93,7 @@ def test_an_invalid_table_names_the_file(tmp_path: Path) -> None:
 def test_an_agent_and_another_agents_runner_never_share_a_name() -> None:
     # bug-fix's android runner and an agent called bug-fix-android coexist.
     configs = {
-        "bug-fix": config(runners=(OTHER,)),
+        "bug-fix": config(runners=(BATCH,)),
         "bug-fix-android": config(),
     }
     manifest.check_names(configs)
@@ -114,15 +114,15 @@ def test_agent_names_follow_the_runner_name_rule(agent: str) -> None:
 @pytest.mark.parametrize("runner", ["a--b", "a-", "-a"])
 def test_runner_names_cannot_hold_the_separator(runner: str) -> None:
     with pytest.raises(ValidationError):
-        config(runners=({**OTHER, "name": runner},))
+        config(runners=({**BATCH, "name": runner},))
 
 
 def test_job_names_must_fit() -> None:
     agent = "autowebcompat-intervention"  # the longest agent name so far
     # hackbot-agent-autowebcompat-intervention--<runner>-stage: 48 plus the runner.
-    manifest.check_names({agent: config(runners=({**OTHER, "name": "a" * 15},))})
+    manifest.check_names({agent: config(runners=({**BATCH, "name": "a" * 15},))})
     with pytest.raises(manifest.ManifestError, match="64-character"):
-        manifest.check_names({agent: config(runners=({**OTHER, "name": "a" * 16},))})
+        manifest.check_names({agent: config(runners=({**BATCH, "name": "a" * 16},))})
 
 
 def test_the_hash_includes_the_agent_name() -> None:
@@ -196,30 +196,39 @@ def test_classify(before: dict, after: dict, expected: Change) -> None:
 
 def test_classify_treats_a_runtime_change_as_a_contract() -> None:
     entry = config().manifest_entry()
-    other = {**entry, "runner": [{**entry["runner"][0], "runtime": "another"}]}
-    assert classify(other, entry) is Change.CONTRACT
+    batch = {**entry, "runner": [{**entry["runner"][0], "runtime": "cloud_batch"}]}
+    assert classify(batch, entry) is Change.CONTRACT
 
 
 @pytest.mark.parametrize(
     ("before", "after", "expected"),
     [
         # Adding a runner leaves the old ones as they were.
-        ((), (OTHER,), Change.EXPAND),
-        ((OTHER,), (), Change.CONTRACT),
-        ((OTHER,), ({**OTHER, "memory": "64Gi"},), Change.EXPAND),
-        ((OTHER,), ({**OTHER, "timeout_seconds": 10800},), Change.EXPAND),
-        ((OTHER,), ({**OTHER, "broker": {}},), Change.CONTRACT),
+        ((), (BATCH,), Change.EXPAND),
+        ((BATCH,), (), Change.CONTRACT),
+        ((BATCH,), ({**BATCH, "machine_type": "n2-standard-16"},), Change.EXPAND),
+        ((BATCH,), ({**BATCH, "timeout_seconds": 10800},), Change.EXPAND),
+        ((BATCH,), ({**BATCH, "nested_virtualization": True},), Change.EXPAND),
+        (({**BATCH, "nested_virtualization": True},), (BATCH,), Change.CONTRACT),
+        ((BATCH,), ({**BATCH, "host_image": "custom"},), Change.CONTRACT),
+        (({**BATCH, "host_image": "custom"},), (BATCH,), Change.CONTRACT),
         (
-            ({**OTHER, "broker": {}},),
-            ({**OTHER, "broker": {"secret_env": {"KEY": "some-secret"}}},),
+            ({**BATCH, "host_image": "custom"},),
+            ({**BATCH, "host_image": "other"},),
+            Change.CONTRACT,
+        ),
+        ((BATCH,), ({**BATCH, "broker": {}},), Change.CONTRACT),
+        (
+            ({**BATCH, "broker": {}},),
+            ({**BATCH, "broker": {"secret_env": {"KEY": "some-secret"}}},),
             Change.EXPAND,
         ),
-        ((OTHER,), ({**OTHER, "name": "huge"},), Change.CONTRACT),  # a rename
+        ((BATCH,), ({**BATCH, "name": "kvm"},), Change.CONTRACT),  # a rename
         # The agent's first broker, even on a new runner: older builds have
         # no broker image to roll back to.
-        ((), ({**OTHER, "broker": {}},), Change.CONTRACT),
+        ((), ({**BATCH, "broker": {}},), Change.CONTRACT),
         # Its last broker going away, with the runner that had it.
-        (({**OTHER, "broker": {}},), (), Change.CONTRACT),
+        (({**BATCH, "broker": {}},), (), Change.CONTRACT),
     ],
 )
 def test_classify_runners(before: tuple, after: tuple, expected: Change) -> None:
@@ -234,12 +243,12 @@ def test_classify_runners(before: tuple, after: tuple, expected: Change) -> None
 
 def test_classify_a_new_runner_with_a_broker_the_agent_already_has() -> None:
     before = config(broker={}).manifest_entry()
-    after = config(broker={}, runners=({**OTHER, "broker": {}},)).manifest_entry()
+    after = config(broker={}, runners=({**BATCH, "broker": {}},)).manifest_entry()
     assert classify(before, after) is Change.EXPAND
 
 
 def test_any_runners_broker_needs_a_broker_image() -> None:
-    entry = config(runners=({**OTHER, "broker": {}},)).manifest_entry()
+    entry = config(runners=({**BATCH, "broker": {}},)).manifest_entry()
     assert manifest.required_containers(entry) == {"agent", "broker"}
     assert manifest.required_containers(config().manifest_entry()) == {"agent"}
 
