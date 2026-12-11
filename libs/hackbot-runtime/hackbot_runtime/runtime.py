@@ -3,11 +3,14 @@ import contextlib
 import inspect
 import logging
 import os
+import socket
 import sys
+import time
 import traceback
 from collections.abc import Awaitable, Callable, Iterator
 from pathlib import Path
 from typing import NoReturn
+from urllib.parse import urlsplit
 
 import sentry_sdk
 from pydantic import ValidationError
@@ -202,6 +205,40 @@ def _finish(ctx: HackbotContext, outcome: object) -> int:
     return exit_code
 
 
+BROKER_WAIT_SECONDS = 120
+_BROKER_POLL_SECONDS = 1.0
+
+
+def wait_for_broker(
+    url: str | None = None,
+    timeout: float = BROKER_WAIT_SECONDS,
+    poll: float = _BROKER_POLL_SECONDS,
+) -> None:
+    """Wait until the broker at ``url`` (``BROKER_URL`` by default) accepts connections.
+
+    On Cloud Run the agent only starts once the broker listens. Cloud Batch
+    starts the agent right after the broker, without waiting for it to be
+    ready. Without a broker there is nothing to wait for.
+    """
+    url = url if url is not None else os.environ.get("BROKER_URL")
+    if not url:
+        return
+    parsed = urlsplit(url)
+    host = parsed.hostname or "localhost"
+    port = parsed.port or (443 if parsed.scheme == "https" else 80)
+    deadline = time.monotonic() + timeout
+    while True:
+        try:
+            with socket.create_connection((host, port), timeout=poll):
+                return
+        except OSError as exc:
+            if time.monotonic() >= deadline:
+                raise RuntimeError(
+                    f"the broker at {url} didn't accept connections within {timeout:g}s"
+                ) from exc
+        time.sleep(poll)
+
+
 def run(entrypoint: AgentMain, config: ConfigArg = None) -> NoReturn:
     _configure_sentry(entrypoint)
     _configure_logging()
@@ -211,6 +248,7 @@ def run(entrypoint: AgentMain, config: ConfigArg = None) -> NoReturn:
     sentry_sdk.set_tag("run_id", ctx.run_id)
 
     try:
+        wait_for_broker()
         with _configure_auth():
             if ctx.parent_run_id:
                 ctx.fetch_parent_artifacts()
@@ -232,6 +270,7 @@ def run_async(entrypoint: AsyncAgentMain, config: ConfigArg = None) -> NoReturn:
     sentry_sdk.set_tag("run_id", ctx.run_id)
 
     try:
+        wait_for_broker()
         with _configure_auth():
             if ctx.parent_run_id:
                 ctx.fetch_parent_artifacts()

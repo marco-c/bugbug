@@ -355,3 +355,47 @@ def test_publish_file_copies_locally_without_uploader(tmp_path):
     assert key == "logs/agent.log"
     written = tmp_path / "artifacts" / "local-test" / "logs" / "agent.log"
     assert written.read_text() == "hello log"
+
+
+class _Connection:
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+
+def test_wait_for_broker_does_nothing_without_a_broker(monkeypatch):
+    monkeypatch.delenv("BROKER_URL", raising=False)
+
+    def connect(*args, **kwargs):
+        raise AssertionError("connected without a broker")
+
+    monkeypatch.setattr(runtime.socket, "create_connection", connect)
+    runtime.wait_for_broker()
+
+
+def test_wait_for_broker_retries_until_the_broker_listens(monkeypatch):
+    monkeypatch.setenv("BROKER_URL", "http://127.0.0.1:8765")
+    attempts = []
+
+    def connect(address, timeout):
+        attempts.append(address)
+        if len(attempts) < 3:
+            raise ConnectionRefusedError
+        return _Connection()
+
+    monkeypatch.setattr(runtime.socket, "create_connection", connect)
+    monkeypatch.setattr(runtime.time, "sleep", lambda _: None)
+    runtime.wait_for_broker()
+    assert attempts == [("127.0.0.1", 8765)] * 3
+
+
+def test_wait_for_broker_gives_up_after_the_timeout(monkeypatch):
+    def connect(address, timeout):
+        raise ConnectionRefusedError
+
+    monkeypatch.setattr(runtime.socket, "create_connection", connect)
+    monkeypatch.setattr(runtime.time, "sleep", lambda _: None)
+    with pytest.raises(RuntimeError, match="didn't accept connections within 0s"):
+        runtime.wait_for_broker("http://localhost:8765", timeout=0)
