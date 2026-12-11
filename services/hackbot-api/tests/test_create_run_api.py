@@ -245,6 +245,22 @@ def test_keyed_request_is_answered_with_the_run_holding_the_key(client, db):
     assert "runs.dedupe_key = 'push:autoland:abc'" in lookup
 
 
+def test_deduplicated_request_still_saves_a_new_requesters_account(client, db):
+    _lose_the_key(db, _holding_run())
+
+    resp = client.post(
+        "/agents/bug-fix/runs",
+        json={"bug_id": 1889001},
+        params={"dedupe_key": "push:autoland:abc"},
+        headers={"Hackbot-Requester": _requester(provider="bugzilla", id="560562")},
+    )
+
+    assert resp.status_code == 200, resp.text
+    assert db.account["external_id"] == "560562"
+    # No run was claimed, so this commit is the account's.
+    assert db.commits == 1
+
+
 @pytest.mark.parametrize(
     ("module", "attr"),
     [(gcs, "generate_results_policy"), (jobs, "trigger_execution")],

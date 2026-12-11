@@ -73,8 +73,8 @@ async def get_account_id(
 ) -> int | None:
     """Dependency: the account of the person a request names, if it names one.
 
-    It shares the request's session, so the account is saved with whatever the
-    endpoint commits.
+    The account is committed here, so it is saved even if the endpoint commits
+    nothing, and its row isn't locked while the endpoint works.
     """
     if requester is None:
         return None
@@ -85,4 +85,6 @@ async def get_account_id(
             status_code=422,
             detail="Hackbot-Requester must be JSON with a provider and an id",
         ) from exc
-    return await find_or_create_account(db, identity)
+    account_id = await find_or_create_account(db, identity)
+    await db.commit()
+    return account_id
