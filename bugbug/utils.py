@@ -476,9 +476,9 @@ class ExpQueue:
             self.list[day - self.start_day] = value
         elif day > self.last_day:
             last_val = self.list[-1]
-            # We need to extend the list except for 2 elements (the last, which
-            # is going to be the same, and the one we are adding now).
-            range_end = min(day - self.last_day, self.list.maxlen) - 2
+            # The skipped days have the value of the last day, then the value is
+            # added for the new day.
+            range_end = min(day - self.last_day, self.list.maxlen) - 1
             if range_end > 0:
                 self.list.extend(last_val for _ in range(range_end))
 

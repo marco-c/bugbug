@@ -7,6 +7,7 @@ import copy
 import json
 import os
 import pickle
+import random
 from datetime import datetime
 
 import pytest
@@ -55,6 +56,42 @@ def test_exp_commits():
 
     with pytest.raises(AssertionError):
         c.append(11, "f")
+
+
+@pytest.mark.parametrize("skipped_days", [1, 2, 3, 5])
+def test_exp_queue_skipped_days(skipped_days):
+    q = utils.ExpQueue(9, 4, 0)
+    q[9] = 1
+    q[10] = 2
+    day = 10 + skipped_days + 1
+    q[day] = 3
+
+    assert q[day] == 3
+    for skipped_day in range(max(day - 3, 11), day):
+        assert q[skipped_day] == 2
+    if day - 3 <= 10:
+        assert q[10] == 2
+    if day - 3 <= 9:
+        assert q[9] == 1
+
+
+def test_exp_queue_random():
+    # Each day has the value set on the last day up to it, or the default value.
+    rng = random.Random(0)
+    for _ in range(1000):
+        maxlen = rng.randint(1, 12)
+        q = utils.ExpQueue(rng.randint(0, 30), maxlen, 0)
+        values_by_day: dict[int, int] = {}
+        day = q.last_day
+        for _ in range(rng.randint(1, 20)):
+            day += rng.choice([0, 1, 2, 3, rng.randint(0, 3 * maxlen)])
+            q[day] = values_by_day[day] = rng.randint(1, 1000)
+            for read_day in range(max(q.start_day, 0), day + 3):
+                expected = max(
+                    ((d, v) for d, v in values_by_day.items() if d <= read_day),
+                    default=(None, 0),
+                )[1]
+                assert q[read_day] == expected
 
 
 def test_exp_queue():
