@@ -1757,9 +1757,12 @@ def download_commits(
                 #   first commit of each chunk pays for rebuilding the manifest);
                 # - with several chunks per process, idle processes can pick up the remaining
                 #   chunks when some ranges contain slower commits.
-                chunksize = max(
-                    8, min(64, math.ceil(commits_num / ((cpu_count or 1) * 4)))
-                )
+                # The commits are split evenly in up to 4 rounds of chunks (of at least 8
+                # commits when possible): e.g. 17 chunks for 16 processes would take two
+                # rounds, but the second one would only use one process.
+                processes = cpu_count or 1
+                rounds = max(1, min(4, commits_num // (processes * 8)))
+                chunksize = min(64, math.ceil(commits_num / (processes * rounds)))
                 commits_iter = executor.map(_transform, commits, chunksize=chunksize)
                 commits_iter = tqdm(commits_iter, total=commits_num)
                 commits = tuple(commits_iter)
