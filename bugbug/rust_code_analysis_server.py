@@ -15,6 +15,8 @@ logger = logging.getLogger(__name__)
 
 
 START_RETRIES = 14
+# How many times to check whether a started server is ready, 0.05 seconds apart.
+PING_RETRIES = 100
 HEADERS = {"Content-type": "application/octet-stream"}
 
 
@@ -23,7 +25,7 @@ class RustCodeAnalysisServer:
         for _ in range(START_RETRIES):
             self.start_process(thread_num)
 
-            for _ in range(START_RETRIES):
+            for _ in range(PING_RETRIES):
                 if self.ping():
                     logger.info("Rust code analysis server is ready to accept queries")
                     return
@@ -31,7 +33,7 @@ class RustCodeAnalysisServer:
                     if self.proc.poll() is not None:
                         break
 
-                    time.sleep(0.35)
+                    time.sleep(0.05)
 
         self.terminate()
         raise RuntimeError("Unable to run rust-code-analysis server")
