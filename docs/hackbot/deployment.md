@@ -54,36 +54,46 @@ containers run as Batch runnables: the broker as a background runnable, then the
 What follows was measured in hackbot-dev (us-west1, n2-standard-8, December 2026) with an
 Android emulator in the agent container.
 
-What infra provides (the template per runner, the rest shared):
+What infra provides (the template and job spec per runner, the rest shared):
 
-- An instance template with the runner's `machine_type`, and nested virtualization when
-  `nested_virtualization = true`. The stock `batch-debian-12-official` image is enough for
-  `/dev/kvm`; `host_image` is only for a custom image later.
+- An instance template, `hackbot-agent-<agent>--<runner><suffix>`, with the runner's
+  `machine_type`, nested virtualization when `nested_virtualization = true`, the subnet
+  and no external IP. The stock `batch-debian-12-official` image is enough for `/dev/kvm`;
+  `host_image` is only for a custom image later.
 - The agent account (`hackbot-agent-job`) as the VM's service account, as on Cloud Run, so
   federation to model providers works unchanged. It gains `roles/logging.logWriter`,
   `roles/batch.agentReporter` and `roles/serviceusage.serviceUsageConsumer` (without it,
   Batch can't send notifications), and read on the image repository: a Batch VM pulls
-  images as it, where Cloud Run pulls as its service agent. It already reads the broker's
-  secrets. A job must name the template's service account, or Batch refuses it.
+  images as it, where Cloud Run pulls as its service agent. It already reads the agent's
+  and broker's secrets.
 - A VPC subnet with Private Google Access, since the VMs get no external IP, and Cloud NAT
   for everything else the containers reach on the internet.
 - A Pub/Sub topic for job state changes, which the Batch service agent (created by infra,
-  since Google only creates it on first use) can publish to, pushed to hackbot-api.
+  since Google only creates it on first use) can publish to, with a push subscription to
+  hackbot-api's `/internal/events/batch-job-state-changed`.
+- The runner's **job spec** in the registry bucket, `batch/<agent>--<runner>.json`: a Batch
+  `Job` (camelCase JSON, as the API takes it) with everything but the run's own parts:
+  - one task group, `taskCount` 1, `maxRetryCount` 0, `maxRunDuration` the runner's
+    `timeout_seconds` (`"7200s"`), and `computeResource` the VM's size (Batch's default is
+    2 vCPU and 2000 MiB);
+  - a `broker` runnable (when the runner has a broker), `background: true`, then an `agent`
+    one, each with its shared environment and `secretVariables`, and no image;
+  - `--network=host` on both containers (by default each gets its own network namespace,
+    and the agent can't reach the broker on localhost), and `--device=/dev/kvm` on the
+    agent only with nested virtualization (without it, the container doesn't start and the
+    job fails within seconds);
+  - `allocationPolicy` naming the instance template and its service account (Batch refuses
+    a job whose account differs from the template's), and `logsPolicy` to Cloud Logging;
+  - a `JOB_STATE_CHANGED` notification to the topic.
+- For hackbot-api's account: `roles/batch.jobsEditor`, `roles/iam.serviceAccountUser` on
+  the agent account, and read access to the registry bucket.
 
-What hackbot-api does when it submits a job:
-
-- Runs both containers with `--network=host`: by default each gets its own network
-  namespace, and the agent can't reach the broker on localhost.
-- Adds `--device=/dev/kvm` only on runners with nested virtualization. Without it, the
-  container doesn't start and the job fails within seconds.
-- Sets the task's `computeResource` to the VM's size. Batch's default is 2 vCPU and
-  2000 MiB.
-- Keeps every env variable well under 128 KiB. Each one becomes a single `docker run`
-  argument, and Linux refuses longer ones: a 256 KB variable fails, and a 4 MB one left
-  the job in SCHEDULED indefinitely. Large inputs go through GCS.
-- Matches notifications to runs by job id or `JobUID`. The `JobName` attribute uses the
-  project number, not the project id the API submitted with. Only `JOB_STATE_CHANGED` is
-  needed.
+What hackbot-api adds when it submits a job (see [api.md](api.md#cloud-batch-runs)): the
+images from the agent's deployment record, the run's environment on the `agent` runnable,
+and labels. It refuses a run with an input over 100 KiB: each variable becomes a single
+`docker run` argument, and Linux refuses longer ones (a 256 KB variable failed in the spike,
+and a 4 MB one left the job in SCHEDULED indefinitely). It matches notifications to runs by
+job id, since their `JobName` uses the project number.
 
 The agent waits for the broker to come up, since Batch starts the next runnable without
 waiting for the background one to be ready (about 2 seconds in the spike).

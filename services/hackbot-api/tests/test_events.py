@@ -10,6 +10,7 @@ import json
 from app.routers.events import (
     _decode_pubsub_push_body,
     _execution_name_from_completion_log,
+    _job_name_from_batch_notification,
 )
 
 
@@ -73,3 +74,30 @@ def test_execution_name_falls_back_to_labels():
 def test_execution_name_missing():
     assert _execution_name_from_completion_log({"protoPayload": {}}) is None
     assert _execution_name_from_completion_log({}) is None
+
+
+def test_job_name_from_a_batch_notification():
+    # As Batch sent it in the spike: the name is in the attributes, with the
+    # project number, and the data is a sentence.
+    body = {
+        "message": {
+            "attributes": {
+                "JobName": "projects/1016592520788/locations/us-west1/jobs/run-abc",
+                "JobUID": "run-abc-1a2b3c4d-0000",
+                "NewJobState": "SUCCEEDED",
+                "Region": "us-west1",
+                "Type": "JOB_STATE_CHANGED",
+            },
+            "data": base64.b64encode(b"Job state was updated").decode(),
+        }
+    }
+    assert (
+        _job_name_from_batch_notification(body)
+        == "projects/1016592520788/locations/us-west1/jobs/run-abc"
+    )
+
+
+def test_job_name_missing_from_a_batch_notification():
+    assert _job_name_from_batch_notification({"message": {"attributes": {}}}) is None
+    assert _job_name_from_batch_notification({}) is None
+    assert _job_name_from_batch_notification({"message": None}) is None

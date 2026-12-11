@@ -133,6 +133,15 @@ class Settings(BaseSettings):
     signed_policy_max_bytes: int = 5 * 1024 * 1024 * 1024
     signed_policy_grace_seconds: int = 60 * 60
 
+    # The deployment registry, written by Terraform and the deploy pipeline:
+    # applied.json (each agent's runners), deployments/agents/<agent>.json
+    # (the images deployed), and batch/<instance>.json (the static part of
+    # each Cloud Batch runner's job). Read for runs on a non-default runner.
+    registry_bucket: str = ""
+    # How long a Cloud Batch job may wait for its VM and image before the
+    # agent starts, on top of its run time, for the signed upload policy.
+    batch_queue_allowance_seconds: int = 10 * 60
+
     # Largest run artifact an action handler downloads unless it asks for a
     # different limit. Guards against loading something like a multi-GB patch
     # into memory, which can take the service down.

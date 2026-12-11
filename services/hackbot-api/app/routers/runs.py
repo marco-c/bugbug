@@ -12,7 +12,7 @@ from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app import gcs, jobs, pubsub
+from app import batch, gcs, jobs, pubsub, registry
 from app.accounts import find_or_create_account, get_account_id
 from app.action_handlers.registry import PATCH_ACTION_TYPES
 from app.actions_applier import apply_all_pending
@@ -149,16 +149,38 @@ async def create_run(
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
-    # Checked before the run is claimed, so a request for a runner the agent
-    # doesn't have leaves no failed run holding its dedupe key. A runner's Job
-    # exists once infra has applied it; the default one always does. It comes
-    # before any query here, so no transaction is held across the lookup.
+    # Where the run goes, settled before the run is claimed, so a request that
+    # can't run leaves no failed run holding its dedupe key. The default runner
+    # is the agent's own Cloud Run Job; any other is looked up in what infra
+    # applied. The lookups are network calls, so they come before any query
+    # here: no transaction is held across them.
     job_name = runner_job_name(agent, inputs.runner)
-    if inputs.runner != DEFAULT_RUNNER and not await jobs.job_exists(job_name):
-        raise HTTPException(
-            status_code=422,
-            detail=f"{agent.name} has no runner {inputs.runner!r}",
-        )
+    input_env = (agent.build_env or model_to_env)(inputs)
+    batch_spec = None
+    if inputs.runner != DEFAULT_RUNNER:
+        applied = await registry.applied_runner(agent.name, inputs.runner)
+        if applied is None:
+            raise HTTPException(
+                status_code=422,
+                detail=f"{agent.name} has no runner {inputs.runner!r}",
+            )
+        if applied["runtime"] == "cloud_batch":
+            batch_spec = await registry.batch_job_spec(agent.name, inputs.runner)
+            if batch_spec is None:
+                raise HTTPException(
+                    status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                    detail=f"{agent.name}'s runner {inputs.runner!r} has no job spec yet",
+                )
+            try:
+                batch.check_env(input_env)
+            except batch.EnvTooLargeError as exc:
+                raise HTTPException(status_code=422, detail=str(exc)) from exc
+        elif applied["runtime"] != "cloud_run_job":
+            raise HTTPException(
+                status_code=422,
+                detail=f"{agent.name}'s runner {inputs.runner!r} runs on "
+                f"{applied['runtime']}, which this API can't start",
+            )
 
     parent = None
     if "parent_run_id" in inputs.model_fields_set:
@@ -239,9 +261,16 @@ async def create_run(
     await db.commit()
 
     try:
-        timeout = (
-            agent.execution_timeout_seconds or settings.job_execution_timeout_seconds
-        )
+        if batch_spec is not None:
+            # The job may wait for its VM and image before its run time starts.
+            timeout = (
+                batch.run_seconds(batch_spec) + settings.batch_queue_allowance_seconds
+            )
+        else:
+            timeout = (
+                agent.execution_timeout_seconds
+                or settings.job_execution_timeout_seconds
+            )
         policy = await gcs.generate_results_policy(str(run_id), timeout)
         env_overrides: dict[str, str] = {
             "RUN_ID": str(run_id),
@@ -251,10 +280,30 @@ async def create_run(
             "RESULTS_POLICY_FIELDS": json.dumps(policy["fields"]),
             "SENTRY_DSN": settings.agents_sentry_dsn,
             "HACKBOT_RUNNER": inputs.runner,
-            **(agent.build_env or model_to_env)(inputs),
+            **input_env,
             **(await _parent_artifacts_env(parent)),
         }
-        execution_name = await jobs.trigger_execution(job_name, env_overrides, timeout)
+        if batch_spec is not None:
+            images = await registry.deployed_images(agent.name)
+            if images is None:
+                raise RuntimeError(
+                    f"{agent.name} has no deployed images that fit its applied shape"
+                )
+            job = batch.build_job(
+                batch_spec,
+                images,
+                env_overrides,
+                labels={
+                    "run_id": str(run_id),
+                    "agent": agent.name,
+                    "runner": inputs.runner,
+                },
+            )
+            execution_name = await batch.submit(batch.job_id(str(run_id)), job)
+        else:
+            execution_name = await jobs.trigger_execution(
+                job_name, env_overrides, timeout
+            )
     except Exception as exc:
         log.exception("Failed to start execution for run %s", run_id)
         run.status = RunStatus.failed.value

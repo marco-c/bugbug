@@ -32,10 +32,12 @@ because they reuse the original inputs.
 
 Every agent input schema also includes `runner`, which picks where the run executes: one
 of the runners in the agent's `[deploy]` table (`hackbot.toml`). It defaults to `default`,
-which every agent has; another runner runs on the Job `hackbot-agent-<agent>--<runner>`.
-A runner the agent doesn't have (its Job doesn't exist) is refused with a 422 before any
-run is created, so the request can be corrected and sent again under the same
-`dedupe_key`. The agent gets the value as `HACKBOT_RUNNER` (`HackbotContext.runner`), not
+which every agent has and which runs on the agent's own Cloud Run Job. Any other runner is
+looked up in the environment's `applied.json` (in the deployment registry), which says
+its runtime: a `cloud_run_job` runner runs on the Job `hackbot-agent-<agent>--<runner>`,
+a `cloud_batch` one as a Cloud Batch job (see [Cloud Batch runs](#cloud-batch-runs)). A
+runner the agent doesn't have is refused with a 422 before any run is created, so the
+request can be corrected and sent again under the same `dedupe_key`. The agent gets the value as `HACKBOT_RUNNER` (`HackbotContext.runner`), not
 as an input. A key still belongs to one run whatever its runner: a caller that wants a run
 per runner puts the runner in the key.
 
@@ -54,11 +56,13 @@ the download to that run's prefix and prevents probing unrelated objects.
 
 ```
 validate payload against the agent's input schema  ── 422 on mismatch
-check a non-default runner's Job exists            ── 422 if it doesn't
+look up a non-default runner in applied.json        ── 422 if it isn't there
+   (Batch: its job spec, and every input under 100 KiB ── 503 / 422)
 insert Run(status=pending) and commit              ── the key is now claimed
    ...unless the unique index rejects it           ── 200 + the run that won
 mint a V4 signed POST policy scoped to runs/<run_id>/
 trigger a Cloud Run Job execution with env overrides on the `agent` container
+   (Batch: submit the runner's job, filled in for the run)
 store execution_name
 ```
 
@@ -72,6 +76,34 @@ it, and it **commits** before the dispatch, so no transaction is held open acros
 Cloud Run (the pool is 5 plus 5 overflow) and the row survives a crash mid-dispatch. Neither
 is what makes deduplication correct, the unique index is. The cost is that a crash in between
 leaves a pending run with no execution, which the stale-run sweep finalizes.
+
+### Cloud Batch runs
+
+A run on a `cloud_batch` runner is one Cloud Batch job, `run-<run_id>`, whose name is the
+run's `execution_name`. Terraform writes the static part of each Batch runner's job to the
+registry, `batch/<agent>--<runner>.json`: the VM (instance template and service account),
+the `broker` and `agent` runnables with their shared environment and secrets, the run time
+and the state-change notifications. The API adds the images the agent is deployed with
+(`deployments/agents/<agent>.json`), the run's environment on the `agent` runnable only,
+and `run_id`, `agent` and `runner` labels.
+
+The deployed images are used while they fit the shape Terraform applied (their
+`config_hash` is in its `compatible` list in `applied.json`). After a contract, the record
+only catches up on the agent's next deploy, so until then a run takes the images Terraform
+pinned for the new shape, and fails if there are none.
+
+Batch passes each environment variable to `docker run` as one argument, which Linux caps at
+128 KiB, and a job over it can stay queued without ever failing. So a run whose inputs have
+a variable over 100 KiB is refused with a 422 before it exists; large inputs belong in GCS.
+The signed upload policy covers the job's run time plus `batch_queue_allowance_seconds`
+(10 minutes), the time a job can wait for its VM and image. Cancelling a Batch run is not
+supported; it ends at its run time.
+
+Known limit: nothing holds a job to that allowance. A job that waits longer for a VM (when
+the region is out of quota, say) still runs its full time, so its last uploads can fail
+once the policy expires, and the run ends without its summary. A VM usually comes in 2.5 to
+3 minutes. The fix is to delete a job that hasn't finished by the run's deadline, which
+needs the same support as cancelling, or to give the agent a fresh policy when it starts.
 
 ## Deduplication
 
@@ -138,6 +170,22 @@ The completion log fires for success and failure alike, including OOM and crash.
 only has to identify _which_ run finished — `finalize_run` re-queries the authoritative
 execution status rather than trusting the payload. Correlation is on `execution_name`, with
 a suffix match as a fallback so a v1/v2 resource-name prefix mismatch doesn't break it.
+
+A Cloud Batch run reports through its job's notifications instead:
+
+```
+Cloud Batch job changes state (queued, running, succeeded, failed)
+  → JOB_STATE_CHANGED notification on the runner's Pub/Sub topic
+  → Pub/Sub push
+  → POST /internal/events/batch-job-state-changed
+  → finalize_run
+```
+
+The job's name is in the message's `JobName` attribute, with the project number where the
+run stored the project id; the suffix match on the job id absorbs that. `finalize_run` asks
+Batch for the job's state (it tells a Batch job from a Cloud Run execution by its name), so
+a queued job stays pending, the stale-run sweep included, and a started one moves to
+running.
 
 `finalize_run` is idempotent via `finalized_at`, because push delivery is at-least-once. It
 reads `summary.json`, lists the artifacts, sets the terminal state, and publishes

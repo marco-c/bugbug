@@ -102,6 +102,43 @@ async def agent_run_finished(
         log.warning("agent-run-finished event missing execution name: %s", event)
         return
 
+    await _finalize_execution(db, execution_name)
+
+
+def _job_name_from_batch_notification(body: dict) -> str | None:
+    """Cloud Batch adapter: the job's name, from a state-change notification.
+
+    Batch sends it in the message's attributes (``JobName``, ``NewJobState``,
+    ...), the data being a sentence for humans. The name uses the project
+    number where the run stored the project id, which the suffix match on the
+    job id in ``_find_run_for_execution`` absorbs.
+    """
+    match body:
+        case {"message": {"attributes": {"JobName": str(job_name)}}}:
+            return job_name
+        case _:
+            return None
+
+
+@router.post("/batch-job-state-changed", status_code=204)
+async def batch_job_state_changed(
+    request: Request, db: Annotated[AsyncSession, Depends(get_db)]
+) -> None:
+    """Ingress for a Cloud Batch run's job changing state.
+
+    Fed by the ``JOB_STATE_CHANGED`` notifications of every runner's job, for
+    every state (queued, running, ...): ``finalize_run`` re-queries the job and
+    only finalizes a terminal one, moving a started one to running.
+    """
+    job_name = _job_name_from_batch_notification(await request.json())
+    if not job_name:
+        log.warning("batch-job-state-changed notification missing JobName")
+        return
+
+    await _finalize_execution(db, job_name)
+
+
+async def _finalize_execution(db: AsyncSession, execution_name: str) -> None:
     run = await _find_run_for_execution(db, execution_name)
     if run is None:
         log.warning("No run found for execution %s", execution_name)

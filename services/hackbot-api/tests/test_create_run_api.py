@@ -13,7 +13,7 @@ import uuid
 from types import SimpleNamespace
 
 import pytest
-from app import gcs, jobs
+from app import batch, gcs, jobs, registry
 from app.auth import require_api_key
 from app.database.models import Account
 from app.schemas import IdentityProvider, RunStatus
@@ -371,16 +371,71 @@ def triggered(monkeypatch):
     return calls
 
 
+BATCH_SPEC = {
+    "taskGroups": [
+        {
+            "taskCount": 1,
+            "taskSpec": {
+                "runnables": [
+                    {
+                        "displayName": "broker",
+                        "background": True,
+                        "container": {"options": "--network=host"},
+                    },
+                    {
+                        "displayName": "agent",
+                        "container": {"options": "--device=/dev/kvm --network=host"},
+                        "environment": {"variables": {"SHARED": "from-terraform"}},
+                    },
+                ],
+                "maxRunDuration": "10800s",
+                "maxRetryCount": 0,
+            },
+        }
+    ],
+    "allocationPolicy": {"instances": [{"instanceTemplate": "t"}]},
+}
+
+
 @pytest.fixture
-def existing_jobs(monkeypatch):
-    """The Jobs infra has applied; job_exists answers from it."""
-    names = {"hackbot-agent-bug-fix", "hackbot-agent-bug-fix--big"}
+def registry_state(monkeypatch):
+    """What the registry holds: bug-fix's applied runners, specs and images."""
+    state = {
+        "runners": {
+            "default": {"name": "default", "runtime": "cloud_run_job"},
+            "big": {"name": "big", "runtime": "cloud_run_job"},
+            "android": {"name": "android", "runtime": "cloud_batch"},
+        },
+        "specs": {"android": BATCH_SPEC},
+        "images": {"agent": "agent@sha256:a", "broker": "broker@sha256:b"},
+    }
 
-    async def fake_job_exists(job_name):
-        return job_name in names
+    async def applied_runner(agent, runner):
+        return state["runners"].get(runner) if agent == "bug-fix" else None
 
-    monkeypatch.setattr(jobs, "job_exists", fake_job_exists)
-    return names
+    async def batch_job_spec(agent, runner):
+        return state["specs"].get(runner)
+
+    async def deployed_images(agent):
+        return state["images"]
+
+    monkeypatch.setattr(registry, "applied_runner", applied_runner)
+    monkeypatch.setattr(registry, "batch_job_spec", batch_job_spec)
+    monkeypatch.setattr(registry, "deployed_images", deployed_images)
+    return state
+
+
+@pytest.fixture
+def submitted(monkeypatch):
+    """Records each Batch job submitted: (job id, job)."""
+    calls = []
+
+    async def fake_submit(job_id, job):
+        calls.append((job_id, job))
+        return f"projects/p/locations/l/jobs/{job_id}"
+
+    monkeypatch.setattr(batch, "submit", fake_submit)
+    return calls
 
 
 def test_a_run_without_a_runner_goes_to_the_default_job(client, db, triggered):
@@ -392,7 +447,7 @@ def test_a_run_without_a_runner_goes_to_the_default_job(client, db, triggered):
     assert db.added.inputs["runner"] == "default"
 
 
-def test_a_run_on_a_runner_goes_to_its_job(client, db, triggered, existing_jobs):
+def test_a_run_on_a_runner_goes_to_its_job(client, db, triggered, registry_state):
     resp = client.post("/agents/bug-fix/runs", json={"bug_id": 1, "runner": "big"})
 
     assert resp.status_code == 201, resp.text
@@ -405,16 +460,16 @@ def test_a_run_on_a_runner_goes_to_its_job(client, db, triggered, existing_jobs)
 
 
 def test_a_runner_the_agent_lacks_is_refused_before_a_run_exists(
-    client, db, triggered, existing_jobs
+    client, db, triggered, registry_state
 ):
     resp = client.post(
         "/agents/bug-fix/runs",
-        json={"bug_id": 1, "runner": "android"},
+        json={"bug_id": 1, "runner": "gpu"},
         params={"dedupe_key": "some-key"},
     )
 
     assert resp.status_code == 422
-    assert "has no runner 'android'" in resp.text
+    assert "has no runner 'gpu'" in resp.text
     assert db.added is None
     assert triggered == []
 
@@ -424,17 +479,17 @@ def test_the_runner_lookup_comes_before_any_query(client, db, triggered, monkeyp
     # parent run is read, which then refuses the unknown parent.
     looked_up = []
 
-    async def fake_job_exists(job_name):
-        looked_up.append(job_name)
-        return True
+    async def applied_runner(agent, runner):
+        looked_up.append((agent, runner))
+        return {"name": runner, "runtime": "cloud_run_job"}
 
-    monkeypatch.setattr(jobs, "job_exists", fake_job_exists)
+    monkeypatch.setattr(registry, "applied_runner", applied_runner)
     resp = client.post(
         "/agents/test-repair-fix/runs",
         json={"parent_run_id": str(uuid.uuid4()), "runner": "big"},
     )
 
-    assert looked_up == ["hackbot-agent-test-repair-fix--big"]
+    assert looked_up == [("test-repair-fix", "big")]
     assert resp.status_code == 422
     assert "Unknown parent run" in resp.text
 
@@ -445,3 +500,92 @@ def test_a_malformed_runner_name_is_refused(client, db, triggered, runner):
 
     assert resp.status_code == 422
     assert db.added is None
+
+
+def test_a_batch_runner_submits_a_batch_job(
+    client, db, triggered, registry_state, submitted
+):
+    resp = client.post("/agents/bug-fix/runs", json={"bug_id": 7, "runner": "android"})
+
+    assert resp.status_code == 201, resp.text
+    assert triggered == []
+    [(job_id, job)] = submitted
+    run_id = str(db.added.run_id)
+    assert job_id == f"run-{run_id}"
+    assert db.added.execution_name == f"projects/p/locations/l/jobs/run-{run_id}"
+
+    broker, agent = job["taskGroups"][0]["taskSpec"]["runnables"]
+    assert broker["container"]["imageUri"] == "broker@sha256:b"
+    assert agent["container"]["imageUri"] == "agent@sha256:a"
+    # The run's environment goes on the agent, next to Terraform's, and never
+    # on the broker.
+    variables = agent["environment"]["variables"]
+    assert variables["SHARED"] == "from-terraform"
+    assert variables["BUG_ID"] == "7"
+    assert variables["HACKBOT_RUNNER"] == "android"
+    assert variables["RUN_ID"] == run_id
+    assert "environment" not in broker
+    assert job["labels"] == {"run_id": run_id, "agent": "bug-fix", "runner": "android"}
+    # The spec the registry handed over is left as it was.
+    assert (
+        "imageUri"
+        not in BATCH_SPEC["taskGroups"][0]["taskSpec"]["runnables"][1]["container"]
+    )
+
+
+def test_a_batch_runs_upload_policy_covers_its_queue_and_run_time(
+    client, db, monkeypatch, registry_state, submitted
+):
+    timeouts = []
+
+    async def fake_policy(run_id, timeout_seconds):
+        timeouts.append(timeout_seconds)
+        return {"url": "https://upload.example/", "fields": {"key": "v"}}
+
+    monkeypatch.setattr(gcs, "generate_results_policy", fake_policy)
+    client.post("/agents/bug-fix/runs", json={"bug_id": 7, "runner": "android"})
+
+    assert timeouts == [10800 + 600]
+
+
+def test_an_input_too_large_for_batch_is_refused_before_a_run_exists(
+    client, db, registry_state, submitted
+):
+    resp = client.post(
+        "/agents/bug-fix/runs",
+        json={
+            "bug_id": 7,
+            "runner": "android",
+            "revision_id": 1,
+            "comment": "x" * (101 * 1024),
+        },
+    )
+
+    assert resp.status_code == 422
+    assert "COMMENT" in resp.text
+    assert db.added is None
+    assert submitted == []
+
+
+def test_a_batch_runner_without_a_spec_is_unavailable(
+    client, db, registry_state, submitted
+):
+    registry_state["specs"] = {}
+
+    resp = client.post("/agents/bug-fix/runs", json={"bug_id": 7, "runner": "android"})
+
+    assert resp.status_code == 503
+    assert db.added is None
+
+
+def test_a_batch_run_with_no_fitting_images_fails_visibly(
+    client, db, registry_state, submitted
+):
+    registry_state["images"] = None
+
+    resp = client.post("/agents/bug-fix/runs", json={"bug_id": 7, "runner": "android"})
+
+    assert resp.status_code == 502
+    assert db.added.status == RunStatus.failed.value
+    assert "no deployed images that fit its applied shape" in db.added.error
+    assert submitted == []
