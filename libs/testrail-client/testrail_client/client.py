@@ -1,6 +1,11 @@
-"""Small shared TestRail API client."""
+"""Small shared TestRail API client.
 
-from typing import Any
+The client reuses one connection pool across requests. Close it when done,
+either with ``async with`` or by calling :meth:`TestRailClient.close`.
+"""
+
+from types import TracebackType
+from typing import Any, Self
 
 import httpx
 
@@ -26,6 +31,25 @@ from testrail_client.models import (
 class TestRailClient:
     def __init__(self, settings: TestRailSettings | None = None) -> None:
         self.settings = settings or TestRailSettings.from_env()
+        self._http = httpx.AsyncClient(
+            auth=(self.settings.username, self.settings.api_key),
+            headers={"Content-Type": "application/json"},
+            timeout=self.settings.timeout_seconds,
+        )
+
+    async def close(self) -> None:
+        await self._http.aclose()
+
+    async def __aenter__(self) -> Self:
+        return self
+
+    async def __aexit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc: BaseException | None,
+        tb: TracebackType | None,
+    ) -> None:
+        await self.close()
 
     @property
     def base_url(self) -> str:
@@ -40,14 +64,7 @@ class TestRailClient:
     async def request(
         self, method: str, endpoint: str, data: dict[str, Any] | None = None
     ) -> dict[str, Any] | list[Any]:
-        async with httpx.AsyncClient(timeout=self.settings.timeout_seconds) as client:
-            response = await client.request(
-                method,
-                self._api_url(endpoint),
-                auth=(self.settings.username, self.settings.api_key),
-                json=data,
-                headers={"Content-Type": "application/json"},
-            )
+        response = await self._http.request(method, self._api_url(endpoint), json=data)
         response.raise_for_status()
         if not response.content:
             return {}

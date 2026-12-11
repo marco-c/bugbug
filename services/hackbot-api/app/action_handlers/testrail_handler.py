@@ -2,7 +2,6 @@
 
 import logging
 from datetime import UTC, datetime
-from functools import lru_cache
 from typing import Any
 
 from testrail_client import CaseResult, CaseStep, TestRailClient
@@ -18,8 +17,8 @@ _SECTION_NAME = "Test Cases"
 _CASE_STATUSES = ("passed", "failed", "unsuitable")
 
 
-@lru_cache(maxsize=1)
 def _client() -> TestRailClient:
+    """A client for one submission; the caller closes it with ``async with``."""
     return TestRailClient()
 
 
@@ -115,41 +114,41 @@ class SubmitTestPlanHandler:
             )
 
         try:
-            client = _client()
-            case_type_id = await _resolve_case_type_id(client)
-            template_id = await _resolve_template_id(client)
-            # Before anything is created, so a missing status leaves no suite behind.
-            status_ids = await _resolve_status_ids(client)
-            suite_name = f"[Hackbot] - {feature}"
-            suite_id = (await client.add_suite(suite_name)).id
-            section_id = (await client.add_section(suite_id, _SECTION_NAME)).id
+            async with _client() as client:
+                case_type_id = await _resolve_case_type_id(client)
+                template_id = await _resolve_template_id(client)
+                # Before anything is created, so a missing status leaves no suite behind.
+                status_ids = await _resolve_status_ids(client)
+                suite_name = f"[Hackbot] - {feature}"
+                suite_id = (await client.add_suite(suite_name)).id
+                section_id = (await client.add_section(suite_id, _SECTION_NAME)).id
 
-            created_case_ids: dict[int, int] = {}
-            for test_case in test_cases:
-                generated_id = int(test_case["id"])
-                case = await client.add_case(
-                    section_id,
-                    title=test_case["title"],
-                    type_id=case_type_id,
-                    template_id=template_id,
-                    steps=_separated_steps(test_case),
-                    preconditions=test_case.get("preconditions"),
-                    labels=[_CASE_LABEL],
+                created_case_ids: dict[int, int] = {}
+                for test_case in test_cases:
+                    generated_id = int(test_case["id"])
+                    case = await client.add_case(
+                        section_id,
+                        title=test_case["title"],
+                        type_id=case_type_id,
+                        template_id=template_id,
+                        steps=_separated_steps(test_case),
+                        preconditions=test_case.get("preconditions"),
+                        labels=[_CASE_LABEL],
+                    )
+                    case_id = case.id
+                    created_case_ids[generated_id] = case_id
+
+                case_ids = list(created_case_ids.values())
+                run = await client.add_run(
+                    suite_id=suite_id,
+                    case_ids=case_ids,
+                    name=_run_name(),
+                    description=summary,
                 )
-                case_id = case.id
-                created_case_ids[generated_id] = case_id
-
-            case_ids = list(created_case_ids.values())
-            run = await client.add_run(
-                suite_id=suite_id,
-                case_ids=case_ids,
-                name=_run_name(),
-                description=summary,
-            )
-            await client.add_results_for_cases(
-                run.id,
-                _executed_results(params, created_case_ids, status_ids),
-            )
+                await client.add_results_for_cases(
+                    run.id,
+                    _executed_results(params, created_case_ids, status_ids),
+                )
 
         except Exception as exc:
             log.exception(

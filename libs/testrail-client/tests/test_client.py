@@ -36,17 +36,16 @@ def _client(**kwargs) -> Client:
 
 
 def _capture_request(monkeypatch, payload) -> dict:
-    captured: dict = {}
+    captured: dict = {"clients": []}
 
     class _FakeAsyncClient:
-        def __init__(self, timeout=None):
-            captured["timeout"] = timeout
+        def __init__(self, **kwargs):
+            captured.update(kwargs)
+            captured["clients"].append(self)
+            self.closed = False
 
-        async def __aenter__(self):
-            return self
-
-        async def __aexit__(self, *exc):
-            return False
+        async def aclose(self):
+            self.closed = True
 
         async def request(self, method, url, **kwargs):
             captured.update(method=method, url=url, **kwargs)
@@ -68,22 +67,15 @@ async def test_request_uses_basic_authentication(monkeypatch):
         "https://testrail.example/index.php?/api/v2/add_suite/73"
     )
     assert captured["auth"] == ("qa@example.com", "secret")
+    assert captured["headers"] == {"Content-Type": "application/json"}
     assert captured["json"] == {"name": "Suite"}
     assert captured["timeout"] == 30
 
 
 async def test_request_allows_empty_response(monkeypatch):
-    captured: dict = {}
-
     class _FakeAsyncClient:
-        def __init__(self, timeout=None):
-            captured["timeout"] = timeout
-
-        async def __aenter__(self):
-            return self
-
-        async def __aexit__(self, *exc):
-            return False
+        def __init__(self, **kwargs):
+            pass
 
         async def request(self, method, url, **kwargs):
             return _FakeResponse(content=b"")
@@ -280,6 +272,36 @@ async def test_custom_timeout_is_passed(monkeypatch):
     captured = _capture_request(monkeypatch, {})
     await _client(timeout_seconds=5).request("GET", "get_projects")
     assert captured["timeout"] == 5
+
+
+async def test_requests_share_one_http_client(monkeypatch):
+    captured = _capture_request(monkeypatch, {"id": 10})
+    client = _client()
+
+    await client.request("GET", "get_case_types")
+    await client.request("GET", "get_statuses")
+
+    assert len(captured["clients"]) == 1
+
+
+async def test_context_manager_closes_http_client(monkeypatch):
+    captured = _capture_request(monkeypatch, {"id": 10})
+
+    async with _client() as client:
+        assert isinstance(client, Client)
+        await client.request("GET", "get_case_types")
+        assert not captured["clients"][0].closed
+
+    assert captured["clients"][0].closed
+
+
+async def test_close_closes_http_client(monkeypatch):
+    captured = _capture_request(monkeypatch, {})
+    client = _client()
+
+    await client.close()
+
+    assert captured["clients"][0].closed
 
 
 def test_defaults_from_env_when_no_settings(monkeypatch):
