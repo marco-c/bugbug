@@ -10,12 +10,19 @@ import sys
 from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from claude_agent_sdk import McpServerConfig, create_sdk_mcp_server, tool
 from claude_agent_sdk.types import McpStdioServerConfig
 
-from autowebcompat_tools.android_browser import AndroidBrowser, AndroidFirefox
 from autowebcompat_tools.android_emulator import AndroidEmulator
+
+if TYPE_CHECKING:
+    from autowebcompat_tools.browser import (
+        AndroidChrome,
+        AndroidFirefox,
+        RemoteAndroidBrowser,
+    )
 
 NODE_MODULES = Path("/app/node_modules")
 
@@ -134,7 +141,7 @@ ToolResult = ToolText | ToolFailure
 
 
 def _build_android_server(
-    browser: AndroidBrowser,
+    browser: RemoteAndroidBrowser,
     extensions: Sequence[str],
     bin_name: str,
     args: list[str],
@@ -153,7 +160,7 @@ def _build_android_server(
 
 
 def build_android_firefox_devtools_server(
-    browser: AndroidBrowser,
+    browser: AndroidFirefox,
     *,
     enable_privileged_context: bool = False,
     extensions: Sequence[str] = (),
@@ -161,7 +168,7 @@ def build_android_firefox_devtools_server(
     args = [
         "--connect-existing",
         "--marionette-port",
-        str(AndroidFirefox.marionette_port),
+        str(browser.marionette_port),
         "--enable-script",
     ]
     if enable_privileged_context:
@@ -170,7 +177,7 @@ def build_android_firefox_devtools_server(
 
 
 def build_android_chrome_devtools_server(
-    browser: AndroidBrowser,
+    browser: AndroidChrome,
 ) -> McpStdioServerConfig:
     return _build_android_server(
         browser,

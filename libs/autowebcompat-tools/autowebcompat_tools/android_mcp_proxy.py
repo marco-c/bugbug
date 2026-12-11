@@ -30,7 +30,7 @@ from fastmcp.tools import ToolResult
 from mcp.types import CallToolRequestParams
 
 from autowebcompat_tools.amo import download, extract_extension_id, resolve_xpi_url
-from autowebcompat_tools.android_browser import AndroidBrowser
+from autowebcompat_tools.browser import RemoteAndroidBrowser
 
 logger = logging.getLogger(__name__)
 
@@ -64,7 +64,7 @@ async def install_extension(upstream: Client, slug: str) -> None:
 class AndroidSetup(Middleware):
     def __init__(
         self,
-        browser: AndroidBrowser,
+        browser: RemoteAndroidBrowser,
         upstream: Client,
         extensions: Sequence[str] = (),
     ) -> None:
@@ -101,7 +101,9 @@ class AndroidSetup(Middleware):
 
 
 async def serve(
-    browser: AndroidBrowser, command: Sequence[str], extensions: Sequence[str] = ()
+    browser: RemoteAndroidBrowser,
+    command: Sequence[str],
+    extensions: Sequence[str] = (),
 ) -> None:
     transport = StdioTransport(command=command[0], args=list(command[1:]))
     async with Client(transport, timeout=180) as upstream:
@@ -114,5 +116,7 @@ if __name__ == "__main__":
     logging.basicConfig(level=logging.INFO, stream=sys.stderr)
     marker, encoded_extensions, *command = sys.argv[1:]
     asyncio.run(
-        serve(AndroidBrowser.parse(marker), command, json.loads(encoded_extensions))
+        serve(
+            RemoteAndroidBrowser.parse(marker), command, json.loads(encoded_extensions)
+        )
     )

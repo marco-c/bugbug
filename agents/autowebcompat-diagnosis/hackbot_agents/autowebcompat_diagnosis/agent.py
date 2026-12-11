@@ -476,8 +476,8 @@ async def run_autowebcompat_diagnosis(
         logger.info(
             "Diagnosing on Firefox %s: %s", channel.value, plan_result.channel_rationale
         )
-        firefox_path = getattr(firefox_browser, channel.value)
-        chrome_path = chrome_browser.stable
+        firefox_path = getattr(firefox_browser, channel.value).path
+        chrome_path = chrome_browser.stable.path
 
         # If the attached script still demonstrates the difference, that settles the
         # reproduction without spending an agent task on it.

@@ -466,7 +466,7 @@ async def run_autowebcompat_intervention(
 
             firefox_browser = FirefoxBrowsers()
             repro_result = run_confirmation_script(
-                plan_result.script_path, firefox_browser.nightly, config.headless
+                plan_result.script_path, firefox_browser.nightly.path, config.headless
             )
             if not repro_result.reproduced:
                 result = results.into_result()

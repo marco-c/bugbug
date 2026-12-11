@@ -44,20 +44,42 @@ if (!BROWSER_BIN) {
 const TARGET = "https://example.com/";
 
 async function probe() {
-  const browser = await puppeteer.launch({
-    browser: BROWSER,
-    executablePath: BROWSER_BIN,
-    headless: process.env.HEADLESS ? true : false,
-    ...(BROWSER === "chrome" ? { args: ["--no-sandbox"] } : {}),
-  });
+  const android = /^(ws|http):/.test(BROWSER_BIN);
+  let browser;
+  if (android) {
+    const browserOpts =
+      BROWSER === "firefox"
+        ? { browserWSEndpoint: BROWSER_BIN, protocol: "webDriverBiDi" }
+        : { browserURL: BROWSER_BIN };
+    browser = await puppeteer.connect({
+      defaultViewport: null,
+      // A hung device browser should fail fast rather than after the 180s default.
+      protocolTimeout: 30_000,
+      ...browserOpts,
+    });
+  } else {
+    const browserOpts = BROWSER === "chrome" ? { args: ["--no-sandbox"] } : {};
+    browser = await puppeteer.launch({
+      browser: BROWSER,
+      executablePath: BROWSER_BIN,
+      headless: process.env.HEADLESS ? true : false,
+      ...browserOpts,
+    });
+  }
+  let page;
   try {
-    const page = await browser.newPage();
+    page = await browser.newPage();
     await page.goto(TARGET, { waitUntil: "networkidle0" });
     return await page.evaluate(() => ({}));
   } catch (error) {
     return { error: String(error?.message ?? error) };
   } finally {
-    await browser.close();
+    if (android) {
+      await page?.close().catch(() => {});
+      await browser.disconnect();
+    } else {
+      await browser.close();
+    }
   }
 }
 

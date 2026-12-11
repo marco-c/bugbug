@@ -90,6 +90,7 @@ class ReproductionResult(BaseModel):
             | Literal["login"]
             | Literal["down"]
             | Literal["headless"]
+            | Literal["failed_emulator"]
             | Literal["other"]
             | None
         ),
@@ -110,6 +111,7 @@ class ReproductionResult(BaseModel):
           * login - When reproducing the issue requires completing a login flow
           * down - When the site down or unavailable in a way that is unrelated to the issue report
           * headless - When there is an evidence that the issue isn't reproducible due to the headless environment
+          * failed_emulator - When the Android emulator keeps failing, even after restarting it, so the steps could not be completed
           * other - When the issue could not be reproduced for some other reason (briefly state the reason in the summary)
 """
         ),
