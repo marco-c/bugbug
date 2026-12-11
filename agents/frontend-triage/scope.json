@@ -283,6 +283,11 @@
     },
     {
       "product": "Firefox",
+      "component": "Enterprise Policies",
+      "channel": "#enterprise-policies-triage"
+    },
+    {
+      "product": "Firefox",
       "component": "General",
       "channel": "#fx-toolkit-general-triage-notifications"
     },
