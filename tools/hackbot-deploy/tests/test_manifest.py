@@ -13,9 +13,7 @@ from hackbot_deploy.manifest import (
 from hackbot_deploy.schema import DeployConfig, resource_stem
 from pydantic import ValidationError
 
-# The hand-written agents.json that webservices-infra started from (version 1,
-# one runtime per agent), and what regenerating it in version 2 gives.
-FIXTURE_V1 = Path(__file__).parent / "fixtures" / "agents.json"
+# What regenerating webservices-infra's original agents.json in version 2 gives.
 FIXTURE = Path(__file__).parent / "fixtures" / "agents-v2.json"
 
 JOB = {"name": "default", "runtime": "cloud_run_job", "cpu": "6", "memory": "24Gi"}
@@ -59,46 +57,10 @@ def test_reproduces_the_infra_manifest_byte_for_byte() -> None:
     assert set(changes.values()) == {Change.UNCHANGED}
 
 
-def test_upgrading_a_version_1_manifest_is_an_expand() -> None:
-    # The same shapes, written as runners: every hash changes with the format,
-    # but rollback must still reach the images built before the upgrade.
-    previous = json.loads(FIXTURE_V1.read_text())
-    generated, changes = build_manifest(fixture_configs(), previous)
-
-    assert set(changes.values()) == {Change.EXPAND}
-    for name, entry in generated["agents"].items():
-        old = previous["agents"][name]["config_hash"]
-        assert entry["compatible"] == [old, entry["config_hash"]]
-    assert generated["schema_version"] == 2
-    assert manifest.dumps(generated) == FIXTURE.read_text()
-
-
-def test_upgrade_entry_keeps_bookkeeping_and_lifts_secrets() -> None:
-    v1 = {
-        "runtime": "cloud_run_job",
-        "cpu": "6",
-        "memory": "24Gi",
-        "timeout_seconds": 7200,
-        "secret_env": {"KEY": "some-secret"},
-        "config_hash": "h",
-        "compatible": ["h"],
-        "images": {"agent": "x"},
-    }
-    assert manifest.upgrade_entry(v1) == {
-        "secret_env": {"KEY": "some-secret"},
-        "runner": [
-            {
-                "name": "default",
-                "runtime": "cloud_run_job",
-                "cpu": "6",
-                "memory": "24Gi",
-                "timeout_seconds": 7200,
-            }
-        ],
-        "config_hash": "h",
-        "compatible": ["h"],
-        "images": {"agent": "x"},
-    }
+def test_a_version_1_manifest_is_refused() -> None:
+    previous = {"schema_version": 1, "agents": {}}
+    with pytest.raises(manifest.ManifestError, match="schema_version 1; expected 2"):
+        build_manifest(fixture_configs(), previous)
 
 
 def test_agents_without_a_deploy_table_are_left_out(tmp_path: Path) -> None:

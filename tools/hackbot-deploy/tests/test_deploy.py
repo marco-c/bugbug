@@ -15,6 +15,8 @@ from hackbot_deploy.deploy import (
 
 DEV, STAGE = ENVIRONMENTS["dev"], ENVIRONMENTS["stage"]
 REPO = "us-docker.pkg.dev/moz-fx-hackbot-prod/hackbot-prod"
+# The runner a test agent gets unless the test says otherwise.
+DEFAULT_WITH_BROKER = {"name": "default", "runtime": "cloud_run_job", "broker": {}}
 
 
 def image(name: str, n: int) -> str:
@@ -44,12 +46,9 @@ class FakeCloud:
         images: dict[str, str] | None = None,
         runners: list[dict[str, Any]] | None = None,
     ) -> None:
-        # Without runners, the applied.json Terraform wrote before them.
-        shape: dict[str, Any] = (
-            {"runner": runners} if runners else {"runtime": "cloud_run_job"}
-        )
+        # Without runners, a default Cloud Run runner with a broker.
         entry: dict[str, Any] = {
-            **shape,
+            "runner": runners or [DEFAULT_WITH_BROKER],
             "applied": applied,
             "compatible": compatible or [applied],
         }

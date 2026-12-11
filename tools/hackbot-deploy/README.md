@@ -129,11 +129,8 @@ set.
 
 An entry mirrors the `[deploy]` table: `secret_env`, then the `runner` list,
 sorted by name so reordering the TOML doesn't churn the file. That is
-`schema_version` 2. A version 1 manifest (one `runtime` per agent, from before
-runners) is still read as `--previous` or `--pending`, each entry becoming its
-`default` runner. Every hash changes with the format, but the shapes are the
-same, so the upgrade is an `expand`: `compatible` keeps the old hash, and a
-rollback onto an image built before it still works. A contract still ships in one change, because the apply that moves an
+`schema_version` 2; a version 1 manifest (one `runtime` per agent, from before
+runners) is refused. A contract still ships in one change, because the apply that moves an
 environment to the new shape also puts on the images built for it (see
 [Pinned images](#pinned-images)).
 
@@ -221,8 +218,7 @@ taking the images of the containers it has.
 
 Terraform's `applied.json` carries each agent's `runner` list, copied from
 `agents.json`, next to `applied`, `compatible` and `images`: the deploy reads
-the runners from it to know which Jobs to update. One written before runners
-has a single `runtime` instead, read as the `default` runner.
+the runners from it to know which Jobs to update.
 
 A service deploy skips the gate (2, 3 and 5): its infrastructure is written by
 hand in webservices-infra and changes there first. It changes only the image,

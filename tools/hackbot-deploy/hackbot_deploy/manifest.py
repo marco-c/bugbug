@@ -29,15 +29,14 @@ from typing import Any
 from pydantic import ValidationError
 
 from hackbot_deploy.deploy import ENVIRONMENTS, split_image
-from hackbot_deploy.schema import DEFAULT_RUNNER, NAME_PATTERN, DeployConfig
+from hackbot_deploy.schema import NAME_PATTERN, DeployConfig
 
 # A Cloud Run Job name is a DNS label, so at most 63 characters (tested: Cloud
 # Run creates and runs a Job with a 63-character name, shortening its
 # executions' names to fit). 49 is the limit for services, not Jobs.
 MAX_JOB_NAME = 63
 
-# 2: the shape is a list of runners. A version 1 manifest (one runtime per
-# agent) is still read, as --previous or --pending, by upgrading its entries.
+# 2: the shape is a list of runners.
 SCHEMA_VERSION = 2
 HASH_ALGORITHM = "sha256-canonical-json-v1"
 GENERATOR = "hackbot-deploy"
@@ -184,38 +183,15 @@ def _runner_contracts(old: dict[str, Any], new: dict[str, Any]) -> bool:
     return _secret_removed_or_changed(old.get("broker", {}), new.get("broker", {}))
 
 
-def upgrade_entry(entry: dict[str, Any]) -> dict[str, Any]:
-    """Turn a version 1 entry (one runtime per agent) into a version 2 one.
-
-    Its shape becomes the ``default`` runner and its ``secret_env`` stays
-    agent-wide. The bookkeeping keys are kept as they are: the hash changes
-    with the format, but ``classify`` sees the same shape and calls it an
-    expand, so ``compatible`` keeps the old hash and a rollback onto an image
-    built before the upgrade still works.
-    """
-    shape = {k: v for k, v in entry.items() if k not in _BOOKKEEPING}
-    upgraded: dict[str, Any] = {}
-    if "secret_env" in shape:
-        upgraded["secret_env"] = shape.pop("secret_env")
-    upgraded["runner"] = [{"name": DEFAULT_RUNNER, **shape}]
-    for key in _BOOKKEEPING:
-        if key in entry:
-            upgraded[key] = entry[key]
-    return upgraded
-
-
 def _agents_of(manifest: dict[str, Any] | None, what: str) -> dict[str, Any]:
     if manifest is None:
         return {}
     version = manifest.get("schema_version")
-    agents = manifest.get("agents", {})
-    if version == 1:
-        return {name: upgrade_entry(entry) for name, entry in agents.items()}
     if version != SCHEMA_VERSION:
         raise ManifestError(
-            f"{what} manifest has schema_version {version}; expected {SCHEMA_VERSION} (or 1)"
+            f"{what} manifest has schema_version {version}; expected {SCHEMA_VERSION}"
         )
-    return agents
+    return manifest.get("agents", {})
 
 
 def required_containers(entry: dict[str, Any]) -> set[str]:

@@ -357,18 +357,6 @@ def _image_hash(cloud: Cloud, images: dict[str, str]) -> tuple[str, dict[str, st
     return next(iter(hashes.values())), labels["agent"]  # type: ignore[return-value]
 
 
-def _applied_runners(applied: dict[str, Any]) -> list[dict[str, Any]]:
-    """The runners applied in an environment, each with at least its name and runtime.
-
-    Terraform copies each agent's ``runner`` list from agents.json. An
-    applied.json written before runners existed has one ``runtime`` per
-    agent instead, which is its ``default`` runner.
-    """
-    if "runner" in applied:
-        return applied["runner"]
-    return [{"name": DEFAULT_RUNNER, "runtime": applied["runtime"]}]
-
-
 def _job_runners(
     env: Environment, agent: str, runners: list[dict[str, Any]]
 ) -> dict[str, dict[str, Any]]:
@@ -381,15 +369,9 @@ def _job_runners(
 
 
 def _check_job_containers(
-    applied: dict[str, Any], job_name: str, runner: dict[str, Any], running: set[str]
+    job_name: str, runner: dict[str, Any], running: set[str]
 ) -> None:
-    """Refuse a Job whose containers aren't what its runner declares.
-
-    An applied.json from before runners doesn't say what its runner
-    declares, so its Job is taken as it is.
-    """
-    if "runner" not in applied:
-        return
+    """Refuse a Job whose containers aren't what its runner declares."""
     declared = {"agent", "broker"} if "broker" in runner else {"agent"}
     if running != declared:
         raise DeployError(
@@ -402,18 +384,13 @@ def _job_images(job: dict[str, Any]) -> dict[str, str]:
     return {c["name"]: c["image"] for c in job["template"]["template"]["containers"]}
 
 
-def _required_containers(
-    applied: dict[str, Any], jobs: dict[str, dict[str, str]]
-) -> set[str]:
+def _required_containers(applied: dict[str, Any]) -> set[str]:
     """The images a deploy must be given: one build serves every runner.
 
-    A broker on any runner needs the broker image. An applied.json from
-    before runners doesn't say, so its Job does.
+    A broker on any runner needs the broker image.
     """
-    if "runner" in applied:
-        has_broker = any("broker" in r for r in applied["runner"])
-        return {"agent", "broker"} if has_broker else {"agent"}
-    return set().union(*jobs.values())
+    has_broker = any("broker" in r for r in applied["runner"])
+    return {"agent", "broker"} if has_broker else {"agent"}
 
 
 def _runs(jobs: dict[str, dict[str, str]], images: dict[str, str]) -> bool:
@@ -448,7 +425,7 @@ def _adopt_terraform_deploy(
         or (current and current.get("images") == pinned)
     ):
         return current, generation
-    runners = _applied_runners(applied)
+    runners = applied["runner"]
     labels = cloud.image_labels(pinned["agent"])
     record = {
         "name": key,
@@ -502,7 +479,7 @@ def deploy_agent(
     key = f"{AGENTS}/{agent}"
     current, generation = _read_record(cloud, env, key)
     applied = _applied(cloud, env, agent)
-    runners = _applied_runners(applied)
+    runners = applied["runner"]
 
     jobs: dict[str, dict[str, str]] = {}
     for job_name, runner in _job_runners(env, agent, runners).items():
@@ -514,7 +491,7 @@ def deploy_agent(
                 "a Terraform apply looks incomplete"
             )
         jobs[job_name] = _job_images(job)
-        _check_job_containers(applied, job_name, runner, set(jobs[job_name]))
+        _check_job_containers(job_name, runner, set(jobs[job_name]))
     current, generation = _adopt_terraform_deploy(
         cloud, env, key, applied, jobs, current, generation, dry_run=dry_run
     )
@@ -540,7 +517,7 @@ def deploy_agent(
             "Deploy again once the infra PR for this change is applied."
         )
 
-    required = _required_containers(applied, jobs)
+    required = _required_containers(applied)
     if set(images) != required:
         raise DeployError(
             f"{agent} runs containers {sorted(required)}, but images were given for {sorted(images)}"
