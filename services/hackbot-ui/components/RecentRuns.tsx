@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Fragment, useCallback, useEffect, useState } from "react";
 
-import { AGENT_NAMES } from "@/lib/agents";
+import { AGENT_NAMES, labelWithRunner } from "@/lib/agents";
 import { useSession } from "@/lib/auth-client";
 import { isFailed, isTerminal, type RunDoc, type RunStatus } from "@/lib/types";
 import { StatusBadge } from "./StatusBadge";
@@ -53,7 +53,7 @@ function toRow(d: RunDoc): RunRow {
     run_id: d.run_id,
     agent: d.agent,
     status: d.status,
-    label: labelFromInputs(d.inputs),
+    label: labelWithRunner(labelFromInputs(d.inputs), d.inputs.runner),
     requestedBy: d.requested_by,
     created_at: d.created_at,
     error: d.error,

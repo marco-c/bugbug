@@ -3,7 +3,13 @@
 import { useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
 
-import { AGENTS, type AgentValue } from "@/lib/agents";
+import {
+  AGENTS,
+  type AgentValue,
+  DEFAULT_RUNNER,
+  labelWithRunner,
+  runnersFor,
+} from "@/lib/agents";
 import { parseBugId } from "@/lib/bugzilla";
 import { saveRun } from "@/lib/store";
 import type { RunRef } from "@/lib/types";
@@ -78,6 +84,9 @@ export function TriggerForm() {
   const [model, setModel] = useState(() => params.get("model") ?? "");
   const [maxTurns, setMaxTurns] = useState(() => params.get("max_turns") ?? "");
   const [effort, setEffort] = useState(() => params.get("effort") ?? "");
+  const [runner, setRunner] = useState(
+    () => params.get("runner") ?? DEFAULT_RUNNER
+  );
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -88,6 +97,9 @@ export function TriggerForm() {
   const isTestPlanAgent = agent === "test-plan-generator";
   const isUpliftAgent = agent === "uplift-resolve";
   const isDatasetEvalAgent = agent === "dataset-eval";
+  // A runner picked for another agent falls back to the default one.
+  const runners = runnersFor(agent);
+  const selectedRunner = runners.includes(runner) ? runner : DEFAULT_RUNNER;
   const needsFailureTasks = isBuildRepairAgent || isTestRepairAgent;
 
   async function onSubmit(e: React.FormEvent) {
@@ -217,6 +229,7 @@ export function TriggerForm() {
     }
     if (!needsFailureTasks && !isTestRepairFixAgent && effort.trim())
       inputs.effort = effort.trim();
+    if (selectedRunner !== DEFAULT_RUNNER) inputs.runner = selectedRunner;
 
     setSubmitting(true);
     try {
@@ -250,7 +263,7 @@ export function TriggerForm() {
         run_id: run.run_id,
         agent: run.agent,
         status: run.status,
-        label,
+        label: labelWithRunner(label, selectedRunner),
         created_at: new Date().toISOString(),
       });
       router.push(`/runs/${run.run_id}`);
@@ -592,6 +605,23 @@ export function TriggerForm() {
             />
           </div>
         </>
+      )}
+
+      {runners.length > 1 && (
+        <div className="field">
+          <label htmlFor="runner">Runner</label>
+          <select
+            id="runner"
+            value={selectedRunner}
+            onChange={(e) => setRunner(e.target.value)}
+          >
+            {runners.map((r) => (
+              <option key={r} value={r}>
+                {r}
+              </option>
+            ))}
+          </select>
+        </div>
       )}
 
       <div className="row">
