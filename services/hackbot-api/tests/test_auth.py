@@ -33,5 +33,8 @@ def test_google_token_errors_return_401(monkeypatch, error):
     assert exc.value.status_code == 401
 
 
-def test_google_auth_dependencies_are_synchronous():
-    assert not inspect.iscoroutinefunction(auth.require_api_key)
+@pytest.mark.parametrize("dependency", [auth.require_api_key, auth.require_push_auth])
+def test_google_auth_dependencies_are_synchronous(dependency):
+    # They block on a network request to Google, so FastAPI must run them in
+    # its threadpool rather than on the event loop.
+    assert not inspect.iscoroutinefunction(dependency)

@@ -148,7 +148,7 @@ def require_api_key(
     return email
 
 
-async def require_push_auth(authorization: str | None = Header(default=None)) -> None:
+def require_push_auth(authorization: str | None = Header(default=None)) -> None:
     """Verify a Google-signed OIDC token from an Eventarc/Pub/Sub push request.
 
     Cloud Run allows unauthenticated invocations for this service (that's how
