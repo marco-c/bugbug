@@ -59,6 +59,12 @@ class AgentInputs(BaseModel):
     """Run-level inputs shared by every agent."""
 
     require_review: bool = False
+    # Where the run executes: one of the runners in the agent's [deploy] table
+    # (hackbot.toml). Every agent has "default"; the others, like "android",
+    # offer what it can't. Same rule as runner names there.
+    runner: str = Field(
+        default="default", pattern=r"^[a-z](-?[a-z0-9])*$", max_length=20
+    )
 
 
 class ArtifactRef(BaseModel):

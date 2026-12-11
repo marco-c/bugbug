@@ -353,3 +353,95 @@ def test_an_unchained_run_gets_no_parent_artifacts(client, db, monkeypatch):
     monkeypatch.setattr(jobs, "trigger_execution", fake_trigger)
     _create(client)
     assert "PARENT_ARTIFACTS" not in envs[0]
+
+
+# --- Runners -------------------------------------------------------------------
+
+
+@pytest.fixture
+def triggered(monkeypatch):
+    """Records each execution started: (job name, env)."""
+    calls = []
+
+    async def fake_trigger(job_name, env, timeout_seconds):
+        calls.append((job_name, env))
+        return "projects/p/locations/l/jobs/j/executions/e"
+
+    monkeypatch.setattr(jobs, "trigger_execution", fake_trigger)
+    return calls
+
+
+@pytest.fixture
+def existing_jobs(monkeypatch):
+    """The Jobs infra has applied; job_exists answers from it."""
+    names = {"hackbot-agent-bug-fix", "hackbot-agent-bug-fix--big"}
+
+    async def fake_job_exists(job_name):
+        return job_name in names
+
+    monkeypatch.setattr(jobs, "job_exists", fake_job_exists)
+    return names
+
+
+def test_a_run_without_a_runner_goes_to_the_default_job(client, db, triggered):
+    _create(client)
+
+    [(job_name, env)] = triggered
+    assert job_name == "hackbot-agent-bug-fix"
+    assert env["HACKBOT_RUNNER"] == "default"
+    assert db.added.inputs["runner"] == "default"
+
+
+def test_a_run_on_a_runner_goes_to_its_job(client, db, triggered, existing_jobs):
+    resp = client.post("/agents/bug-fix/runs", json={"bug_id": 1, "runner": "big"})
+
+    assert resp.status_code == 201, resp.text
+    [(job_name, env)] = triggered
+    assert job_name == "hackbot-agent-bug-fix--big"
+    assert env["HACKBOT_RUNNER"] == "big"
+    # A platform field: the agent gets it as HACKBOT_RUNNER, not as an input.
+    assert "RUNNER" not in env
+    assert db.added.inputs["runner"] == "big"
+
+
+def test_a_runner_the_agent_lacks_is_refused_before_a_run_exists(
+    client, db, triggered, existing_jobs
+):
+    resp = client.post(
+        "/agents/bug-fix/runs",
+        json={"bug_id": 1, "runner": "android"},
+        params={"dedupe_key": "some-key"},
+    )
+
+    assert resp.status_code == 422
+    assert "has no runner 'android'" in resp.text
+    assert db.added is None
+    assert triggered == []
+
+
+def test_the_runner_lookup_comes_before_any_query(client, db, triggered, monkeypatch):
+    # A network call, so no transaction is held across it: it runs before the
+    # parent run is read, which then refuses the unknown parent.
+    looked_up = []
+
+    async def fake_job_exists(job_name):
+        looked_up.append(job_name)
+        return True
+
+    monkeypatch.setattr(jobs, "job_exists", fake_job_exists)
+    resp = client.post(
+        "/agents/test-repair-fix/runs",
+        json={"parent_run_id": str(uuid.uuid4()), "runner": "big"},
+    )
+
+    assert looked_up == ["hackbot-agent-test-repair-fix--big"]
+    assert resp.status_code == 422
+    assert "Unknown parent run" in resp.text
+
+
+@pytest.mark.parametrize("runner", ["Big", "big--x", "a" * 21, ""])
+def test_a_malformed_runner_name_is_refused(client, db, triggered, runner):
+    resp = client.post("/agents/bug-fix/runs", json={"bug_id": 1, "runner": runner})
+
+    assert resp.status_code == 422
+    assert db.added is None

@@ -153,6 +153,16 @@ def test_checkout_needs_a_prepared_repo(tmp_path):
         hb.checkout("earlier")
 
 
+def test_runner_defaults_to_default(monkeypatch):
+    monkeypatch.delenv("HACKBOT_RUNNER", raising=False)
+    assert HackbotContext(run_id="local-test").runner == "default"
+
+
+def test_runner_comes_from_hackbot_runner(monkeypatch):
+    monkeypatch.setenv("HACKBOT_RUNNER", "android")
+    assert HackbotContext(run_id="local-test").runner == "android"
+
+
 def test_results_plumbing(tmp_path):
     hb = _hb(tmp_path, HackbotConfig())
 

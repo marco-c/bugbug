@@ -77,6 +77,19 @@ async def trigger_execution(
     )
 
 
+def _job_exists_sync(job_name: str) -> bool:
+    try:
+        _jobs_client().get_job(name=_job_resource_name(job_name))
+    except NotFound:
+        return False
+    return True
+
+
+async def job_exists(job_name: str) -> bool:
+    """Whether the Job is there: a runner's exists once infra has applied it."""
+    return await asyncio.to_thread(_job_exists_sync, job_name)
+
+
 def _execution_status_sync(execution_name: str) -> ExecutionStatus:
     try:
         execution = _executions_client().get_execution(name=execution_name)

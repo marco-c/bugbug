@@ -90,6 +90,9 @@ class HackbotContext(BaseSettings):
     # Signed download URLs for the parent's artifacts, by key. Unset locally,
     # where the parent's artifacts are read from `artifacts_dir` instead.
     parent_artifacts: dict[str, str] | None = None
+    # The runner this run executes on, from the agent's [[deploy.runner]]
+    # list: what the request asked for, "default" otherwise.
+    runner: Annotated[str, Field(validation_alias="HACKBOT_RUNNER")] = "default"
 
     model_config = SettingsConfigDict(extra="ignore")
 

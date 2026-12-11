@@ -67,6 +67,18 @@ class AgentSpec:
     github_repository: str | None = None
 
 
+DEFAULT_RUNNER = "default"
+
+
+def runner_job_name(agent: AgentSpec, runner: str) -> str:
+    """The Cloud Run Job of one of the agent's runners, without the suffix.
+
+    ``default`` is the agent's own Job; any other runner's adds ``--<runner>``,
+    as Terraform names it.
+    """
+    return agent.job_name if runner == DEFAULT_RUNNER else f"{agent.job_name}--{runner}"
+
+
 def model_to_env(inputs: BaseModel) -> dict[str, str]:
     """Serialise validated inputs into Cloud Run Job env overrides.
 

@@ -30,6 +30,15 @@ decides. The value is stored with the run inputs so it remains available at comp
 but it is not forwarded to the agent environment or prompt. Retriggers preserve the value
 because they reuse the original inputs.
 
+Every agent input schema also includes `runner`, which picks where the run executes: one
+of the runners in the agent's `[deploy]` table (`hackbot.toml`). It defaults to `default`,
+which every agent has; another runner runs on the Job `hackbot-agent-<agent>--<runner>`.
+A runner the agent doesn't have (its Job doesn't exist) is refused with a 422 before any
+run is created, so the request can be corrected and sent again under the same
+`dedupe_key`. The agent gets the value as `HACKBOT_RUNNER` (`HackbotContext.runner`), not
+as an input. A key still belongs to one run whatever its runner: a caller that wants a run
+per runner puts the runner in the key.
+
 Artifact downloads are restricted to artifacts already listed on the run, which both scopes
 the download to that run's prefix and prevents probing unrelated objects.
 
@@ -45,6 +54,7 @@ the download to that run's prefix and prevents probing unrelated objects.
 
 ```
 validate payload against the agent's input schema  ── 422 on mismatch
+check a non-default runner's Job exists            ── 422 if it doesn't
 insert Run(status=pending) and commit              ── the key is now claimed
    ...unless the unique index rejects it           ── 200 + the run that won
 mint a V4 signed POST policy scoped to runs/<run_id>/
