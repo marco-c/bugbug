@@ -15,3 +15,14 @@ timeout_seconds = 7200
 [deploy.runner.broker]
 cpu = "1"
 memory = "512Mi"
+
+# Android issues: a VM with KVM for the emulator in the agent image. A request
+# picks it with `inputs.runner = "android"`.
+[[deploy.runner]]
+name = "android"
+runtime = "cloud_batch"
+machine_type = "n2-standard-8"
+nested_virtualization = true
+timeout_seconds = 7200
+
+[deploy.runner.broker]
