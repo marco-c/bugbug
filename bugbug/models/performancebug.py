@@ -4,6 +4,7 @@
 # You can obtain one at http://mozilla.org/MPL/2.0/.
 
 import logging
+import re
 
 import xgboost
 from imblearn.over_sampling import BorderlineSMOTE
@@ -17,6 +18,25 @@ from bugbug.model import BugModel
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
+
+PROFILE_LINK = re.compile(r"profiler\.firefox\.com|share\.firefox\.dev|perfht\.ml")
+PERFORMANCE_DATA_FILE = re.compile(
+    r"memory-report|profile.*\.json|\.json\.gz$|perf.*\.(?:json|html)", re.IGNORECASE
+)
+
+
+def has_performance_evidence(bug: bugzilla.BugDict) -> bool:
+    """Whether the bug is a hang or memory bug, or a profile or memory report was added to it."""
+    return (
+        "hang" in bug["keywords"]
+        or bug_features.is_memory_bug(bug)
+        or any(PROFILE_LINK.search(comment["text"]) for comment in bug["comments"])
+        or any(
+            not attachment["is_patch"]
+            and PERFORMANCE_DATA_FILE.search(attachment["file_name"])
+            for attachment in bug["attachments"]
+        )
+    )
 
 
 class PerformanceBugModel(BugModel):
@@ -108,7 +128,14 @@ class PerformanceBugModel(BugModel):
             if "perf-alert" in bug_data["keywords"]:
                 continue
 
-            classes[bug_id] = 1 if is_performance_bug(bug_data) else 0
+            # Only a minority of the defects describing a performance problem are
+            # tagged as such, so evidence collected during the bug's life also
+            # counts.
+            classes[bug_id] = (
+                1
+                if is_performance_bug(bug_data) or has_performance_evidence(bug_data)
+                else 0
+            )
 
         logger.info(
             "%d performance bugs",
