@@ -815,6 +815,9 @@ class IsPerformanceBug(SingleBugFeature):
     name = "Is Performance Bug"
     type_name = "performance"
     keyword_prefixes = ("perf", "topperf", "main-thread-io")
+    # Perf sheriffs add perf-alert to the bugs whose patches caused a perf
+    # alert, which are usually not about performance.
+    ignored_keywords = ("perf-alert",)
     whiteboard_prefixes = (
         "[fxperf",
         "[fxperfsize",
@@ -822,6 +825,17 @@ class IsPerformanceBug(SingleBugFeature):
         "[pdfjs-c-performance",
         "[pdfjs-performance",
         "[sp3",
+    )
+    # Components for performance problems (not for performance tooling).
+    components = (
+        "Core::Performance: Automated Findings",
+        "Core::Performance: General",
+        "Core::Performance: Memory",
+        "Core::Performance: Navigation",
+        "Core::Performance: Responsiveness",
+        "Core::Performance: Startup",
+        "Firefox::Performance",
+        "Firefox for Android::Performance",
     )
 
     def __call__(
@@ -832,10 +846,13 @@ class IsPerformanceBug(SingleBugFeature):
         if bug.get("cf_performance_impact") in ("low", "medium", "high"):
             return True
 
+        if f"{bug.get('product')}::{bug.get('component')}" in self.components:
+            return True
+
         if any(
-            keyword.startswith(prefix)
+            keyword.startswith(self.keyword_prefixes)
             for keyword in bug["keywords"]
-            for prefix in self.keyword_prefixes
+            if keyword not in self.ignored_keywords
         ):
             return True
 

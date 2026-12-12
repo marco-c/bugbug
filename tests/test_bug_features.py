@@ -5,6 +5,7 @@
 
 import json
 import os
+from typing import Any
 
 import pytest
 
@@ -26,6 +27,7 @@ from bugbug.bug_features import (
     HasW3CURL,
     IsCoverityIssue,
     IsMozillian,
+    IsPerformanceBug,
     Keywords,
     Landings,
     MentionedPathsComponents,
@@ -188,6 +190,23 @@ def test_BugTypes(read) -> None:
         BugTypes,
         [["performance"], ["memory"], ["power"], ["security"], ["crash"]],
     )
+
+
+def test_IsPerformanceBug() -> None:
+    feature = IsPerformanceBug()
+    bug: Any = {
+        "product": "Core",
+        "component": "Performance: Responsiveness",
+        "keywords": [],
+        "whiteboard": "",
+    }
+    assert feature(bug)
+    tooling_bug: Any = {**bug, "component": "Performance Engineering"}
+    assert not feature(tooling_bug)
+    alert_bug: Any = {**tooling_bug, "keywords": ["perf-alert"]}
+    assert not feature(alert_bug)
+    perf_bug: Any = {**tooling_bug, "keywords": ["perf:responsiveness"]}
+    assert feature(perf_bug)
 
 
 def test_mentioned_paths_components():
