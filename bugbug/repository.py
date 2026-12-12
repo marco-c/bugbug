@@ -14,6 +14,7 @@ import json
 import logging
 import math
 import multiprocessing as mp
+import multiprocessing.util
 import os
 import pickle
 import re
@@ -511,10 +512,14 @@ def get_revision_id(commit: CommitDict) -> int | None:
 
 
 def _init_process(repo_dir: str) -> None:
-    global HG, REPO_DIR
+    global HG, REPO_DIR, code_analysis_server
     REPO_DIR = repo_dir
     HG = hglib.open(REPO_DIR)
     get_component_mapping()
+    # Each process has its own server, so that its requests don't wait for the analyses
+    # of other processes, and it can restart the server when it crashes.
+    code_analysis_server = rust_code_analysis_server.RustCodeAnalysisServer(1)
+    multiprocessing.util.Finalize(None, code_analysis_server.terminate, exitpriority=0)
 
 
 def _init_thread(repo_dir: str) -> None:
@@ -1761,8 +1766,6 @@ def download_commits(
         global code_analysis_server
 
         if not use_single_process:
-            code_analysis_server = rust_code_analysis_server.RustCodeAnalysisServer()
-
             with concurrent.futures.ProcessPoolExecutor(
                 initializer=_init_process,
                 initargs=(repo_dir,),
@@ -1794,7 +1797,7 @@ def download_commits(
 
             close_component_mapping()
 
-    code_analysis_server.terminate()
+            code_analysis_server.terminate()
 
     logger.info("Calculating experiences...")
     calculate_experiences(commits, first_pushdate, save)
