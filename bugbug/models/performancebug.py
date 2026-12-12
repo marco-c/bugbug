@@ -121,6 +121,6 @@ class PerformanceBugModel(BugModel):
 
         for i, bug in enumerate(bugs):
             if is_performance_bug(bug):
-                classes[i] = [1.0, 0.0] if probabilities else 1
+                classes[i] = [0.0, 1.0] if probabilities else 1
 
         return classes
