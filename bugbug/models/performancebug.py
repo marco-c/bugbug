@@ -4,8 +4,10 @@
 # You can obtain one at http://mozilla.org/MPL/2.0/.
 
 import logging
+import random
 import re
 
+import numpy as np
 from sklearn.linear_model import LogisticRegression
 from sklearn.pipeline import Pipeline
 
@@ -15,6 +17,8 @@ from bugbug.text_embedding import BugTextEmbedder
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
+
+NEGATIVE_SAMPLE_SIZE = 15000
 
 PROFILE_LINK = re.compile(r"profiler\.firefox\.com|share\.firefox\.dev|perfht\.ml")
 PERFORMANCE_DATA_FILE = re.compile(
@@ -67,6 +71,7 @@ class PerformanceBugModel(BugModel):
                 ),
             ]
         )
+        self.negative_weight = 1.0
 
     def get_rollback_point(self, item, label):
         return "creation"
@@ -108,16 +113,37 @@ class PerformanceBugModel(BugModel):
             for bug_id, (is_positive, blocks) in candidates.items()
         }
 
+        # Embedding the bugs is the slowest part of training, so only a sample
+        # of the negatives is used, weighted to stand for all of them. This
+        # makes no difference in quality with a linear classifier.
+        negatives = sorted(bug_id for bug_id, label in classes.items() if label == 0)
+        if len(negatives) > NEGATIVE_SAMPLE_SIZE:
+            sampled = set(random.Random(0).sample(negatives, NEGATIVE_SAMPLE_SIZE))
+            classes = {
+                bug_id: label
+                for bug_id, label in classes.items()
+                if label == 1 or bug_id in sampled
+            }
+            self.negative_weight = len(negatives) / NEGATIVE_SAMPLE_SIZE
+
         logger.info(
             "%d performance bugs",
             sum(label == 1 for label in classes.values()),
         )
         logger.info(
-            "%d non-performance bugs",
+            "%d non-performance bugs (sampled from %d, weight %.2f)",
             sum(label == 0 for label in classes.values()),
+            len(negatives),
+            self.negative_weight,
         )
 
         return classes, [0, 1]
+
+    def get_sample_weights(self, X, y):
+        return np.where(y == 1, 1.0, self.negative_weight)
+
+    def get_evaluation_weights(self, X, y):
+        return self.get_sample_weights(X, y)
 
     def overwrite_classes(self, bugs, classes, probabilities):
         is_performance_bug = bug_features.IsPerformanceBug()

@@ -3,7 +3,10 @@
 # License, v. 2.0. If a copy of the MPL was not distributed with this file,
 # You can obtain one at http://mozilla.org/MPL/2.0/.
 
+import numpy as np
+
 from bugbug import bugzilla
+from bugbug.models import performancebug
 from bugbug.models.performancebug import PerformanceBugModel
 
 
@@ -64,6 +67,35 @@ def test_get_performancebug_labels(monkeypatch):
         13: 0,
         14: 0,
     }
+
+
+def test_get_performancebug_labels_samples_negatives(monkeypatch):
+    bugs = [
+        {
+            "id": bug_id,
+            "type": "defect",
+            "product": "Core",
+            "component": "Layout",
+            "cf_performance_impact": "---",
+            "keywords": ["perf"] if bug_id == 1 else [],
+            "whiteboard": "",
+            "comments": [],
+            "attachments": [],
+            "blocks": [],
+        }
+        for bug_id in range(1, 6)
+    ]
+    monkeypatch.setattr(bugzilla, "get_bugs", lambda: bugs)
+    monkeypatch.setattr(performancebug, "NEGATIVE_SAMPLE_SIZE", 2)
+
+    model = PerformanceBugModel()
+    classes, _ = model.get_labels()
+    assert classes[1] == 1
+    assert sorted(classes.values()) == [0, 0, 1]
+    assert model.negative_weight == 2
+    np.testing.assert_array_equal(
+        model.get_sample_weights(None, np.array([1, 0])), [1.0, 2.0]
+    )
 
 
 def test_performancebug_overwrite_classes():
