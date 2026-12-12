@@ -3,6 +3,8 @@ FROM mozilla/bugbug-commit-retrieval:latest
 # The perf commit risk scorer needs the Mercurial clone tooling of the
 # commit-retrieval image and the perf regression predictor's inference
 # dependencies (PyTorch and Transformers), which no other pipeline image ships.
+# The performancebug model is also trained in this image, as it embeds bugs
+# with a Transformers encoder.
 RUN --mount=type=bind,source=pyproject.toml,target=/tmp/bugbug/pyproject.toml \
 	--mount=type=bind,source=uv.lock,target=/tmp/bugbug/uv.lock \
 	--mount=type=bind,source=VERSION,target=/tmp/bugbug/VERSION \

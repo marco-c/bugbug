@@ -314,10 +314,15 @@ tasks:
                   maxRunTime:
                     $switch:
                       '"Train on Taskcluster: regression" in pr_description': 2700
+                      '"Train on Taskcluster: performancebug" in pr_description': 25200
                       $default: 10800
                   image:
                     type: task-image
-                    path: public/bugbug/bugbug-base.tar.zst
+                    path:
+                      $switch:
+                        # The performancebug model embeds bugs with PyTorch.
+                        '"Train on Taskcluster: performancebug" in pr_description': public/bugbug/bugbug-perf-commit-risk.tar.zst
+                        $default: public/bugbug/bugbug-base.tar.zst
                     taskId: { $eval: as_slugid("docker_build") }
                   env:
                     PR_DESCRIPTION: "${pr_description}"

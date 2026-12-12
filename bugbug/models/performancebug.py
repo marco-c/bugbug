@@ -6,15 +6,12 @@
 import logging
 import re
 
-import xgboost
-from imblearn.over_sampling import BorderlineSMOTE
-from imblearn.pipeline import Pipeline as ImblearnPipeline
-from sklearn.compose import ColumnTransformer
-from sklearn.feature_extraction import DictVectorizer
+from sklearn.linear_model import LogisticRegression
 from sklearn.pipeline import Pipeline
 
-from bugbug import bug_features, bugzilla, feature_cleanup, utils
+from bugbug import bug_features, bugzilla
 from bugbug.model import BugModel
+from bugbug.text_embedding import BugTextEmbedder
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
@@ -47,62 +44,26 @@ class PerformanceBugModel(BugModel):
 
         self.calculate_importance = False
 
-        feature_extractors = [
-            bug_features.HasSTR(),
-            bug_features.Keywords(
-                prefixes_to_ignore=bug_features.IsPerformanceBug.keyword_prefixes
-            ),
-            bug_features.IsCoverityIssue(),
-            bug_features.HasCrashSignature(),
-            bug_features.HasURL(),
-            bug_features.HasW3CURL(),
-            bug_features.HasGithubURL(),
-            bug_features.Product(),
-            bug_features.HasRegressionRange(),
-            bug_features.HasCVEInAlias(),
-            bug_features.HasAttachment(),
-            bug_features.FiledVia(),
-            bug_features.BugType(),
-        ]
-
-        cleanup_functions = [
-            feature_cleanup.fileref(),
-            feature_cleanup.url(),
-            feature_cleanup.synonyms(),
-            feature_cleanup.hex(),
-            feature_cleanup.dll(),
-            feature_cleanup.crash(),
-        ]
-
         self.extraction_pipeline = Pipeline(
             [
+                # Only the title and first comment are used, as they were written,
+                # without the cleanup functions.
+                ("bug_extractor", bug_features.BugExtractor([], [])),
                 (
-                    "bug_extractor",
-                    bug_features.BugExtractor(feature_extractors, cleanup_functions),
+                    "embedder",
+                    BugTextEmbedder(
+                        model_name="ibm-granite/granite-embedding-english-r2",
+                        revision="47ea694b257b703fee9253d75c2b1f2985180498",
+                    ),
                 ),
             ]
         )
 
-        self.clf = ImblearnPipeline(
+        self.clf = Pipeline(
             [
                 (
-                    "union",
-                    ColumnTransformer(
-                        [
-                            ("data", DictVectorizer(), "data"),
-                            ("title", self.text_vectorizer(min_df=0.0001), "title"),
-                            (
-                                "first_comment",
-                                self.text_vectorizer(min_df=0.0001),
-                                "first_comment",
-                            ),
-                        ]
-                    ),
-                ),
-                ("sampler", BorderlineSMOTE(random_state=0)),
-                (
                     "estimator",
-                    xgboost.XGBClassifier(n_jobs=utils.get_physical_cpu_count()),
+                    LogisticRegression(C=0.3, max_iter=3000, solver="liblinear"),
                 ),
             ]
         )
@@ -157,9 +118,6 @@ class PerformanceBugModel(BugModel):
         )
 
         return classes, [0, 1]
-
-    def get_feature_names(self):
-        return self.clf.named_steps["union"].get_feature_names_out()
 
     def overwrite_classes(self, bugs, classes, probabilities):
         is_performance_bug = bug_features.IsPerformanceBug()

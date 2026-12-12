@@ -1741,12 +1741,13 @@ tasks:
       deadline: { $fromNow: "3 days" }
       expires: { $fromNow: "1 year" }
       provisionerId: proj-bugbug
-      workerType: compute-small
+      workerType: compute-large
       dependencies:
         - bugs-retrieval
       payload:
         maxRunTime: 25200
-        image: mozilla/bugbug-base:${version}
+        # The model embeds bugs with a transformer encoder, which needs PyTorch.
+        image: mozilla/bugbug-perf-commit-risk:${version}
         command:
           - bugbug-train
           - performancebug
