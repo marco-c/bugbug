@@ -13,12 +13,6 @@ from os import makedirs, path
 from typing import Any, Literal
 
 import numpy as np
-from imblearn.metrics import (
-    classification_report_imbalanced,
-    geometric_mean_score,
-    make_index_balanced_accuracy,
-    specificity_score,
-)
 from sklearn import metrics
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.metrics import precision_recall_fscore_support
@@ -89,37 +83,25 @@ def classification_report_imbalanced_values(
 ):
     """Build a classification report based on metrics used with imbalanced dataset.
 
-    Copy of imblearn.metrics.classification_report_imbalanced to have
-    access to the raw values. The code is mostly the same except the
-    formatting code and generation of the report which haven removed. Copied
-    from version 0.4.3. The original code is living here:
-    https://github.com/scikit-learn-contrib/imbalanced-learn/blob/b861b3a8e3414c52f40a953f2e0feca5b32e7460/imblearn/metrics/_classification.py#L790
+    It has the same metrics as imblearn.metrics.classification_report_imbalanced,
+    but returns the raw values and computes the specificity from the confusion
+    matrix, as imblearn ignores the sample weights in the true negatives.
     """
     labels = np.asarray(labels)
 
     if target_names is None:
         target_names = [str(label) for label in labels]
 
-    # Compute the different metrics
-    # Precision/recall/f1
     precision, recall, f1, support = precision_recall_fscore_support(
         y_true, y_pred, labels=labels, average=None, sample_weight=sample_weight
     )
-    # Specificity
-    specificity = specificity_score(
-        y_true, y_pred, labels=labels, average=None, sample_weight=sample_weight
-    )
-    # Geometric mean
-    geo_mean = geometric_mean_score(
-        y_true, y_pred, labels=labels, average=None, sample_weight=sample_weight
-    )
-    # Index balanced accuracy
-    iba_gmean = make_index_balanced_accuracy(alpha=alpha, squared=True)(
-        geometric_mean_score
-    )
-    iba = iba_gmean(
-        y_true, y_pred, labels=labels, average=None, sample_weight=sample_weight
-    )
+    (tn, fp), _ = metrics.multilabel_confusion_matrix(
+        y_true, y_pred, labels=labels, sample_weight=sample_weight
+    ).transpose(1, 2, 0)
+    specificity = np.divide(tn, tn + fp, out=np.zeros(len(labels)), where=tn + fp > 0)
+    geo_mean = np.sqrt(recall * specificity)
+    # Index balanced accuracy of the squared geometric mean.
+    iba = (1 + alpha * (recall - specificity)) * geo_mean**2
 
     result = {"targets": {}}
 
@@ -145,6 +127,22 @@ def classification_report_imbalanced_values(
     }
 
     return result
+
+
+def print_classification_report(report) -> None:
+    columns = ["precision", "recall", "specificity", "f1", "geo_mean", "iba"]
+    rows = [
+        [
+            name,
+            *(f"{values[column]:.2f}" for column in columns),
+            f"{values['support']:.0f}",
+        ]
+        for name, values in [
+            *report["targets"].items(),
+            ("avg / total", report["average"]),
+        ]
+    ]
+    print(tabulate(rows, headers=["", *columns, "support"], disable_numparse=True))
 
 
 def print_labeled_confusion_matrix(confusion_matrix, labels, is_multilabel=False):
@@ -403,6 +401,14 @@ class Model:
         """Subclasses can return a weight for each training sample, passed to the estimator."""
         return None
 
+    def get_evaluation_weights(self, X, y) -> np.ndarray | None:
+        """Subclasses can return a weight for each evaluated sample (e.g. when the labels are a sample).
+
+        The weights must only depend on the labels, as they are also computed on the
+        cross validation folds.
+        """
+        return None
+
     def post_training(self) -> None:
         """Subclasses can update the final model once it's trained (e.g. on the entire dataset), before it's saved."""
 
@@ -412,6 +418,14 @@ class Model:
             self.clf.fit(X, y)
         else:
             self.clf.fit(X, y, estimator__sample_weight=sample_weight)
+
+    def _weighted_scorer(self, score_func):
+        def scorer(estimator, X, y):
+            return score_func(
+                y, estimator.predict(X), sample_weight=self.get_evaluation_weights(X, y)
+            )
+
+        return scorer
 
     def get_rollback_point(self, item: Any, label: Any) -> RollbackPoint:
         """Return the point a training item should be rolled back to.
@@ -477,11 +491,22 @@ class Model:
             # weights are computed once on the whole training set and split with it.
             cv_y = self.le.transform(y_train)
             sample_weight = self.get_sample_weights(X_train, cv_y)
+            scoring: Any = scorings
+            if self.get_evaluation_weights(X_train, cv_y) is not None:
+                scoring = {
+                    name: self._weighted_scorer(score_func)
+                    for name, score_func in (
+                        ("accuracy", metrics.accuracy_score),
+                        ("precision", metrics.precision_score),
+                        ("recall", metrics.recall_score),
+                    )
+                    if name in scorings
+                }
             scores = cross_validate(
                 self.clf,
                 X_train,
                 cv_y,
-                scoring=scorings,
+                scoring=scoring,
                 cv=5,
                 params=(
                     {"estimator__sample_weight": sample_weight}
@@ -561,9 +586,14 @@ class Model:
         y_pred = self.clf.predict(X_train)
         y_pred = self.le.inverse_transform(y_pred)
         if not is_multilabel:
-            print(
-                classification_report_imbalanced(
-                    y_train, y_pred, labels=self.class_names
+            print_classification_report(
+                classification_report_imbalanced_values(
+                    y_train,
+                    y_pred,
+                    labels=self.class_names,
+                    sample_weight=self.get_evaluation_weights(
+                        X_train, self.le.transform(y_train)
+                    ),
                 )
             )
 
@@ -577,22 +607,25 @@ class Model:
                 "The predictions should be multilabel"
             )
 
+        test_weight = None
         logger.info("No confidence threshold - %d classified", len(y_test))
         if is_multilabel:
             confusion_matrix = metrics.multilabel_confusion_matrix(y_test, y_pred)
         else:
+            test_weight = self.get_evaluation_weights(X_test, self.le.transform(y_test))
+            if test_weight is not None:
+                logger.info(
+                    "The metrics are weighted, the counts are estimates of the actual ones"
+                )
+
             confusion_matrix = metrics.confusion_matrix(
-                y_test, y_pred, labels=self.class_names
+                y_test, y_pred, labels=self.class_names, sample_weight=test_weight
             )
 
-            print(
-                classification_report_imbalanced(
-                    y_test, y_pred, labels=self.class_names
-                )
-            )
             report = classification_report_imbalanced_values(
-                y_test, y_pred, labels=self.class_names
+                y_test, y_pred, labels=self.class_names, sample_weight=test_weight
             )
+            print_classification_report(report)
 
             tracking_metrics["report"] = report
 
@@ -600,7 +633,10 @@ class Model:
                 logger.info(
                     "%s: accuracy %.4f (%d items)",
                     name,
-                    np.mean(y_pred[mask] == y_test[mask]),
+                    np.average(
+                        y_pred[mask] == y_test[mask],
+                        weights=None if test_weight is None else test_weight[mask],
+                    ),
                     mask.sum(),
                 )
 
@@ -666,12 +702,14 @@ class Model:
                     y_test.astype(str),
                     y_pred_filter.astype(str),
                     labels=confidence_class_names,
+                    sample_weight=test_weight,
                 )
-                print(
-                    classification_report_imbalanced(
+                print_classification_report(
+                    classification_report_imbalanced_values(
                         y_test.astype(str),
                         y_pred_filter.astype(str),
                         labels=confidence_class_names,
+                        sample_weight=test_weight,
                     )
                 )
 
@@ -679,8 +717,11 @@ class Model:
                 # prediction above the threshold as having precision 0, which
                 # makes precision look lower as the threshold increases. Those
                 # classes only affect recall, so compute the actual values.
-                classified = y_pred_filter.astype(str) != "__NOT_CLASSIFIED__"
-                correct = (y_pred_filter.astype(str) == y_test.astype(str)) & classified
+                weight = np.ones(len(y_test)) if test_weight is None else test_weight
+                classified = (
+                    y_pred_filter.astype(str) != "__NOT_CLASSIFIED__"
+                ) * weight
+                correct = (y_pred_filter.astype(str) == y_test.astype(str)) * classified
                 subsets = {
                     "All items": np.ones(len(y_test), dtype=bool),
                     **self.get_test_subsets(),
@@ -690,7 +731,7 @@ class Model:
                         "%s: precision of classified items: %.4f, recall: %.4f",
                         name,
                         correct[mask].sum() / max(classified[mask].sum(), 1),
-                        correct[mask].sum() / max(mask.sum(), 1),
+                        correct[mask].sum() / max(weight[mask].sum(), 1),
                     )
             print_labeled_confusion_matrix(
                 confusion_matrix, confidence_class_names, is_multilabel=is_multilabel
