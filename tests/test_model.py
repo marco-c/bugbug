@@ -5,7 +5,12 @@
 
 import pickle
 
+import numpy as np
+import pandas as pd
 import pytest
+from sklearn.linear_model import LogisticRegression
+from sklearn.model_selection import StratifiedKFold
+from sklearn.pipeline import Pipeline
 
 from bugbug import models
 from bugbug.model import Model
@@ -72,3 +77,61 @@ def test_load_raises_for_unregistered_model_without_model_pkl(tmp_path) -> None:
 
     with pytest.raises(FileNotFoundError):
         Model.load(str(model_directory))
+
+
+class SelectRows:
+    def __init__(self, X) -> None:
+        self.X = X
+
+    def transform(self, X_gen):
+        return self.X.iloc[list(X_gen())]
+
+
+class WeightedEvaluationModel(Model):
+    """A model trained on all positives and a tenth of the negatives."""
+
+    def __init__(self, X, y) -> None:
+        super().__init__()
+        self.X = X
+        self.y = y
+        self.calculate_importance = False
+        self.extraction_pipeline = SelectRows(X)
+        self.clf = Pipeline([("estimator", LogisticRegression())])
+
+    def get_labels(self):
+        return dict(enumerate(self.y)), [0, 1]
+
+    def items_gen(self, classes):
+        return iter(zip(range(len(self.y)), self.y))
+
+    def get_evaluation_weights(self, X, y):
+        return np.where(y == 1, 1.0, 10.0)
+
+
+def test_weighted_evaluation(monkeypatch, tmp_path) -> None:
+    monkeypatch.chdir(tmp_path)
+
+    rng = np.random.default_rng(0)
+    y = np.array([1] * 100 + [0] * 300)
+    X = pd.DataFrame({"x": rng.normal(2 * y, 1.0)})
+    model = WeightedEvaluationModel(X, y)
+    metrics = model.train()
+
+    X_train, X_test, y_train, y_test = model.train_test_split(X, y)
+    y_pred = model.clf.predict(X_test)
+    tp = ((y_pred == 1) & (y_test == 1)).sum()
+    fp = ((y_pred == 1) & (y_test == 0)).sum()
+    assert fp > 0
+    assert metrics["report"]["targets"]["1"]["precision"] == pytest.approx(
+        tp / (tp + 10 * fp)
+    )
+
+    # Cross validation precision is also weighted.
+    precisions = []
+    for train, test in StratifiedKFold(5).split(X_train, y_train):
+        clf = LogisticRegression().fit(X_train.iloc[train], y_train[train])
+        y_pred = clf.predict(X_train.iloc[test])
+        tp = ((y_pred == 1) & (y_train[test] == 1)).sum()
+        fp = ((y_pred == 1) & (y_train[test] == 0)).sum()
+        precisions.append(tp / (tp + 10 * fp))
+    assert metrics["test_precision"]["mean"] == pytest.approx(np.mean(precisions))

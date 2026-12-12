@@ -403,6 +403,14 @@ class Model:
         """Subclasses can return a weight for each training sample, passed to the estimator."""
         return None
 
+    def get_evaluation_weights(self, X, y) -> np.ndarray | None:
+        """Subclasses can return a weight for each evaluated sample (e.g. when the labels are a sample).
+
+        The weights must only depend on the labels, as they are also computed on the
+        cross validation folds.
+        """
+        return None
+
     def post_training(self) -> None:
         """Subclasses can update the final model once it's trained (e.g. on the entire dataset), before it's saved."""
 
@@ -412,6 +420,14 @@ class Model:
             self.clf.fit(X, y)
         else:
             self.clf.fit(X, y, estimator__sample_weight=sample_weight)
+
+    def _weighted_scorer(self, score_func):
+        def scorer(estimator, X, y):
+            return score_func(
+                y, estimator.predict(X), sample_weight=self.get_evaluation_weights(X, y)
+            )
+
+        return scorer
 
     def get_rollback_point(self, item: Any, label: Any) -> RollbackPoint:
         """Return the point a training item should be rolled back to.
@@ -477,11 +493,22 @@ class Model:
             # weights are computed once on the whole training set and split with it.
             cv_y = self.le.transform(y_train)
             sample_weight = self.get_sample_weights(X_train, cv_y)
+            scoring: Any = scorings
+            if self.get_evaluation_weights(X_train, cv_y) is not None:
+                scoring = {
+                    name: self._weighted_scorer(score_func)
+                    for name, score_func in (
+                        ("accuracy", metrics.accuracy_score),
+                        ("precision", metrics.precision_score),
+                        ("recall", metrics.recall_score),
+                    )
+                    if name in scorings
+                }
             scores = cross_validate(
                 self.clf,
                 X_train,
                 cv_y,
-                scoring=scorings,
+                scoring=scoring,
                 cv=5,
                 params=(
                     {"estimator__sample_weight": sample_weight}
@@ -563,7 +590,12 @@ class Model:
         if not is_multilabel:
             print(
                 classification_report_imbalanced(
-                    y_train, y_pred, labels=self.class_names
+                    y_train,
+                    y_pred,
+                    labels=self.class_names,
+                    sample_weight=self.get_evaluation_weights(
+                        X_train, self.le.transform(y_train)
+                    ),
                 )
             )
 
@@ -577,21 +609,28 @@ class Model:
                 "The predictions should be multilabel"
             )
 
+        test_weight = None
         logger.info("No confidence threshold - %d classified", len(y_test))
         if is_multilabel:
             confusion_matrix = metrics.multilabel_confusion_matrix(y_test, y_pred)
         else:
+            test_weight = self.get_evaluation_weights(X_test, self.le.transform(y_test))
+            if test_weight is not None:
+                logger.info(
+                    "The metrics are weighted, the counts are estimates of the actual ones"
+                )
+
             confusion_matrix = metrics.confusion_matrix(
-                y_test, y_pred, labels=self.class_names
+                y_test, y_pred, labels=self.class_names, sample_weight=test_weight
             )
 
             print(
                 classification_report_imbalanced(
-                    y_test, y_pred, labels=self.class_names
+                    y_test, y_pred, labels=self.class_names, sample_weight=test_weight
                 )
             )
             report = classification_report_imbalanced_values(
-                y_test, y_pred, labels=self.class_names
+                y_test, y_pred, labels=self.class_names, sample_weight=test_weight
             )
 
             tracking_metrics["report"] = report
@@ -600,7 +639,10 @@ class Model:
                 logger.info(
                     "%s: accuracy %.4f (%d items)",
                     name,
-                    np.mean(y_pred[mask] == y_test[mask]),
+                    np.average(
+                        y_pred[mask] == y_test[mask],
+                        weights=None if test_weight is None else test_weight[mask],
+                    ),
                     mask.sum(),
                 )
 
@@ -666,12 +708,14 @@ class Model:
                     y_test.astype(str),
                     y_pred_filter.astype(str),
                     labels=confidence_class_names,
+                    sample_weight=test_weight,
                 )
                 print(
                     classification_report_imbalanced(
                         y_test.astype(str),
                         y_pred_filter.astype(str),
                         labels=confidence_class_names,
+                        sample_weight=test_weight,
                     )
                 )
 
@@ -679,8 +723,11 @@ class Model:
                 # prediction above the threshold as having precision 0, which
                 # makes precision look lower as the threshold increases. Those
                 # classes only affect recall, so compute the actual values.
-                classified = y_pred_filter.astype(str) != "__NOT_CLASSIFIED__"
-                correct = (y_pred_filter.astype(str) == y_test.astype(str)) & classified
+                weight = np.ones(len(y_test)) if test_weight is None else test_weight
+                classified = (
+                    y_pred_filter.astype(str) != "__NOT_CLASSIFIED__"
+                ) * weight
+                correct = (y_pred_filter.astype(str) == y_test.astype(str)) * classified
                 subsets = {
                     "All items": np.ones(len(y_test), dtype=bool),
                     **self.get_test_subsets(),
@@ -690,7 +737,7 @@ class Model:
                         "%s: precision of classified items: %.4f, recall: %.4f",
                         name,
                         correct[mask].sum() / max(classified[mask].sum(), 1),
-                        correct[mask].sum() / max(mask.sum(), 1),
+                        correct[mask].sum() / max(weight[mask].sum(), 1),
                     )
             print_labeled_confusion_matrix(
                 confusion_matrix, confidence_class_names, is_multilabel=is_multilabel
