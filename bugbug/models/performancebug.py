@@ -4,6 +4,7 @@
 # You can obtain one at http://mozilla.org/MPL/2.0/.
 
 import logging
+import re
 
 import xgboost
 from imblearn.over_sampling import BorderlineSMOTE
@@ -17,6 +18,27 @@ from bugbug.model import BugModel
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
+
+PROFILE_LINK = re.compile(r"profiler\.firefox\.com|share\.firefox\.dev|perfht\.ml")
+PERFORMANCE_DATA_FILE = re.compile(
+    r"memory-report|profile.*\.json|\.json\.gz$|perf.*\.(?:json|html)", re.IGNORECASE
+)
+
+
+def has_performance_evidence(bug: bugzilla.BugDict) -> bool:
+    """Whether a profile, memory report or hang/memory keyword was added to the bug."""
+    return (
+        any(
+            keyword == "hang" or keyword.startswith("memory-")
+            for keyword in bug["keywords"]
+        )
+        or any(PROFILE_LINK.search(comment["text"]) for comment in bug["comments"])
+        or any(
+            not attachment["is_patch"]
+            and PERFORMANCE_DATA_FILE.search(attachment["file_name"])
+            for attachment in bug["attachments"]
+        )
+    )
 
 
 class PerformanceBugModel(BugModel):
@@ -89,11 +111,15 @@ class PerformanceBugModel(BugModel):
         return "creation"
 
     def get_labels(self):
-        classes = {}
         is_performance_bug = bug_features.IsPerformanceBug()
 
+        performance_bugs = set()
+        candidates = {}
         for bug_data in bugzilla.get_bugs():
             bug_id = int(bug_data["id"])
+
+            if is_performance_bug(bug_data):
+                performance_bugs.add(bug_id)
 
             # The model looks for defects describing a performance problem.
             if bug_data["type"] != "defect":
@@ -108,7 +134,18 @@ class PerformanceBugModel(BugModel):
             if "perf-alert" in bug_data["keywords"]:
                 continue
 
-            classes[bug_id] = 1 if is_performance_bug(bug_data) else 0
+            candidates[bug_id] = (
+                bug_id in performance_bugs or has_performance_evidence(bug_data),
+                bug_data["blocks"],
+            )
+
+        # Only a minority of the defects describing a performance problem are
+        # tagged as such, so evidence collected during the bug's life (and
+        # blocking a performance bug) also counts.
+        classes = {
+            bug_id: int(is_positive or any(b in performance_bugs for b in blocks))
+            for bug_id, (is_positive, blocks) in candidates.items()
+        }
 
         logger.info(
             "%d performance bugs",

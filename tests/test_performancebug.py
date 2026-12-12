@@ -17,6 +17,9 @@ def test_get_performancebug_labels(monkeypatch):
             "cf_performance_impact": "---",
             "keywords": [],
             "whiteboard": "",
+            "comments": [{"text": "Something is wrong."}],
+            "attachments": [],
+            "blocks": [],
             **kwargs,
         }
 
@@ -29,11 +32,38 @@ def test_get_performancebug_labels(monkeypatch):
         bug(6, cf_performance_impact="?"),
         bug(7, keywords=["perf-alert"]),
         bug(8, type="task", keywords=["perf"]),
+        bug(
+            9,
+            comments=[
+                {"text": "It is slow."},
+                {"text": "Profile: https://share.firefox.dev/abc"},
+            ],
+        ),
+        bug(10, keywords=["memory-leak"]),
+        bug(
+            11,
+            attachments=[{"is_patch": False, "file_name": "memory-report.json.gz"}],
+        ),
+        bug(12, blocks=[8]),
+        bug(13, blocks=[4]),
+        bug(14, attachments=[{"is_patch": True, "file_name": "profile.json"}]),
     ]
     monkeypatch.setattr(bugzilla, "get_bugs", lambda: bugs)
 
     classes, _ = PerformanceBugModel().get_labels()
-    assert classes == {1: 1, 2: 1, 3: 1, 4: 0, 5: 0}
+    assert classes == {
+        1: 1,
+        2: 1,
+        3: 1,
+        4: 0,
+        5: 0,
+        9: 1,
+        10: 1,
+        11: 1,
+        12: 1,
+        13: 0,
+        14: 0,
+    }
 
 
 def test_performancebug_overwrite_classes():
