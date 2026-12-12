@@ -95,9 +95,17 @@ class PerformanceBugModel(BugModel):
         for bug_data in bugzilla.get_bugs():
             bug_id = int(bug_data["id"])
 
-            if "cf_performance_impact" not in bug_data or bug_data[
-                "cf_performance_impact"
-            ] in ("?", "none"):
+            # The model looks for defects describing a performance problem.
+            if bug_data["type"] != "defect":
+                continue
+
+            # Bugs pending performance triage have no label yet.
+            if bug_data.get("cf_performance_impact") in (None, "?", "pending-needinfo"):
+                continue
+
+            # Perf alert bugs (and the bugs which caused them) are handled by
+            # the perf sheriffs instead of performance triage.
+            if "perf-alert" in bug_data["keywords"]:
                 continue
 
             classes[bug_id] = 1 if is_performance_bug(bug_data) else 0

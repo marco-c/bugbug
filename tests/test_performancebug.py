@@ -3,16 +3,37 @@
 # License, v. 2.0. If a copy of the MPL was not distributed with this file,
 # You can obtain one at http://mozilla.org/MPL/2.0/.
 
+from bugbug import bugzilla
 from bugbug.models.performancebug import PerformanceBugModel
 
 
-def test_get_performancebug_labels():
-    model = PerformanceBugModel()
-    classes, _ = model.get_labels()
-    assert classes[1461247] == 1
-    assert classes[1457988] == 1
-    assert classes[446261] == 0
-    assert classes[452258] == 0
+def test_get_performancebug_labels(monkeypatch):
+    def bug(bug_id, **kwargs):
+        return {
+            "id": bug_id,
+            "type": "defect",
+            "product": "Core",
+            "component": "Layout",
+            "cf_performance_impact": "---",
+            "keywords": [],
+            "whiteboard": "",
+            **kwargs,
+        }
+
+    bugs = [
+        bug(1, cf_performance_impact="low"),
+        bug(2, keywords=["perf"]),
+        bug(3, component="Performance: Responsiveness"),
+        bug(4),
+        bug(5, cf_performance_impact="none"),
+        bug(6, cf_performance_impact="?"),
+        bug(7, keywords=["perf-alert"]),
+        bug(8, type="task", keywords=["perf"]),
+    ]
+    monkeypatch.setattr(bugzilla, "get_bugs", lambda: bugs)
+
+    classes, _ = PerformanceBugModel().get_labels()
+    assert classes == {1: 1, 2: 1, 3: 1, 4: 0, 5: 0}
 
 
 def test_performancebug_overwrite_classes():
