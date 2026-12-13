@@ -13,7 +13,7 @@ from typing import Annotated, Any
 
 import typer
 
-from hackbot_deploy import build_tokens, deploy, manifest, release
+from hackbot_deploy import build_tokens, deploy, manifest, release, spacelift
 from hackbot_deploy.gcp import GoogleCloud
 
 EXIT_WAITING_FOR_INFRA = 3
@@ -370,6 +370,33 @@ def release_(
         for line in failed:
             print(f"  {line}")
         raise typer.Exit(1)
+
+
+@app.command("spacelift-apply")
+def spacelift_apply(
+    stack: Annotated[
+        str, typer.Option(help="The environment's Spacelift stack; empty: skip.")
+    ] = "",
+    api_key_id: Annotated[
+        str, typer.Option(help="The Spacelift API key to log in with; empty: skip.")
+    ] = "",
+    plan: Annotated[
+        Path | None,
+        typer.Option(help="The release plan; nothing is applied if it's empty."),
+    ] = None,
+    timeout: Annotated[
+        int, typer.Option(help="Seconds to wait for the run before failing.")
+    ] = 3600,
+) -> None:
+    """Apply the environment's Terraform through Spacelift, after a release, and wait for it."""
+    if plan is not None and not plan.read_text().strip():
+        print("Nothing was released; nothing to apply.")
+        return
+    target = spacelift.target(stack, api_key_id)
+    if target is None:
+        print("The trigger passes no Spacelift stack yet; skipping.")
+        return
+    spacelift.apply(target, timeout_seconds=timeout)
 
 
 @app.command("deploy")

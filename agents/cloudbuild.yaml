@@ -13,7 +13,8 @@
 #
 # `release-plan` decides what to release and `release` deploys it, one agent
 # after another: one failing doesn't stop the rest, and the build fails at the
-# end, naming them.
+# end, naming them. `spacelift-apply` then applies the environment's Terraform
+# and waits for it.
 #
 # Cloud Build reads every `$NAME` as a substitution, and MUST_MATCH fails the
 # build on unknown ones, so shell variables below are written `$$name`.
@@ -112,12 +113,24 @@ steps:
       - -c
       - uv run --frozen --package hackbot-deploy python -m hackbot_deploy release --env "${_ENV}" --plan /workspace/plan.txt --digests /workspace
 
+  # Apply the environment's Terraform through Spacelift, which reads the
+  # deployment records just written.
+  - id: Apply
+    name: ghcr.io/astral-sh/uv:python3.14-bookworm-slim
+    entrypoint: bash
+    args:
+      - -c
+      - uv run --frozen --package hackbot-deploy python -m hackbot_deploy spacelift-apply --stack "${_SPACELIFT_STACK_ID}" --api-key-id "${_SPACELIFT_API_KEY_ID}" --plan /workspace/plan.txt
+
 # _ENV is set by each trigger; _AGENTS only when run by hand; _PUSHER from the
-# push event, empty when run any other way.
+# push event, empty when run any other way. The Spacelift stack and key come
+# from triggers that set them; empty, the Apply step does nothing.
 substitutions:
   _ENV: stage
   _AGENTS: ""
   _PUSHER: ""
+  _SPACELIFT_STACK_ID: ""
+  _SPACELIFT_API_KEY_ID: ""
 
 timeout: 14400s
 

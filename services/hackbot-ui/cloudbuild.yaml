@@ -13,7 +13,8 @@
 # services/cloudbuild.yaml is hackbot-dev's older config and goes away at
 # cutover.
 #
-# `release-plan` decides whether to release and `release` deploys it. The
+# `release-plan` decides whether to release, `release` deploys it and
+# `spacelift-apply` applies the environment's Terraform, waiting for it. The
 # Sentry release is hackbot-ui@<version> (dev builds add +<commit>), with the
 # commits since what the environment ran before, and a deploy in its
 # environment; prod's deploy is marked by the prod workflow.
@@ -91,7 +92,16 @@ steps:
       - -c
       - uv run --frozen --package hackbot-deploy python -m hackbot_deploy release --env "${_ENV}" --plan /workspace/plan.txt --digests /workspace
 
-  # After the deploy, so a Sentry outage can't hold one up.
+  # Apply the environment's Terraform through Spacelift, which reads the
+  # deployment records just written.
+  - id: Apply
+    name: ghcr.io/astral-sh/uv:python3.14-bookworm-slim
+    entrypoint: bash
+    args:
+      - -c
+      - uv run --frozen --package hackbot-deploy python -m hackbot_deploy spacelift-apply --stack "${_SPACELIFT_STACK_ID}" --api-key-id "${_SPACELIFT_API_KEY_ID}" --plan /workspace/plan.txt
+
+  # After the deploy and its apply, so a Sentry outage can't hold either up.
   - id: Sentry
     name: getsentry/sentry-cli:3
     entrypoint: sh
@@ -117,10 +127,13 @@ steps:
         sentry-cli deploys new --release "$$release" -e "$$environment"
 
 # _ENV is set by each trigger; _PUSHER from the push event, empty when run
-# any other way.
+# any other way. The Spacelift stack and key come from triggers that set them;
+# empty, the Apply step does nothing.
 substitutions:
   _ENV: stage
   _PUSHER: ""
+  _SPACELIFT_STACK_ID: ""
+  _SPACELIFT_API_KEY_ID: ""
 
 timeout: 5400s
 
