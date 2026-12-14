@@ -1,0 +1,48 @@
+{
+  "bug": {
+    "component": "Performance: General",
+    "creator": "reporter@example.com",
+    "id": 2061533,
+    "product": "Core"
+  },
+  "history": [
+    {
+      "when": "2026-08-06T21:43:32Z",
+      "who": "person1@example.com",
+      "changes": [
+        {
+          "added": "General",
+          "field_name": "component",
+          "removed": "Untriaged"
+        }
+      ]
+    },
+    {
+      "when": "2026-08-06T22:52:06Z",
+      "who": "person2@example.com",
+      "changes": [
+        {
+          "added": "Performance",
+          "field_name": "component",
+          "removed": "General"
+        }
+      ]
+    },
+    {
+      "when": "2026-08-17T16:11:46Z",
+      "who": "person3@example.com",
+      "changes": [
+        {
+          "added": "Core",
+          "field_name": "product",
+          "removed": "Firefox"
+        },
+        {
+          "added": "Performance: General",
+          "field_name": "component",
+          "removed": "Performance"
+        }
+      ]
+    }
+  ]
+}

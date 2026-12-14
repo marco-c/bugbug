@@ -58,6 +58,7 @@ async def main(ctx: HackbotContext) -> PerfTriageFindings:
         triage=triage,
         num_turns=lambda: tracker.num_turns,
         total_cost_usd=lambda: tracker.total_cost_usd,
+        run_id=ctx.run_id,
     )
     logger.info(
         "perf-triage %s: %s",

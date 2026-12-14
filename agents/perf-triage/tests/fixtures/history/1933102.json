@@ -1,0 +1,37 @@
+{
+  "bug": {
+    "component": "Installer",
+    "creator": "reporter@example.com",
+    "id": 1933102,
+    "product": "Firefox"
+  },
+  "history": [
+    {
+      "when": "2025-01-06T10:16:24Z",
+      "who": "person1@example.com",
+      "changes": [
+        {
+          "added": "General",
+          "field_name": "component",
+          "removed": "Performance"
+        },
+        {
+          "added": "Firefox",
+          "field_name": "product",
+          "removed": "Core"
+        }
+      ]
+    },
+    {
+      "when": "2025-01-06T18:20:55Z",
+      "who": "person2@example.com",
+      "changes": [
+        {
+          "added": "Installer",
+          "field_name": "component",
+          "removed": "General"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,59 @@
+{
+  "bug": {
+    "component": "Performance: Responsiveness",
+    "creator": "reporter@example.com",
+    "id": 1963578,
+    "product": "Core"
+  },
+  "history": [
+    {
+      "when": "2025-04-30T12:42:45Z",
+      "who": "person1@example.com",
+      "changes": [
+        {
+          "added": "Core",
+          "field_name": "product",
+          "removed": "Firefox"
+        },
+        {
+          "added": "Performance: General",
+          "field_name": "component",
+          "removed": "Untriaged"
+        }
+      ]
+    },
+    {
+      "when": "2025-05-16T12:19:38Z",
+      "who": "person2@example.com",
+      "changes": [
+        {
+          "added": "Performance: Responsiveness",
+          "field_name": "component",
+          "removed": "Performance: General"
+        }
+      ]
+    },
+    {
+      "when": "2025-07-02T09:57:03Z",
+      "who": "person2@example.com",
+      "changes": [
+        {
+          "added": "JavaScript Engine",
+          "field_name": "component",
+          "removed": "Performance: Responsiveness"
+        }
+      ]
+    },
+    {
+      "when": "2026-12-03T15:36:38Z",
+      "who": "person3@example.com",
+      "changes": [
+        {
+          "added": "Performance: Responsiveness",
+          "field_name": "component",
+          "removed": "JavaScript Engine"
+        }
+      ]
+    }
+  ]
+}

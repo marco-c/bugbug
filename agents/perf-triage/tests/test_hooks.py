@@ -13,10 +13,10 @@ from hackbot_runtime.actions import ActionsRecorder
 BUG = 1839859
 
 
-def recorder(mode="full") -> ActionsRecorder:
+def recorder(mode="full", move_to=None) -> ActionsRecorder:
     r = ActionsRecorder(artifacts_dir=Path(tempfile.mkdtemp()))
     r.add_hook("bugzilla.add_comment", add_comment_hook(r, BUG))
-    r.add_hook("bugzilla.update_bug", update_bug_hook(r, BUG, mode))
+    r.add_hook("bugzilla.update_bug", update_bug_hook(r, BUG, mode, move_to))
     return r
 
 
@@ -128,3 +128,25 @@ def test_a_needinfo_without_new_is_refused():
                 "flags": [{k: v for k, v in REVIEW_FLAGS[0].items() if k != "new"}],
             },
         )
+
+
+def test_component_refused_without_a_decided_move():
+    refused(lambda: update(recorder(), {"component": "Layout"}))
+
+
+def test_component_only_to_the_decided_move():
+    refused(lambda: update(recorder(move_to="Layout"), {"component": "Graphics"}))
+    update(
+        recorder(move_to="Layout"),
+        {"cf_performance_impact": "low", "component": "Layout"},
+    )
+
+
+def test_comment_only_allows_the_move_and_nothing_else():
+    update(recorder("comment_only", "Layout"), {"component": "Layout"})
+    refused(
+        lambda: update(
+            recorder("comment_only", "Layout"),
+            {"component": "Layout", "cf_performance_impact": "low"},
+        )
+    )

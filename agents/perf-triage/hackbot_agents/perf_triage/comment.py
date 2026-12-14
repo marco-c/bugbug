@@ -144,7 +144,9 @@ def _memory_report(result: TriageResult, current_component: str) -> list[list[st
     return blocks
 
 
-def _component(result: TriageResult, current_component: str) -> list[str]:
+def _component(
+    result: TriageResult, current_component: str, moved: bool = False
+) -> list[str]:
     """One suggestion from the skill's final decision; replaces the per-evidence ones."""
     c = result.component
     if c is None or c.action != "move" or not c.verified:
@@ -152,6 +154,8 @@ def _component(result: TriageResult, current_component: str) -> list[str]:
     name = _inline(c.name)
     if not name or name == _inline(current_component):
         return []
+    if moved:
+        return [f"Moved to {name} (filed in {current_component})"]
     return [f"Suggested component: {name} (filed in {current_component})"]
 
 
@@ -162,6 +166,7 @@ def render_comment(
     *,
     current_component: str,
     existing_impact: str | None,
+    moved: bool = False,
 ) -> str:
     """The full comment text, footer included."""
     sections: list[list[str]] = [
@@ -170,7 +175,7 @@ def render_comment(
         _related(result),
         *_profile(result, current_component),
         *_memory_report(result, current_component),
-        _component(result, current_component),
+        _component(result, current_component, moved),
     ]
     if mode == "comment_only":
         sections.append(

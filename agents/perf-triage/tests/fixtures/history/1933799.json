@@ -1,0 +1,37 @@
+{
+  "bug": {
+    "component": "Storage: Quota Manager",
+    "creator": "reporter@example.com",
+    "id": 1933799,
+    "product": "Core"
+  },
+  "history": [
+    {
+      "when": "2024-11-27T19:43:16Z",
+      "who": "person1@example.com",
+      "changes": [
+        {
+          "added": "Performance",
+          "field_name": "component",
+          "removed": "Untriaged"
+        },
+        {
+          "added": "Core",
+          "field_name": "product",
+          "removed": "Firefox"
+        }
+      ]
+    },
+    {
+      "when": "2025-01-06T10:31:06Z",
+      "who": "person2@example.com",
+      "changes": [
+        {
+          "added": "Storage: Quota Manager",
+          "field_name": "component",
+          "removed": "Performance"
+        }
+      ]
+    }
+  ]
+}

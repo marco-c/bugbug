@@ -193,6 +193,8 @@ AGENT_REGISTRY: dict[str, AgentSpec] = {
         # held under every value of the inputs the bug left open (findings.auto_apply).
         auto_apply_actions=True,
         auto_apply_requires_consent=True,
+        # The #perf-triage notice is how anyone learns a run was held or failed.
+        always_apply_actions=frozenset({"slack.post_message"}),
     ),
     "test-repair": AgentSpec(
         name="test-repair",

@@ -15,10 +15,14 @@ from hackbot_runtime.actions import ActionHook, ActionsRecorder
 
 from .preflight import WriteMode
 
-ENABLED_ACTION_TYPES = ["bugzilla.add_comment", "bugzilla.update_bug"]
+ENABLED_ACTION_TYPES = [
+    "bugzilla.add_comment",
+    "bugzilla.update_bug",
+    "slack.post_message",
+]
 
 IMPACT_VALUES = frozenset({"none", "low", "medium", "high"})
-_FIELDS = frozenset({"cf_performance_impact", "keywords", "flags"})
+_FIELDS = frozenset({"cf_performance_impact", "keywords", "flags", "component"})
 
 # Reviews every high rating and takes disagreements (Bas, 2026-10-27).
 REVIEWER = "bas@basschouten.com"
@@ -73,24 +77,34 @@ def add_comment_hook(recorder: ActionsRecorder, bug_id: int) -> ActionHook:
 
 
 def update_bug_hook(
-    recorder: ActionsRecorder, bug_id: int, mode: WriteMode
+    recorder: ActionsRecorder,
+    bug_id: int,
+    mode: WriteMode,
+    move_to: str | None = None,
 ) -> ActionHook:
-    """Only the impact field and added calculator keywords, and only when unrated."""
+    """Impact and calculator keywords when unrated; the component only to ``move_to``.
+
+    ``move_to`` is decided in preflight from the bug's history.
+    """
     allowed_keywords = emittable_keywords()
 
     def hook(action: dict) -> None:
         params = action.get("params") or {}
-        if mode == "comment_only":
-            raise ToolError(
-                "a person already rated this bug; comment only, never the field"
-            )
         _once(recorder, "bugzilla.update_bug")
         _this_bug(params, bug_id)
         changes = params.get("changes")
         if not isinstance(changes, dict) or not changes:
             raise ToolError("no changes to record")
+        if mode == "comment_only" and set(changes) - {"component"}:
+            raise ToolError(
+                "a person already rated this bug; comment only, never the field"
+            )
         if extra := set(changes) - _FIELDS:
             raise ToolError(f"this agent may not change {sorted(extra)}")
+        if "component" in changes and (
+            move_to is None or changes["component"] != move_to
+        ):
+            raise ToolError(f"the only component move allowed here is {move_to!r}")
         if (
             "cf_performance_impact" in changes
             and changes["cf_performance_impact"] not in IMPACT_VALUES

@@ -3,7 +3,7 @@ from pathlib import Path
 
 from hackbot_agents.perf_triage.agent import run_perf_triage
 from hackbot_agents.perf_triage.hooks import FEEDBACK_TAGS
-from hackbot_agents.perf_triage.triage import TriageResult
+from hackbot_agents.perf_triage.triage import ComponentDecision, TriageResult
 from hackbot_runtime.actions import ActionsRecorder
 
 BUG = 1839859
@@ -39,13 +39,24 @@ def triage(**kw) -> TriageResult:
     return TriageResult(**base)
 
 
-async def run(result: TriageResult, *, impact="?", comments=(), url="", attachments=()):
+async def run(
+    result: TriageResult,
+    *,
+    impact="?",
+    comments=(),
+    url="",
+    attachments=(),
+    run_id=None,
+    history=(),
+):
     recorder = ActionsRecorder(artifacts_dir=Path(tempfile.mkdtemp()))
     seen: dict = {}
 
     async def fake_fetch_bug(_server, _bug):
         return {
             "id": BUG,
+            "summary": "Slow scrolling",
+            "creator": "reporter@example.com",
             "product": "Core",
             "component": "DOM: Core & HTML",
             "cf_performance_impact": impact,
@@ -59,6 +70,9 @@ async def run(result: TriageResult, *, impact="?", comments=(), url="", attachme
     async def fake_fetch_attachments(_server, _bug):
         return list(attachments)
 
+    async def fake_fetch_history(_server, _bug):
+        return None if history is None else list(history)
+
     async def fake_triage(profile_urls):
         seen["profile_urls"] = profile_urls
         return result
@@ -71,6 +85,8 @@ async def run(result: TriageResult, *, impact="?", comments=(), url="", attachme
         fetch_bug=fake_fetch_bug,
         fetch_comments=fake_fetch_comments,
         fetch_attachments=fake_fetch_attachments,
+        fetch_history=fake_fetch_history,
+        run_id=run_id,
     )
     return findings, recorder, seen
 
@@ -201,3 +217,175 @@ async def test_pending_needinfo_is_rated_not_just_commented():
     assert f.write_mode == "full"
     assert r.actions[1]["params"]["changes"] == {"cf_performance_impact": "low"}
     assert "Existing rating" not in r.actions[0]["params"]["text"]
+
+
+RUN = "run-123"
+
+
+def slack(recorder):
+    msgs = [a for a in recorder.actions if a["type"] == "slack.post_message"]
+    assert len(msgs) <= 1
+    return msgs[0]["params"] if msgs else None
+
+
+async def test_held_run_posts_to_perf_triage():
+    f, r, _ = await run(triage(unestablished=["pages-affected"]), run_id=RUN)
+    assert not f.auto_apply
+    msg = slack(r)
+    assert msg["channel"] == "#perf-triage"
+    assert "Slow scrolling" in msg["text"]
+    assert "Held for review" in msg["text"]
+    assert "Rated low" in msg["text"]
+    assert "pages-affected" in msg["text"]
+    assert f"/runs/{RUN}" in msg["text"]
+    assert types(r)[-1] == "slack.post_message"
+
+
+async def test_held_disagreement_posts_to_perf_triage():
+    _, r, _ = await run(
+        triage(unestablished=["pages-affected"]), impact="medium", run_id=RUN
+    )
+    assert "Held for review" in slack(r)["text"]
+
+
+async def test_confident_run_posts_nothing():
+    _, r, _ = await run(triage(), run_id=RUN)
+    assert slack(r) is None
+
+
+async def test_unstable_agreement_posts_nothing():
+    # Nothing was recorded for the bug, so nothing waits on a person.
+    _, r, _ = await run(
+        triage(unestablished=["pages-affected"]), impact="low", run_id=RUN
+    )
+    assert r.actions == []
+
+
+async def test_failed_triage_posts_the_reason():
+    _, r, _ = await run(
+        triage(impact="none", score=0, comment="", failure_reason="no calculator"),
+        run_id=RUN,
+    )
+    assert types(r) == ["slack.post_message"]
+    msg = slack(r)["text"]
+    assert "Triage failed:* no calculator" in msg
+    assert f"/runs/{RUN}" in msg
+
+
+async def test_failed_bug_lookup_posts():
+    recorder = ActionsRecorder(artifacts_dir=Path(tempfile.mkdtemp()))
+
+    async def empty(_s, _b):
+        return {}
+
+    f = await run_perf_triage(
+        bug_id=BUG,
+        bugzilla_mcp_server={},
+        recorder=recorder,
+        triage=None,
+        fetch_bug=empty,
+        run_id=RUN,
+    )
+    assert f.skipped_reason == "bug lookup failed"
+    assert types(recorder) == ["slack.post_message"]
+    assert "bug lookup failed" in slack(recorder)["text"]
+
+
+LAYOUT = ComponentDecision(
+    action="move", name="Core :: Layout", basis="profile", verified=True
+)
+
+
+def update(recorder):
+    return next(a for a in recorder.actions if a["type"] == "bugzilla.update_bug")
+
+
+async def test_confident_run_moves_with_the_rating():
+    f, r, _ = await run(triage(component=LAYOUT))
+    assert f.auto_apply
+    assert update(r)["params"]["changes"]["component"] == "Layout"
+    comment = r.actions[0]["params"]["text"]
+    assert "Moved to Core :: Layout (filed in Core :: DOM: Core & HTML)" in comment
+    assert "Suggested component" not in comment
+
+
+async def test_held_run_carries_the_move_for_review():
+    f, r, _ = await run(triage(component=LAYOUT, unestablished=["pages-affected"]))
+    assert not f.auto_apply
+    assert update(r)["params"]["changes"]["component"] == "Layout"
+
+
+async def test_disagreement_on_a_rated_bug_moves_only_the_component():
+    _, r, _ = await run(triage(component=LAYOUT), impact="medium")
+    assert update(r)["params"]["changes"] == {"component": "Layout"}
+
+
+async def test_blocked_move_keeps_the_suggestion():
+    left_layout = [
+        {
+            "who": "person@example.com",
+            "changes": [
+                {
+                    "field_name": "component",
+                    "removed": "Layout",
+                    "added": "DOM: Core & HTML",
+                }
+            ],
+        }
+    ]
+    _, r, _ = await run(triage(component=LAYOUT), history=left_layout)
+    assert "component" not in update(r)["params"]["changes"]
+    assert "Suggested component: Core :: Layout" in r.actions[0]["params"]["text"]
+
+
+async def test_history_lookup_failure_does_not_move():
+    _, r, _ = await run(triage(component=LAYOUT), history=None)
+    assert "component" not in update(r)["params"]["changes"]
+
+
+async def test_agreement_with_a_move_comments_and_moves():
+    f, r, _ = await run(triage(component=LAYOUT), impact="low")
+    assert types(r) == ["bugzilla.add_comment", "bugzilla.update_bug"]
+    assert update(r)["params"]["changes"] == {"component": "Layout"}
+    text = r.actions[0]["params"]["text"]
+    assert "Moved to Core :: Layout" in text
+    assert "Existing rating: **low** · this triage: **low**" in text
+    assert f.skipped_reason is None
+
+
+async def test_agreement_with_a_blocked_move_stays_silent():
+    left_layout = [
+        {
+            "who": "person@example.com",
+            "changes": [
+                {
+                    "field_name": "component",
+                    "removed": "Layout",
+                    "added": "DOM: Core & HTML",
+                }
+            ],
+        }
+    ]
+    _, r, _ = await run(triage(component=LAYOUT), impact="low", history=left_layout)
+    assert r.actions == []
+
+
+async def test_disagreement_posts_to_perf_triage():
+    _, r, _ = await run(triage(), impact="medium", run_id=RUN)
+    msg = slack(r)["text"]
+    assert "Disagrees with the existing rating:* medium, this triage low" in msg
+    assert f"/runs/{RUN}" in msg
+
+
+async def test_held_disagreement_names_the_existing_rating_once():
+    _, r, _ = await run(
+        triage(unestablished=["pages-affected"]), impact="medium", run_id=RUN
+    )
+    msg = slack(r)["text"]
+    assert "Rated low (existing rating medium), not posted" in msg
+    assert "Disagrees" not in msg
+
+
+async def test_agreement_that_moves_posts_nothing():
+    _, r, _ = await run(triage(component=LAYOUT), impact="low", run_id=RUN)
+    assert slack(r) is None

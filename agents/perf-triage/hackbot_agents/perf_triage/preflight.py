@@ -17,7 +17,7 @@ from mcp import ClientSession
 from mcp.client.streamable_http import streamablehttp_client
 
 # `id` is required: `get_bugs` diffs requested against returned ids.
-BUG_FIELDS = "id,product,component,cf_performance_impact,keywords,url"
+BUG_FIELDS = "id,summary,creator,product,component,cf_performance_impact,keywords,url"
 
 WriteMode = Literal["full", "comment_only"]
 
@@ -127,3 +127,89 @@ async def fetch_attachments(server: McpServerConfig, bug_id: int) -> list[dict]:
             file=sys.stderr,
         )
         return []
+
+
+async def fetch_history(server: McpServerConfig, bug_id: int) -> list[dict] | None:
+    """The bug's change history through the broker; ``None`` on any failure.
+
+    ``None``, not ``[]``: an empty history would read as "nobody ever moved it"
+    and let a run move a bug a person placed.
+    """
+    try:
+        data = await _call(server, "get_bug_history", {"bug_id": bug_id})
+        history = data.get("history")
+        return (
+            [h for h in history if isinstance(h, dict)]
+            if isinstance(history, list)
+            else None
+        )
+    except Exception as e:
+        print(
+            f"[perf_triage] history lookup failed ({type(e).__name__}: {e})",
+            file=sys.stderr,
+        )
+        return None
+
+
+def _is_perf(component: str) -> bool:
+    """A perf triage component.
+
+    A move into one sends the bug to the perf team; it does not place it with an
+    engineering team.
+    """
+    return component == "Performance" or component.startswith("Performance:")
+
+
+def component_moves(bug: dict, history: list[dict]) -> list[tuple[str, str, str]]:
+    """Every component change as ``(who, from, to)``, components as `Product :: Component`.
+
+    Bugzilla logs product and component as separate changes, so the state before
+    each entry is rebuilt by walking back from the bug's current fields.
+    """
+    product, component = bug.get("product", ""), bug.get("component", "")
+    moves = []
+    for entry in reversed(history):
+        after = f"{product} :: {component}"
+        for change in entry.get("changes") or []:
+            if change.get("field_name") == "product":
+                product = change.get("removed", product)
+            elif change.get("field_name") == "component":
+                component = change.get("removed", component)
+        before = f"{product} :: {component}"
+        if before != after:
+            moves.append((entry.get("who", ""), before, after))
+    moves.reverse()
+    return moves
+
+
+def component_move(bug: dict, history: list[dict] | None, decision) -> str | None:
+    """The component to move the bug to, or None to leave it with a suggestion.
+
+    Moves only on the skill's verified move decision, within the bug's product
+    (a product change makes Bugzilla re-validate version and milestone), and never
+    when a person has already placed the bug:
+
+    - never back into a component the bug was moved out of;
+    - never when its latest move was by anyone but the reporter into a non-perf
+      component. Earlier stops count for nothing once the bug was routed on:
+      Untriaged -> Firefox :: General -> Performance is routing, not placement.
+    """
+    if history is None or decision is None:
+        return None
+    if decision.action != "move" or not decision.verified:
+        return None
+    product, sep, component = decision.name.partition(" :: ")
+    product, component = product.strip(), component.strip()
+    if not sep or not component or product != bug.get("product"):
+        return None
+    if component == bug.get("component"):
+        return None
+    target = f"{product} :: {component}"
+    moves = component_moves(bug, history)
+    if any(before == target for _, before, _ in moves):
+        return None
+    if moves:
+        who, _, after = moves[-1]
+        if who != bug.get("creator") and not _is_perf(after.partition(" :: ")[2]):
+            return None
+    return component
