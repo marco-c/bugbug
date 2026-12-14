@@ -37,6 +37,17 @@ def test_a_runnable_without_a_deployed_image_is_refused() -> None:
         batch.build_job(_spec("broker", "agent"), {"agent": "a@sha256:1"}, {}, {})
 
 
+def test_a_script_runnable_needs_no_image() -> None:
+    # It runs on the VM, before the containers: what opens /dev/kvm to them.
+    spec = _spec("agent")
+    script = {"displayName": "kvm", "script": {"text": "chmod 0666 /dev/kvm"}}
+    spec["taskGroups"][0]["taskSpec"]["runnables"].insert(0, script)
+    job = batch.build_job(spec, {"agent": "a@sha256:1"}, {"X": "1"}, {})
+    first, agent = job["taskGroups"][0]["taskSpec"]["runnables"]
+    assert first == script
+    assert agent["container"]["imageUri"] == "a@sha256:1"
+
+
 def test_the_run_time_comes_from_the_spec() -> None:
     assert batch.run_seconds(_spec("agent")) == 7200
 

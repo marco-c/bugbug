@@ -87,13 +87,16 @@ def build_job(
 ) -> dict[str, Any]:
     """Fill a runner's job spec in for one run.
 
-    Each runnable named after a container (``agent``, ``broker``) gets that
-    container's image; the ``agent`` one gets ``env`` on top of the shared
-    environment, which never reaches the broker.
+    Each container runnable is named after its container (``agent``,
+    ``broker``) and gets that container's image; the ``agent`` one gets ``env``
+    on top of the shared environment, which never reaches the broker. A script
+    runnable runs on the VM itself (to open /dev/kvm, say) and is left as is.
     """
     check_env(env)
     job = copy.deepcopy(spec)
     for runnable in job["taskGroups"][0]["taskSpec"]["runnables"]:
+        if "container" not in runnable:
+            continue
         name = runnable.get("displayName")
         if name not in images:
             raise ValueError(f"no image deployed for the {name!r} runnable")
