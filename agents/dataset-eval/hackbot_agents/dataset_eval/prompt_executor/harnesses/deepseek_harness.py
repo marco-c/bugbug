@@ -59,7 +59,7 @@ def patch(model: otari.Model, effort: str | None, tag: str) -> list[dict]:
                         "apiKeyEnv": otari.API_KEY_ENV,
                         "api": "openai-completions",
                         "baseURL": otari.api_url(),
-                        "headers": {"Otari-Tags": tag},
+                        "headers": otari.headers(tag),
                         # otari's chat completions take no `developer` role.
                         "compat": {"supportsDeveloperRole": False},
                         "models": [entry],

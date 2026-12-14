@@ -144,6 +144,18 @@ def new_tag() -> str:
     return f"{TAG}={uuid.uuid4()}"
 
 
+def headers(tag: str) -> dict[str, str]:
+    """A run's request headers; its conversation id keeps it on one provider's cache.
+
+    The id is ``hackbot-<hackbot run id>--<attempt uuid>``: one hackbot run makes
+    many attempts, each its own conversation.
+    """
+    run_id = os.environ.get("RUN_ID")
+    attempt = tag.partition("=")[2]
+    conversation = f"{run_id}--{attempt}" if run_id else attempt
+    return {"Otari-Tags": tag, "Otari-Conversation-Id": f"hackbot-{conversation}"}
+
+
 def usage_of(
     summary: dict, name: str
 ) -> tuple[dict[str, dict[str, int]], float | None]:

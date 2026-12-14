@@ -533,6 +533,7 @@ def test_oh_my_pi_events(tmp_path, monkeypatch):
     stored = {"deepinfra:qwen": {"input_tokens": 120, "cache_read_input_tokens": 180}}
     _fake_cli(tmp_path, monkeypatch, "omp", events, stored=(stored, 0.75))
 
+    monkeypatch.setenv("RUN_ID", "run1")
     run = Run(transcript=[{"role": "user", "content": "Do it."}])
     asyncio.run(OhMyPi().run("Do it.", tmp_path, "deepinfra:qwen", "high", run))
 
@@ -548,7 +549,10 @@ def test_oh_my_pi_events(tmp_path, monkeypatch):
     config = json.loads((tmp_path / ".omp" / "agent" / "models.yml").read_text())
     provider = config["providers"]["otari"]
     assert provider["baseUrl"] == "https://otari.test/api/v1"
-    assert provider["headers"]["Otari-Tags"].startswith("hackbot_attempt=")
+    tag = provider["headers"]["Otari-Tags"]
+    assert tag.startswith("hackbot_attempt=")
+    conversation = provider["headers"]["Otari-Conversation-Id"]
+    assert conversation == "hackbot-run1--" + tag.removeprefix("hackbot_attempt=")
     assert provider["models"][0]["contextWindow"] == 1000
     env = _env(tmp_path)
     assert "ANTHROPIC_API_KEY" not in env and env["OTARI_API_KEY"] == "k"
@@ -597,6 +601,9 @@ def test_opencode_events(tmp_path, monkeypatch):
     provider = config["provider"]["otari"]
     assert provider["options"]["baseURL"] == "https://otari.test/api/v1"
     assert provider["options"]["apiKey"] == "{env:OTARI_API_KEY}"
+    assert provider["options"]["headers"]["Otari-Conversation-Id"].startswith(
+        "hackbot-"
+    )
     assert provider["models"]["deepinfra:qwen"]["limit"] == {
         "context": 1000,
         "output": 100,

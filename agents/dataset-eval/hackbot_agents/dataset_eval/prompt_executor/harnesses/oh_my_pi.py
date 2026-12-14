@@ -56,7 +56,7 @@ def models_config(model: otari.Model, tag: str) -> dict:
                 "baseUrl": otari.api_url(),
                 "apiKey": otari.API_KEY_ENV,
                 "api": "openai-completions",
-                "headers": {"Otari-Tags": tag},
+                "headers": otari.headers(tag),
                 "models": [entry],
             }
         }

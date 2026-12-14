@@ -56,7 +56,7 @@ def config(model: otari.Model, tag: str, instructions: Path) -> dict:
                 "options": {
                     "baseURL": otari.api_url(),
                     "apiKey": f"{{env:{otari.API_KEY_ENV}}}",
-                    "headers": {"Otari-Tags": tag},
+                    "headers": otari.headers(tag),
                 },
                 "models": {
                     model.id: {"name": model.id, "reasoning": model.reasoning}

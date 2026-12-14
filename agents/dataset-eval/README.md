@@ -52,7 +52,8 @@ The open-model harnesses reach their models through an
 its cost come from otari. Pin a provider, e.g. `nebius:Qwen/Qwen3.8-27B`: with a
 catalog id such as `alibaba/qwen3.8-27b`, otari picks the provider per request
 and falls back between them, so requests can be served by different deployments
-at different prices.
+at different prices. Each attempt sends its own `Otari-Conversation-Id`, by which
+otari keeps a conversation on one provider, and so on that provider's prompt cache.
 
 The image's [`machrc`](machrc) stops a single-test `mach wpt` from waiting for
 someone to close the browser, which an unattended run would wait on until it
