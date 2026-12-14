@@ -414,6 +414,7 @@ async def test_detect_mention_accepts_group_member(monkeypatch):
         revision_id=42,
         bug_id=12345,
         anchor_phid="PHID-XACT-1",
+        author_phid="PHID-USER-authorized",
     )
     # Only this delivery's transactions are fetched, not the whole history.
     client.search_transactions.assert_awaited_once_with(
@@ -461,6 +462,7 @@ async def test_detect_mention_enriches_inline_anchor(monkeypatch):
         revision_id=42,
         bug_id=12345,
         anchor_phid="PHID-XACT-1",
+        author_phid="PHID-USER-authorized",
     )
 
 
@@ -668,6 +670,7 @@ _DETECTED = DetectedMention(
     revision_id=42,
     bug_id=12345,
     anchor_phid="PHID-XACT-1",
+    author_phid="PHID-USER-1",
 )
 
 
@@ -750,6 +753,12 @@ def test_route_triggers_run(client, phab_client, authorizer, monkeypatch):
         )
     ]
     assert fake_api.dedupe_keys == ["phab-txn:PHID-XACT-1"]
+    assert fake_api.identities == [
+        (
+            Source.phabricator,
+            Identity(provider=IdentityProvider.phabricator, id="PHID-USER-1"),
+        )
+    ]
 
 
 def test_route_keys_retry_same_but_later_submission_differently(client, monkeypatch):
@@ -817,7 +826,7 @@ def test_route_surfaces_trigger_failure(client, monkeypatch):
     )
 
     class _FailingClient:
-        async def trigger_run(self, agent_name, inputs, *, dedupe_key=None):
+        async def trigger_run(self, agent_name, inputs, **kwargs):
             raise RuntimeError("conduit down")
 
     app.dependency_overrides[get_hackbot_client] = lambda: _FailingClient()

@@ -187,6 +187,10 @@ async def phabricator_webhook(
             "comment": detected.comment,
         },
         dedupe_key=f"phab-txn:{detected.anchor_phid}",
+        source=Source.phabricator,
+        identity=Identity(
+            provider=IdentityProvider.phabricator, id=detected.author_phid
+        ),
     )
     if not run.is_new:
         log.info(

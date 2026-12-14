@@ -59,6 +59,7 @@ class DetectedMention(NamedTuple):
     bug_id: int
     # Identifies the submission across webhook retries.
     anchor_phid: str
+    author_phid: str
 
 
 def triggering_transaction_phids(payload: dict) -> list[str]:
@@ -247,4 +248,6 @@ async def detect_mention_and_revision(
         revision_id=revision_id,
         bug_id=bug_id,
         anchor_phid=anchor_transaction_phid(authorized_mentions),
+        # One delivery is one edit, so all its comments have the same author.
+        author_phid=authorized_mentions[0].author_phid,
     )
