@@ -129,14 +129,11 @@ def _fake_conduit(
             return self._payload
 
     class _FakeAsyncClient:
-        def __init__(self, timeout=None):
+        def __init__(self, **kwargs):
             pass
 
-        async def __aenter__(self):
-            return self
-
-        async def __aexit__(self, *exc):
-            return False
+        async def aclose(self):
+            pass
 
         async def post(self, url, data=None):
             method = url.rsplit("/", 1)[-1]

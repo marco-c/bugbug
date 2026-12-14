@@ -10,10 +10,14 @@ Config is injected: pass a :class:`PhabricatorSettings`, or let the client load
 one from the environment (via ``PhabricatorSettings.from_env``) when none is
 provided. The API is asynchronous — both consumers run in an event loop, so the
 client is async-native rather than sync-with-threadpool.
+
+The client reuses one connection pool across requests. Close it when done,
+either with ``async with`` or by calling :meth:`PhabricatorClient.close`.
 """
 
 import json
-from typing import Any
+from types import TracebackType
+from typing import Any, Self
 
 import httpx
 
@@ -77,6 +81,26 @@ def _select_full_commit(ref: str, result: dict) -> str:
 class PhabricatorClient:
     def __init__(self, settings: PhabricatorSettings | None = None) -> None:
         self.settings = settings or PhabricatorSettings.from_env()
+        headers = {}
+        if self.settings.edge_key:
+            headers["Mozilla-Edge-Key"] = self.settings.edge_key
+        self._http = httpx.AsyncClient(
+            headers=headers, timeout=self.settings.timeout_seconds
+        )
+
+    async def close(self) -> None:
+        await self._http.aclose()
+
+    async def __aenter__(self) -> Self:
+        return self
+
+    async def __aexit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc: BaseException | None,
+        tb: TracebackType | None,
+    ) -> None:
+        await self.close()
 
     @property
     def base_url(self) -> str:
@@ -98,13 +122,10 @@ class PhabricatorClient:
         credentials the request is made with.
         """
         payload = {**params, "__conduit__": {"token": self.settings.api_key}}
-        async with httpx.AsyncClient(timeout=self.settings.timeout_seconds) as client:
-            if self.settings.edge_key:
-                client.headers["Mozilla-Edge-Key"] = self.settings.edge_key
-            response = await client.post(
-                f"{self.base_url}/api/{method}",
-                data={"params": json.dumps(payload), "output": "json"},
-            )
+        response = await self._http.post(
+            f"{self.base_url}/api/{method}",
+            data={"params": json.dumps(payload), "output": "json"},
+        )
         response.raise_for_status()
         return response.json()
 

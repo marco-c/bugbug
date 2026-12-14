@@ -10,9 +10,11 @@ dispatch retry behavior.
 import hashlib
 import hmac
 import json
+from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import pytest
+from app import main
 from app.auth import verify_phabricator_signature
 from app.bugzilla_webhook import detect_needinfo_request
 from app.config import settings
@@ -626,6 +628,29 @@ def client(monkeypatch, authorizer, bugzilla_authorizer, phab_client, db):
         yield TestClient(app)
     finally:
         app.dependency_overrides.clear()
+
+
+class _ClosableClient:
+    def __init__(self, *args, **kwargs):
+        self.closed = False
+
+    async def close(self):
+        self.closed = True
+
+
+async def test_app_shares_one_phabricator_client_and_closes_it(monkeypatch):
+    monkeypatch.setattr(main, "init_db", AsyncMock())
+    monkeypatch.setattr(main, "close_db", AsyncMock())
+    monkeypatch.setattr(main, "HackbotClient", _ClosableClient)
+    monkeypatch.setattr(main, "PhabricatorClient", _ClosableClient)
+
+    async with main.lifespan(app) as state:
+        phabricator_client = state["phabricator_client"]
+        request = SimpleNamespace(state=SimpleNamespace(**state))
+        assert webhooks.get_phabricator_client(request) is phabricator_client
+        assert not phabricator_client.closed
+
+    assert phabricator_client.closed
 
 
 _DETECTED = DetectedMention(

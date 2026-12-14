@@ -88,14 +88,11 @@ def test_substitutes_the_proxys_own_conduit_token(monkeypatch):
     captured: dict = {}
 
     class _FakeAsyncClient:
-        def __init__(self, timeout=None):
+        def __init__(self, **kwargs):
             pass
 
-        async def __aenter__(self):
-            return self
-
-        async def __aexit__(self, *exc):
-            return False
+        async def aclose(self):
+            pass
 
         async def post(self, url, data=None):
             captured["url"] = url

@@ -83,6 +83,7 @@ def build_app(inputs: BrokerInputs) -> Starlette:
     async def lifespan(app):
         async with (
             bugzilla_client,
+            phabricator_client,
             bugzilla_manager.run(),
             phabricator_manager.run(),
         ):

@@ -654,7 +654,7 @@ async def test_apply_all_pending_always_applies(monkeypatch):
 async def test_actions_on_one_revision_apply_as_one_edit(monkeypatch):
     calls = []
 
-    async def fake_conduit(method, **payload):
+    async def fake_conduit(client, method, **payload):
         calls.append((method, payload))
         return {"object": {"id": 42}}
 

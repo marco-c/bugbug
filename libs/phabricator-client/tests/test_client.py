@@ -33,17 +33,16 @@ def _client(api_key: str = VALID_TOKEN, **kwargs) -> PhabricatorClient:
 
 def _capture_post(monkeypatch, payload: dict) -> dict:
     """Stub httpx.AsyncClient to return `payload`; return a dict capturing the call."""
-    captured: dict = {}
+    captured: dict = {"clients": []}
 
     class _FakeAsyncClient:
-        def __init__(self, timeout=None):
-            captured["timeout"] = timeout
+        def __init__(self, **kwargs):
+            captured.update(kwargs)
+            captured["clients"].append(self)
+            self.closed = False
 
-        async def __aenter__(self):
-            return self
-
-        async def __aexit__(self, *exc):
-            return False
+        async def aclose(self):
+            self.closed = True
 
         async def post(self, url, data=None):
             captured["url"] = url
@@ -189,7 +188,7 @@ async def test_search_revisions_skips_the_call_when_nothing_to_look_up(monkeypat
     captured = _capture_post(monkeypatch, {"result": {"data": []}})
 
     assert await _client().search_revisions([]) == []
-    assert captured == {}
+    assert "url" not in captured
 
 
 async def test_search_users_maps_phids_to_names(monkeypatch):
@@ -222,7 +221,7 @@ async def test_search_users_drops_non_user_phids(monkeypatch):
 async def test_search_users_skips_call_when_nothing_to_resolve(monkeypatch):
     captured = _capture_post(monkeypatch, {"result": {"data": []}})
     assert await _client().search_users(["PHID-PROJ-1", None, ""]) == {}
-    assert captured == {}  # no request was made
+    assert "url" not in captured  # no request was made
 
 
 async def test_get_project_members(monkeypatch):
@@ -343,7 +342,7 @@ async def test_resolve_commit_returns_full_hash_without_call(monkeypatch):
     full = "9f2e8c25f0b40fdce8d2f2ca40281e8711815a6d"
     captured = _capture_post(monkeypatch, {"result": {}})
     assert await _client().resolve_commit(full) == full
-    assert captured == {}  # no request was made
+    assert "url" not in captured  # no request was made
 
 
 async def test_resolve_commit_expands_abbreviated_hash(monkeypatch):
@@ -503,6 +502,48 @@ async def test_custom_timeout_is_passed(monkeypatch):
     captured = _capture_post(monkeypatch, {"result": {}})
     await _client(timeout_seconds=5).conduit_request("some.method")
     assert captured["timeout"] == 5
+
+
+async def test_edge_key_is_sent_when_configured(monkeypatch):
+    captured = _capture_post(monkeypatch, {"result": {}})
+    await _client(edge_key="edge-secret").conduit_request("some.method")
+    assert captured["headers"] == {"Mozilla-Edge-Key": "edge-secret"}
+
+
+async def test_no_edge_key_header_by_default(monkeypatch):
+    captured = _capture_post(monkeypatch, {"result": {}})
+    await _client().conduit_request("some.method")
+    assert captured["headers"] == {}
+
+
+async def test_requests_share_one_http_client(monkeypatch):
+    captured = _capture_post(monkeypatch, {"result": {}})
+    client = _client()
+
+    await client.conduit_request("some.method")
+    await client.conduit_request("other.method")
+
+    assert len(captured["clients"]) == 1
+
+
+async def test_context_manager_closes_http_client(monkeypatch):
+    captured = _capture_post(monkeypatch, {"result": {}})
+
+    async with _client() as client:
+        assert isinstance(client, PhabricatorClient)
+        await client.conduit_request("some.method")
+        assert not captured["clients"][0].closed
+
+    assert captured["clients"][0].closed
+
+
+async def test_close_closes_http_client(monkeypatch):
+    captured = _capture_post(monkeypatch, {"result": {}})
+    client = _client()
+
+    await client.close()
+
+    assert captured["clients"][0].closed
 
 
 def test_defaults_from_env_when_no_settings(monkeypatch):

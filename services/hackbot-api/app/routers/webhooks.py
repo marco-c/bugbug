@@ -50,9 +50,9 @@ log = logging.getLogger(__name__)
 router = APIRouter(prefix="/webhooks")
 
 
-def get_phabricator_client() -> PhabricatorClient:
-    """Dependency: a Conduit client built from the service's Phabricator config."""
-    return PhabricatorClient(settings.phabricator)
+def get_phabricator_client(request: Request) -> PhabricatorClient:
+    """Dependency: the app-scoped Conduit client, closed when the app shuts down."""
+    return request.state.phabricator_client
 
 
 def get_slack_handler(request: Request) -> AsyncSlackRequestHandler:

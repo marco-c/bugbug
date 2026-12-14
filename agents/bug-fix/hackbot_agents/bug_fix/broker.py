@@ -84,7 +84,12 @@ def build_app(inputs: BrokerInputs) -> Starlette:
 
     @asynccontextmanager
     async def lifespan(app):
-        async with client, bugzilla_manager.run(), phabricator_manager.run():
+        async with (
+            client,
+            phabricator_client,
+            bugzilla_manager.run(),
+            phabricator_manager.run(),
+        ):
             log.info(
                 "broker ready on %s:%d (bugzilla + phabricator read-only, "
                 "phabricator conduit proxy)",

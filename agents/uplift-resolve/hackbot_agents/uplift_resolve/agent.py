@@ -158,9 +158,8 @@ async def run_uplift(
     scratch_out.mkdir(parents=True, exist_ok=True)
 
     # Materialize the diffs first, so the prompt names the paths they landed at.
-    fetched = await fetch_source_diffs(
-        build_phabricator_client(broker_url), sources, scratch_out
-    )
+    async with build_phabricator_client(broker_url) as phabricator_client:
+        fetched = await fetch_source_diffs(phabricator_client, sources, scratch_out)
     await fetch_source_commits(source_repo, sources, fetched)
     user_prompt = build_user_prompt(
         target_branch=target_branch,
