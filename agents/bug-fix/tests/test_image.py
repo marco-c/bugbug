@@ -64,11 +64,12 @@ pytestmark = pytest.mark.skipif(
 HOME = Path("/home/agent")
 WORKSPACE_VOLUME = "bug-fix-image-test-workspace"
 SRC = Path("/workspace/firefox")
+MOZBUILD = Path("/workspace/.mozbuild")
 PYTEST_VERSION = "9.1.0"
 
 # Where bootstrap puts minidump-stackwalk, and a release to stand in for it in the
 # tests that don't bootstrap.
-MDSW_DIR = HOME / ".mozbuild" / "minidump-stackwalk"
+MDSW_DIR = MOZBUILD / "minidump-stackwalk"
 MDSW_URL = (
     "https://github.com/rust-minidump/rust-minidump/releases/download/v0.27.0/"
     "minidump-stackwalk-x86_64-unknown-linux-gnu.tar.xz"
@@ -181,6 +182,11 @@ def test_runs_unprivileged_with_writable_workspace():
     assert sh("whoami").strip() == "agent"
     Path("/workspace/probe").touch()
     Path("/workspace/probe").unlink()
+
+
+def test_toolchain_caches_on_workspace():
+    assert os.environ["MOZBUILD_STATE_PATH"] == str(MOZBUILD)
+    assert os.environ["GRADLE_USER_HOME"] == "/workspace/.gradle"
 
 
 def test_x_display_accepts_clients():
@@ -1053,8 +1059,7 @@ def test_artifact_build_and_tests(bootstrapped_checkout, tmp_path):
     configure = mach("configure", timeout=1800)
     assert f"checking for rustc... {HOME}/.cargo/bin/rustc" in configure
     assert (
-        f"checking for the target C compiler... {HOME}/.mozbuild/clang/bin/clang"
-        in configure
+        f"checking for the target C compiler... {MOZBUILD}/clang/bin/clang" in configure
     )
 
     # Running tests needs a build; an artifact one is quick.
@@ -1307,7 +1312,9 @@ if not INSIDE:
             arg for name, value in env.items() for arg in ("-e", f"{name}={value}")
         ]
         # The image's Python has no pip; install pytest with the system one.
+        # Bootstrap's state is in the shared volume too: start each run without it.
         command = (
+            "rm -rf /workspace/.mozbuild /workspace/.gradle && "
             "/usr/local/bin/python3 -m pip install --quiet --disable-pip-version-check "
             f"--target /tmp/pydeps pytest=={PYTEST_VERSION} && cd /tmp && "
             "PYTHONPATH=/tmp/pydeps python -m pytest -s -v -rs -p no:cacheprovider "

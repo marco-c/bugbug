@@ -35,8 +35,8 @@ FROM base AS agent
 
 # The agent both builds Firefox and runs it, so it needs the build prerequisites
 # plus the browser's runtime libraries. `mach bootstrap` installs the *build*
-# toolchain into ~/.mozbuild, but runs unprivileged here, so it cannot install
-# these system packages itself.
+# toolchain into $MOZBUILD_STATE_PATH, but runs unprivileged here, so it cannot
+# install these system packages itself.
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
         # ./mach needs mercurial for its vcs checks even on a git checkout.
@@ -108,16 +108,21 @@ ENV DISPLAY=:99
 ENV XDG_RUNTIME_DIR=/tmp/runtime-agent
 ENV DBUS_SESSION_BUS_ADDRESS=unix:path=/tmp/runtime-agent/bus
 
+# Keep bootstrap's toolchain and Gradle's caches on the /workspace disk, not in
+# memory with the rest of the container's files.
+ENV MOZBUILD_STATE_PATH=/workspace/.mozbuild
+ENV GRADLE_USER_HOME=/workspace/.gradle
+
 # `mach bootstrap` installs the toolchain here at runtime; put it on PATH so the
 # agent's own `./mach build` (and the build_firefox tool) find rustc/clang,
 # evaluate_testcase finds minidump-stackwalk to symbolize crashes, and the
-# agent's shell finds node, samply and the developer tools (in ~/.mozbuild/bin,
+# agent's shell finds node, samply and the developer tools (in its bin,
 # like the profiler-cli the tree's skills analyze profiles with).
-ENV PATH="/home/agent/.mozbuild/bin:/home/agent/.cargo/bin:/home/agent/.mozbuild/clang/bin:/home/agent/.mozbuild/minidump-stackwalk:/home/agent/.mozbuild/node/bin:/home/agent/.mozbuild/samply:${PATH}"
+ENV PATH="${MOZBUILD_STATE_PATH}/bin:/home/agent/.cargo/bin:${MOZBUILD_STATE_PATH}/clang/bin:${MOZBUILD_STATE_PATH}/minidump-stackwalk:${MOZBUILD_STATE_PATH}/node/bin:${MOZBUILD_STATE_PATH}/samply:${PATH}"
 # Likewise for Android, once bootstrapped for it: java, adb, aapt2, apksigner,
 # apkanalyzer, lint, sdkmanager. bootstrap_firefox links the versioned
 # directories they are in as `current`/`latest`.
-ENV PATH="${PATH}:/home/agent/.mozbuild/jdk/current/bin:/home/agent/.mozbuild/android-sdk-linux/platform-tools:/home/agent/.mozbuild/android-sdk-linux/build-tools/latest:/home/agent/.mozbuild/android-sdk-linux/cmdline-tools/latest/bin"
+ENV PATH="${PATH}:${MOZBUILD_STATE_PATH}/jdk/current/bin:${MOZBUILD_STATE_PATH}/android-sdk-linux/platform-tools:${MOZBUILD_STATE_PATH}/android-sdk-linux/build-tools/latest:${MOZBUILD_STATE_PATH}/android-sdk-linux/cmdline-tools/latest/bin"
 
 # Last, as it changes with any Python change: the layers above (system
 # packages, mostly) stay cached across those.
