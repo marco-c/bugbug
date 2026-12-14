@@ -14,7 +14,7 @@ from fastapi import (
     Response,
     status,
 )
-from hackbot_client import HackbotClient
+from hackbot_client import HackbotClient, Identity, IdentityProvider, Source
 from phabricator_client import PhabricatorClient
 from slack_bolt.adapter.fastapi.async_handler import AsyncSlackRequestHandler
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -354,6 +354,12 @@ async def _trigger_github_mention(
             "comment": mention.comment,
         },
         dedupe_key=mention.dedupe_key,
+        source=Source.github,
+        identity=Identity(
+            provider=IdentityProvider.github,
+            id=str(mention.sender["id"]),
+            nick=mention.sender["login"],
+        ),
     )
     if not run.is_new:
         log.info(
