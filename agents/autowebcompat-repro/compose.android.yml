@@ -4,7 +4,7 @@ services:
   autowebcompat-repro-agent:
     platform: linux/amd64
     build:
-      target: android-agent
+      target: agent
     devices:
       - /dev/kvm:/dev/kvm
     group_add:

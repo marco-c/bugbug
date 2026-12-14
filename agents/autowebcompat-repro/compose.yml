@@ -14,7 +14,7 @@ services:
     build:
       context: ../..
       dockerfile: agents/autowebcompat-repro/Dockerfile
-      target: agent
+      target: desktop
     environment:
       - RUN_ID
       - BUG_DATA

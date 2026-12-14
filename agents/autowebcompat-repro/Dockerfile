@@ -26,7 +26,7 @@ ENV PYTHONUNBUFFERED=1
 ENV PYTHONDONTWRITEBYTECODE=1
 ENV PATH="/opt/venv/bin:$PATH"
 
-FROM base AS agent
+FROM base AS desktop
 
 # The agent needs Node.js + npm to run the DevTools MCP servers (npm packages;
 # the python base ships neither) and the shared libraries the browsers require
@@ -80,7 +80,7 @@ COPY --from=builder /opt/venv /opt/venv
 
 CMD ["python", "-m", "hackbot_agents.autowebcompat_repro"]
 
-FROM agent AS android-base
+FROM desktop AS android-base
 
 USER root
 
@@ -110,7 +110,7 @@ RUN apt-get update \
 COPY libs/autowebcompat-tools/setup-android-sdk.sh /tmp/setup-android-sdk.sh
 RUN sh /tmp/setup-android-sdk.sh && rm /tmp/setup-android-sdk.sh
 
-FROM android-base AS android-agent
+FROM android-base AS agent
 
 # Java and the SDK command-line tools are only needed to prepare the AVD.
 COPY --from=android-sdk /opt/android-sdk/platform-tools /opt/android-sdk/platform-tools
