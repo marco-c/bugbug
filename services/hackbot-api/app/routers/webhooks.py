@@ -244,6 +244,13 @@ async def bugzilla_webhook(
             "comment": detected.comment,
         },
         dedupe_key=f"ni{detected.flag_id}",
+        source=Source.bugzilla,
+        identity=Identity(
+            provider=IdentityProvider.bugzilla,
+            id=str(detected.user_id),
+            name=detected.user_real_name,
+            email=detected.user_login,
+        ),
     )
     if not run.is_new:
         log.info(

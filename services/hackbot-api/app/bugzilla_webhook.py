@@ -13,7 +13,9 @@ class BugzillaNeedinfoEvent:
     bug_id: int
     flag_id: int
     comment: str
+    user_id: int
     user_login: str
+    user_real_name: str | None
 
 
 def detect_needinfo_request(
@@ -84,6 +86,13 @@ def detect_needinfo_request(
         "A needinfo may be requested without a comment, so use the surrounding "
         "bug context if none exists."
     )
+    # Bugzilla sends an empty real_name for users who have not set one.
+    real_name = event["user"]["real_name"] or None
     return BugzillaNeedinfoEvent(
-        bug_id=bug_id, flag_id=flag_id, comment=comment, user_login=actor_login
+        bug_id=bug_id,
+        flag_id=flag_id,
+        comment=comment,
+        user_id=event["user"]["id"],
+        user_login=actor_login,
+        user_real_name=real_name,
     )
