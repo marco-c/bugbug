@@ -774,7 +774,7 @@ def combine_screenshots(paths: list[Path], labels: list[str]) -> bytes:
     )
     draw = ImageDraw.Draw(combined)
     x = 0
-    for image, label in zip(images, labels):
+    for image, label in zip(images, labels, strict=True):
         draw.text((x + image.width // 2, header // 2), label, "black", font, "mm")
         combined.paste(image, (x, header))
         x += image.width + gap
