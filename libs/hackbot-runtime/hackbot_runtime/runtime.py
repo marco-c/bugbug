@@ -125,7 +125,7 @@ def _resolve_config(entrypoint: Callable, config: ConfigArg) -> HackbotConfig:
         parsed = config
     else:
         path = config if isinstance(config, Path) else _discover_config_path(entrypoint)
-        parsed = load_config(path) if path else HackbotConfig()
+        parsed = load_config(path) if path else HackbotConfig.empty()
     parsed.agent_name = resolve_agent_name(entrypoint)
     return parsed
 
@@ -218,11 +218,11 @@ def wait_for_broker(
 
     On Cloud Run the agent only starts once the broker listens. Cloud Batch
     starts the agent right after the broker, without waiting for it to be
-    ready. Without a broker there is nothing to wait for.
+    ready.
     """
     url = url if url is not None else os.environ.get("BROKER_URL")
     if not url:
-        return
+        raise RuntimeError("BROKER_URL is not set")
     parsed = urlsplit(url)
     host = parsed.hostname or "localhost"
     port = parsed.port or (443 if parsed.scheme == "https" else 80)
@@ -248,7 +248,8 @@ def run(entrypoint: AgentMain, config: ConfigArg = None) -> NoReturn:
     sentry_sdk.set_tag("run_id", ctx.run_id)
 
     try:
-        wait_for_broker()
+        if ctx.config.has_broker:
+            wait_for_broker()
         with _configure_auth():
             if ctx.parent_run_id:
                 ctx.fetch_parent_artifacts()
@@ -270,7 +271,8 @@ def run_async(entrypoint: AsyncAgentMain, config: ConfigArg = None) -> NoReturn:
     sentry_sdk.set_tag("run_id", ctx.run_id)
 
     try:
-        wait_for_broker()
+        if ctx.config.has_broker:
+            wait_for_broker()
         with _configure_auth():
             if ctx.parent_run_id:
                 ctx.fetch_parent_artifacts()

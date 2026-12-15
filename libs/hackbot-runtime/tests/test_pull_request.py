@@ -11,7 +11,7 @@ from typing import NamedTuple
 
 import pytest
 from hackbot_runtime import HackbotContext, checkout_pull_request, pull_request
-from hackbot_runtime.config import HackbotConfig, SourceConfig
+from hackbot_runtime.config import DeployConfig, HackbotConfig, SourceConfig
 from hackbot_runtime.source import ensure_source_repo
 
 PR = 1
@@ -108,9 +108,10 @@ def _origin(
 def _ctx(tmp_path: Path, origin: _Origin) -> HackbotContext:
     ctx = HackbotContext(run_id="local-test", artifacts_dir=tmp_path / "artifacts")
     ctx._config = HackbotConfig(
+        deploy=DeployConfig(runner=[]),
         source=SourceConfig(
             repo_url=origin.path.as_uri(), checkout_path=tmp_path / "checkout"
-        )
+        ),
     )
     return ctx
 

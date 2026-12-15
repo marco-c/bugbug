@@ -98,7 +98,7 @@ class HackbotContext(BaseSettings):
 
     # Capability declarations from hackbot.toml (not env); attached after
     # construction via from_config()/from_config_obj().
-    _config: HackbotConfig = PrivateAttr(default_factory=HackbotConfig)
+    _config: HackbotConfig = PrivateAttr(default_factory=HackbotConfig.empty)
     # The commit the source checkout started from, recorded when source_repo is
     # prepared. Stays None for agents that never touch source, which is how
     # publish_changes() knows there are no changes to collect.

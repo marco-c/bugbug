@@ -6,7 +6,14 @@ from pathlib import Path
 import pytest
 from hackbot_runtime import HackbotContext
 from hackbot_runtime.changes import ChangeSet
-from hackbot_runtime.config import FirefoxConfig, HackbotConfig, SourceConfig
+from hackbot_runtime.config import (
+    DeployConfig,
+    FirefoxConfig,
+    HackbotConfig,
+    SourceConfig,
+)
+
+NO_RUNNERS = DeployConfig(runner=[])
 
 
 def _hb(tmp_path, config: HackbotConfig) -> HackbotContext:
@@ -16,20 +23,22 @@ def _hb(tmp_path, config: HackbotConfig) -> HackbotContext:
 
 
 async def test_source_repo_without_declaration_raises(tmp_path):
-    hb = _hb(tmp_path, HackbotConfig())
+    hb = _hb(tmp_path, HackbotConfig.empty())
     with pytest.raises(RuntimeError, match="\\[source\\]"):
         await hb.prepare_repo()
 
 
 def test_firefox_without_declaration_raises(tmp_path):
-    hb = _hb(tmp_path, HackbotConfig())
+    hb = _hb(tmp_path, HackbotConfig.empty())
     with pytest.raises(RuntimeError, match="\\[firefox\\]"):
         _ = hb.firefox
 
 
 def test_firefox_disabled_raises(tmp_path):
     cfg = HackbotConfig(
-        source=SourceConfig(repo_url="x"), firefox=FirefoxConfig(enabled=False)
+        deploy=NO_RUNNERS,
+        source=SourceConfig(repo_url="x"),
+        firefox=FirefoxConfig(enabled=False),
     )
     hb = _hb(tmp_path, cfg)
     with pytest.raises(RuntimeError, match="\\[firefox\\]"):
@@ -49,10 +58,11 @@ async def test_source_repo_prepares_and_honors_env_override(tmp_path, monkeypatc
     monkeypatch.delenv("SOURCE_REF", raising=False)
 
     cfg = HackbotConfig(
+        deploy=NO_RUNNERS,
         source=SourceConfig(
             repo_url="https://example.com/r.git",
             checkout_path=Path("/from/toml"),
-        )
+        ),
     )
     hb = _hb(tmp_path, cfg)
 
@@ -73,7 +83,8 @@ async def test_source_repo_honors_source_ref_env(tmp_path, monkeypatch):
     monkeypatch.setenv("SOURCE_REF", "deadbeef")
 
     cfg = HackbotConfig(
-        source=SourceConfig(repo_url="r", checkout_path=Path("/from/toml"))
+        deploy=NO_RUNNERS,
+        source=SourceConfig(repo_url="r", checkout_path=Path("/from/toml")),
     )
     hb = _hb(tmp_path, cfg)
 
@@ -87,7 +98,8 @@ async def test_source_repo_uses_toml_path_without_env(tmp_path, monkeypatch):
         "hackbot_runtime.context.ensure_source_repo", lambda *a, **k: None
     )
     cfg = HackbotConfig(
-        source=SourceConfig(repo_url="r", checkout_path=Path("/from/toml"))
+        deploy=NO_RUNNERS,
+        source=SourceConfig(repo_url="r", checkout_path=Path("/from/toml")),
     )
     hb = _hb(tmp_path, cfg)
     assert await hb.prepare_repo() == Path("/from/toml")
@@ -100,7 +112,9 @@ async def test_prepare_repo_explicit_ref_overrides_env(tmp_path, monkeypatch):
         lambda path, repo_url, ref=None, depth=None: refs.append(ref),
     )
     monkeypatch.setenv("SOURCE_REF", "from-env")
-    cfg = HackbotConfig(source=SourceConfig(repo_url="r", checkout_path=Path("/x")))
+    cfg = HackbotConfig(
+        deploy=NO_RUNNERS, source=SourceConfig(repo_url="r", checkout_path=Path("/x"))
+    )
     hb = _hb(tmp_path, cfg)
 
     # An explicit ref (e.g. a revision's base commit) wins over SOURCE_REF, and
@@ -114,7 +128,9 @@ async def test_prepare_repo_conflicting_ref_raises(tmp_path, monkeypatch):
     monkeypatch.setattr(
         "hackbot_runtime.context.ensure_source_repo", lambda *a, **k: None
     )
-    cfg = HackbotConfig(source=SourceConfig(repo_url="r", checkout_path=Path("/x")))
+    cfg = HackbotConfig(
+        deploy=NO_RUNNERS, source=SourceConfig(repo_url="r", checkout_path=Path("/x"))
+    )
     hb = _hb(tmp_path, cfg)
 
     await hb.prepare_repo()  # prepares at the default ref first
@@ -136,7 +152,9 @@ async def test_checkout_moves_the_base_the_diff_is_taken_against(tmp_path, monke
     monkeypatch.setattr(
         "hackbot_runtime.context.changes.base_commit", lambda path: next(heads)
     )
-    cfg = HackbotConfig(source=SourceConfig(repo_url="r", checkout_path=Path("/x")))
+    cfg = HackbotConfig(
+        deploy=NO_RUNNERS, source=SourceConfig(repo_url="r", checkout_path=Path("/x"))
+    )
     hb = _hb(tmp_path, cfg)
     await hb.prepare_repo()
     assert hb._source_base == "headcommit"
@@ -148,7 +166,7 @@ async def test_checkout_moves_the_base_the_diff_is_taken_against(tmp_path, monke
 
 
 def test_checkout_needs_a_prepared_repo(tmp_path):
-    hb = _hb(tmp_path, HackbotConfig())
+    hb = _hb(tmp_path, HackbotConfig.empty())
     with pytest.raises(RuntimeError, match="not prepared"):
         hb.checkout("earlier")
 
@@ -164,7 +182,7 @@ def test_runner_comes_from_hackbot_runner(monkeypatch):
 
 
 def test_results_plumbing(tmp_path):
-    hb = _hb(tmp_path, HackbotConfig())
+    hb = _hb(tmp_path, HackbotConfig.empty())
 
     assert hb.run_id == "local-test"
 
@@ -185,7 +203,9 @@ def _hb_with_source(tmp_path, monkeypatch):
     Sets a recorded source base and mocks changes.collect so
     publish_changes() runs its body.
     """
-    cfg = HackbotConfig(source=SourceConfig(repo_url="https://example.com/r.git"))
+    cfg = HackbotConfig(
+        deploy=NO_RUNNERS, source=SourceConfig(repo_url="https://example.com/r.git")
+    )
     hb = _hb(tmp_path, cfg)
     hb._source_base = hb._published_base = "basecommit"
     # prepare_repo would normally clone and set this; publish_changes only reads
@@ -376,7 +396,7 @@ def test_publish_changes_skips_phabricator_diff_without_action(tmp_path, monkeyp
 
 
 def test_source_changed_is_false_for_an_agent_that_touched_no_source(tmp_path):
-    hb = _hb(tmp_path, HackbotConfig())
+    hb = _hb(tmp_path, HackbotConfig.empty())
     assert hb.source_changed is False
 
 
@@ -405,7 +425,7 @@ def test_source_changed_is_false_when_the_agent_changed_nothing(tmp_path, monkey
 
 
 def test_a_run_without_a_parent_has_no_parent_artifacts(tmp_path):
-    hb = _hb(tmp_path, HackbotConfig())
+    hb = _hb(tmp_path, HackbotConfig.empty())
     with pytest.raises(RuntimeError, match="not started by another run"):
         _ = hb.parent_artifacts_dir
 

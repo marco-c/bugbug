@@ -95,8 +95,9 @@ and labels. It refuses a run with an input over 100 KiB: each variable becomes a
 and a 4 MB one left the job in SCHEDULED indefinitely). It matches notifications to runs by
 job id, since their `JobName` uses the project number.
 
-The agent waits for the broker to come up, since Batch starts the next runnable without
-waiting for the background one to be ready (about 2 seconds in the spike).
+An agent whose `hackbot.toml` declares a broker waits for it to come up, since Batch starts
+the next runnable without waiting for the background one to be ready (about 2 seconds in
+the spike).
 
 Timing: about 2.5 to 3 minutes from submitting the job to the agent running, mostly VM boot
 and the image pull (64 seconds for a 5.2 GB image). The Android emulator then boots in

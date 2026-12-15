@@ -163,7 +163,9 @@ def _dummy_entry(ctx):  # stand-in entrypoint for discovery tests
 
 
 def test_config_auto_discovered_from_cwd(tmp_path, monkeypatch):
-    (tmp_path / "hackbot.toml").write_text('[source]\nrepo_url = "https://x/y.git"\n')
+    (tmp_path / "hackbot.toml").write_text(
+        '[source]\nrepo_url = "https://x/y.git"\n\n[[deploy.runner]]\nname = "default"\n'
+    )
     monkeypatch.chdir(tmp_path)
 
     assert _discover_config_path(_dummy_entry) == tmp_path / "hackbot.toml"
@@ -365,14 +367,11 @@ class _Connection:
         return False
 
 
-def test_wait_for_broker_does_nothing_without_a_broker(monkeypatch):
+def test_wait_for_broker_needs_its_url(monkeypatch):
     monkeypatch.delenv("BROKER_URL", raising=False)
 
-    def connect(*args, **kwargs):
-        raise AssertionError("connected without a broker")
-
-    monkeypatch.setattr(runtime.socket, "create_connection", connect)
-    runtime.wait_for_broker()
+    with pytest.raises(RuntimeError, match="BROKER_URL is not set"):
+        runtime.wait_for_broker()
 
 
 def test_wait_for_broker_retries_until_the_broker_listens(monkeypatch):
@@ -399,3 +398,37 @@ def test_wait_for_broker_gives_up_after_the_timeout(monkeypatch):
     monkeypatch.setattr(runtime.time, "sleep", lambda _: None)
     with pytest.raises(RuntimeError, match="didn't accept connections within 0s"):
         runtime.wait_for_broker("http://localhost:8765", timeout=0)
+
+
+def _broker_waits(monkeypatch):
+    waits = []
+    monkeypatch.setenv("BROKER_URL", "http://127.0.0.1:8765")
+    monkeypatch.setattr(runtime, "wait_for_broker", lambda: waits.append(1))
+    return waits
+
+
+async def _ok(ctx):
+    return HackbotAgentResult(num_turns=1)
+
+
+def test_an_agent_without_a_broker_does_not_wait_for_one(tmp_path, monkeypatch):
+    _run_env(tmp_path, monkeypatch)
+    waits = _broker_waits(monkeypatch)
+
+    with pytest.raises(SystemExit):
+        run_async(_ok)
+
+    assert waits == []
+
+
+def test_an_agent_with_a_broker_waits_for_it(tmp_path, monkeypatch):
+    _run_env(tmp_path, monkeypatch)
+    waits = _broker_waits(monkeypatch)
+    (tmp_path / "hackbot.toml").write_text(
+        '[[deploy.runner]]\nname = "default"\n\n[deploy.runner.broker]\n'
+    )
+
+    with pytest.raises(SystemExit):
+        run_async(_ok)
+
+    assert waits == [1]
