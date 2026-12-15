@@ -35,6 +35,16 @@ class DiagnosisPlanResult(BaseModel):
         ),
     ]
 
+    platform: Annotated[
+        Literal["desktop"] | Literal["android"],
+        Field(
+            description=(
+                "The platform to diagnose on: `android` if the report shows the "
+                "issue only on Firefox for Android, otherwise `desktop`."
+            ),
+        ),
+    ]
+
     url: Annotated[
         str,
         Field(
@@ -81,6 +91,12 @@ class DiagnosisPlanResult(BaseModel):
             raise ValueError(f"Script path {path} is empty")
         return path
 
+    @model_validator(mode="after")
+    def validate_android_channel(self) -> DiagnosisPlanResult:
+        if self.platform == "android" and self.firefox_channel == "esr":
+            raise ValueError("there is no ESR on Android: pick nightly or stable")
+        return self
+
 
 class ReproScriptResult(BaseModel):
     """Verdict from the script task: can the issue still be reproduced?"""
@@ -107,6 +123,7 @@ class ReproScriptResult(BaseModel):
             | Literal["login"]
             | Literal["down"]
             | Literal["headless"]
+            | Literal["failed_emulator"]
             | Literal["other"]
             | None
         ),
@@ -123,6 +140,8 @@ class ReproScriptResult(BaseModel):
           * down - the site is down or unavailable, unrelated to the report
           * headless - there is evidence the issue isn't reproducible due to the
           headless environment
+          * failed_emulator - the Android emulator kept failing, even after
+          restarting it, so the steps could not be completed
           * other - some other reason (give details in the summary)
 """,
         ),

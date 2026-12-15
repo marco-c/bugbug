@@ -15,3 +15,12 @@ timeout_seconds = 7200
 [deploy.runner.broker]
 cpu = "1"
 memory = "512Mi"
+
+[[deploy.runner]]
+name = "android"
+runtime = "cloud_batch"
+machine_type = "n2-standard-8"
+nested_virtualization = true
+timeout_seconds = 7200
+
+[deploy.runner.broker]

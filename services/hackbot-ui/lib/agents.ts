@@ -36,6 +36,7 @@ export const DEFAULT_RUNNER = "default";
 // refuses one that isn't applied in its environment.
 export const AGENT_RUNNERS: Partial<Record<AgentValue, readonly string[]>> = {
   "autowebcompat-repro": ["android"],
+  "autowebcompat-diagnosis": ["android"],
 };
 
 export function runnersFor(agent: string): string[] {

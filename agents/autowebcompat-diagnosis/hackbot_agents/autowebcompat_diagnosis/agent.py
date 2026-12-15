@@ -6,18 +6,23 @@ import os
 import subprocess
 import tempfile
 from collections.abc import Callable
+from contextlib import ExitStack
 from enum import Enum
 from pathlib import Path
 from typing import Any
 
-from autowebcompat_tools.browser import ChromeBrowsers, FirefoxBrowsers
+from autowebcompat_tools import android_emulator
+from autowebcompat_tools.android_emulator import AndroidEmulator
+from autowebcompat_tools.browser import (
+    AndroidChromeBrowsers,
+    AndroidFirefoxBrowsers,
+    Browser,
+    ChromeBrowsers,
+    FirefoxBrowsers,
+)
 from autowebcompat_tools.environment import Environment
 from autowebcompat_tools.inputs import AutoWebcompatInput, BugDataInput, BugIdInput
-from autowebcompat_tools.mcp_servers import (
-    NODE_MODULES,
-    build_chrome_devtools_server,
-    build_firefox_devtools_server,
-)
+from autowebcompat_tools.mcp_servers import NODE_MODULES, build_emulator_server
 from autowebcompat_tools.result import ResultT
 from autowebcompat_tools.task import RunTracker, TaskConfig
 from autowebcompat_tools.task import Task as BaseTask
@@ -60,28 +65,46 @@ class AutowebcompatDiagnosisResult(BaseModel):
 class Task(BaseTask[ResultT]):
     result_server_name = RESULT_SERVER_NAME
 
-    def __init__(self, task_config: TaskConfig, run_tracker: RunTracker):
+    def __init__(
+        self,
+        task_config: TaskConfig,
+        run_tracker: RunTracker,
+        emulator: AndroidEmulator | None = None,
+    ):
         super().__init__(task_config, run_tracker)
         self.allowed_tools.insert(1, "Write")
+        self.android = emulator is not None
+        if emulator is not None:
+            self.add_mcp_server(
+                "android-emulator",
+                build_emulator_server(emulator),
+                ["mcp__android-emulator__restart_emulator"],
+            )
 
     def system_prompt(self) -> str:
-        return (HERE / "prompts" / "system.md").read_text()
+        prompt = (HERE / "prompts" / "system.md").read_text()
+        if self.android:
+            prompt += "\n" + (HERE / "prompts" / "android.md").read_text()
+        return prompt
 
 
-def run_script(
-    script_path: Path, browser: str, browser_path: Path, headless: bool
-) -> int | None:
+def script_env(browser: Browser) -> dict[str, str]:
+    return {"NODE_PATH": str(NODE_MODULES), **browser.script_env()}
+
+
+def script_command(browser: Browser, script_path: Path) -> str:
+    env = " ".join(f"{key}={value}" for key, value in script_env(browser).items())
+    return f"{env} node {script_path}"
+
+
+def run_script(script_path: Path, browser: Browser, headless: bool) -> int | None:
     """Run the reproduction script in one browser; return its exit code.
 
     Returns ``None`` if the script timed out, i.e. gave no verdict.
     """
     script_timeout = 5 * 60
-    env = {
-        **os.environ,
-        "NODE_PATH": str(NODE_MODULES),
-        "BROWSER": browser,
-        "BROWSER_BIN": str(browser_path),
-    }
+    browser.reset()
+    env = {**os.environ, **script_env(browser)}
     if headless:
         env["HEADLESS"] = "1"
 
@@ -94,12 +117,12 @@ def run_script(
             timeout=script_timeout,
         )
     except subprocess.TimeoutExpired:
-        logger.warning("%s run timed out after %ss", browser, script_timeout)
+        logger.warning("%s run timed out after %ss", browser.name, script_timeout)
         return None
 
     logger.info(
         "%s run exited %s\nstdout:\n%s\nstderr:\n%s",
-        browser,
+        browser.name,
         proc.returncode,
         proc.stdout,
         proc.stderr,
@@ -108,7 +131,7 @@ def run_script(
 
 
 def run_confirmation_script(
-    script_path: Path, firefox_path: Path, chrome_path: Path, headless: bool
+    script_path: Path, firefox: Browser, chrome: Browser, headless: bool
 ) -> ReproScriptResult | None:
     """Check the script still demonstrates the difference, without an agent.
 
@@ -117,10 +140,10 @@ def run_confirmation_script(
     outcome — wrong exit codes, a script error, or a timeout — so the caller
     can fall back to the agent task.
     """
-    firefox_code = run_script(script_path, "firefox", firefox_path, headless)
+    firefox_code = run_script(script_path, firefox, headless)
     if firefox_code != 1:
         return None
-    chrome_code = run_script(script_path, "chrome", chrome_path, headless)
+    chrome_code = run_script(script_path, chrome, headless)
     if chrome_code != 0:
         return None
 
@@ -180,6 +203,10 @@ class DiagnosisPlan(Task):
    otherwise pick first listed channel. Default to `nightly` if there is no evidence
    of the affected channel in the report.
 
+   Choose the platform: `android` if the report shows the issue only on
+   Firefox for Android, otherwise `desktop`. If you choose `android`, the channel
+   must be `nightly` or `stable`: Firefox for Android has no ESR.
+
 3. If a Puppeteer reproduction script is attached to the bug (an mjs file,
    typically named `Reproduction script generated by autowebcompat bot`),
    download it to exactly:
@@ -213,30 +240,24 @@ class ReproScript(Task):
         self,
         task_config: TaskConfig,
         run_tracker: RunTracker,
-        firefox_path: Path,
-        chrome_path: Path,
+        firefox: Browser,
+        chrome: Browser,
         plan_result: DiagnosisPlanResult,
+        emulator: AndroidEmulator | None = None,
     ):
-        super().__init__(task_config, run_tracker)
-        self.firefox_path = firefox_path
-        self.chrome_path = chrome_path
+        super().__init__(task_config, run_tracker, emulator)
+        self.firefox = firefox
+        self.chrome = chrome
         self.plan_result = plan_result
         self.script_path = self.work_dir / "reproduction.mjs"
         self.add_mcp_server(
             "firefox-devtools",
-            build_firefox_devtools_server(
-                firefox_path=firefox_path,
-                headless=task_config.headless,
-                enable_script=True,
-                enable_privileged_context=False,
-            ),
+            firefox.devtools_server(headless=task_config.headless),
             DEVTOOLS_TOOLS,
         )
         self.add_mcp_server(
             "chrome-devtools",
-            build_chrome_devtools_server(
-                chrome_path=chrome_path, headless=task_config.headless
-            ),
+            chrome.devtools_server(headless=task_config.headless),
             CHROME_DEVTOOLS_TOOLS,
         )
 
@@ -278,8 +299,8 @@ script that demonstrates it. Do not investigate why the difference happens.
    Follow the spec in `{repro_reference}` (read the file before writing), write
    your script to exactly `{self.script_path}`, and run it in both browsers:
 
-   `NODE_PATH={NODE_MODULES} BROWSER=firefox BROWSER_BIN={self.firefox_path} node {self.script_path}`
-   `NODE_PATH={NODE_MODULES} BROWSER=chrome BROWSER_BIN={self.chrome_path} node {self.script_path}`
+   `{script_command(self.firefox, self.script_path)}`
+   `{script_command(self.chrome, self.script_path)}`
 
    The script checks one browser per run: the difference is demonstrated when
    the Firefox run exits with 1 (not working) and the Chrome run exits with 0
@@ -311,33 +332,27 @@ class Diagnosis(Task):
         self,
         task_config: TaskConfig,
         run_tracker: RunTracker,
-        firefox_path: Path,
-        chrome_path: Path,
+        firefox: Browser,
+        chrome: Browser,
         plan_result: DiagnosisPlanResult,
         repro_result: ReproScriptResult,
+        emulator: AndroidEmulator | None = None,
     ):
-        super().__init__(task_config, run_tracker)
-        self.firefox_path = firefox_path
-        self.chrome_path = chrome_path
+        super().__init__(task_config, run_tracker, emulator)
+        self.firefox = firefox
+        self.chrome = chrome
         self.plan_result = plan_result
         self.repro_result = repro_result
         self.testcase_path = make_empty_temp_file(self.work_dir, "testcase=", ".html")
         self.diagnosis_path = self.work_dir / "diagnosis.json"
         self.add_mcp_server(
             "firefox-devtools",
-            build_firefox_devtools_server(
-                firefox_path=firefox_path,
-                headless=task_config.headless,
-                enable_script=True,
-                enable_privileged_context=False,
-            ),
+            firefox.devtools_server(headless=task_config.headless),
             DEVTOOLS_TOOLS,
         )
         self.add_mcp_server(
             "chrome-devtools",
-            build_chrome_devtools_server(
-                chrome_path=chrome_path, headless=task_config.headless
-            ),
+            chrome.devtools_server(headless=task_config.headless),
             CHROME_DEVTOOLS_TOOLS,
         )
 
@@ -352,8 +367,8 @@ class Diagnosis(Task):
      {script_path}
    You may re-run it to observe the difference:
 
-   `NODE_PATH={NODE_MODULES} BROWSER=firefox BROWSER_BIN={self.firefox_path} node {script_path}`
-   `NODE_PATH={NODE_MODULES} BROWSER=chrome BROWSER_BIN={self.chrome_path} node {script_path}`
+   `{script_command(self.firefox, script_path)}`
+   `{script_command(self.chrome, script_path)}`
 
    It exits with 1 in Firefox (broken) and 0 in Chrome (working)."""
             if script_path is not None
@@ -462,12 +477,9 @@ async def run_autowebcompat_diagnosis(
     publish_file: PublishFile,
 ) -> AutowebcompatDiagnosisResult:
     """Confirm a web-compat issue reproduces, then diagnose why."""
-    with Environment() as env:
+    with Environment() as env, ExitStack() as resources:
         if not config.headless:
             env.start_xvfb()
-
-        firefox_browser = FirefoxBrowsers()
-        chrome_browser = ChromeBrowsers()
 
         plan_task = DiagnosisPlan(config, tracker, input_data, bugzilla_mcp_server)
         plan_result = await plan_task.run()
@@ -476,15 +488,34 @@ async def run_autowebcompat_diagnosis(
         logger.info(
             "Diagnosing on Firefox %s: %s", channel.value, plan_result.channel_rationale
         )
-        firefox_path = getattr(firefox_browser, channel.value).path
-        chrome_path = chrome_browser.stable.path
+
+        emulator: AndroidEmulator | None = None
+        if plan_result.platform == "android":
+            if android_emulator.available():
+                logcat = Path(tempfile.mkdtemp(prefix="android-")) / "logcat.txt"
+
+                def publish_logcat() -> None:
+                    if logcat.exists():
+                        publish_file("android-logcat.txt", logcat, "text/plain")
+
+                resources.callback(publish_logcat)
+                emulator = resources.enter_context(AndroidEmulator(logcat))
+            else:
+                logger.warning("Android emulator is unavailable; using desktop")
+
+        if emulator is not None:
+            firefox: Browser = getattr(AndroidFirefoxBrowsers, channel.value)
+            chrome: Browser = AndroidChromeBrowsers.stable
+        else:
+            firefox = getattr(FirefoxBrowsers(), channel.value)
+            chrome = ChromeBrowsers().stable
 
         # If the attached script still demonstrates the difference, that settles the
         # reproduction without spending an agent task on it.
         repro_result = None
         if plan_result.script_path is not None:
             repro_result = run_confirmation_script(
-                plan_result.script_path, firefox_path, chrome_path, config.headless
+                plan_result.script_path, firefox, chrome, config.headless
             )
             if repro_result is None:
                 logger.info(
@@ -493,7 +524,7 @@ async def run_autowebcompat_diagnosis(
                 )
         if repro_result is None:
             repro_task = ReproScript(
-                config, tracker, firefox_path, chrome_path, plan_result
+                config, tracker, firefox, chrome, plan_result, emulator
             )
             repro_result = await repro_task.run()
 
@@ -510,7 +541,7 @@ async def run_autowebcompat_diagnosis(
             logger.info("No validated script; diagnosing from the reproduction steps")
 
         diagnosis_task = Diagnosis(
-            config, tracker, firefox_path, chrome_path, plan_result, repro_result
+            config, tracker, firefox, chrome, plan_result, repro_result, emulator
         )
         results.set_diagnosis(await diagnosis_task.run())
 
