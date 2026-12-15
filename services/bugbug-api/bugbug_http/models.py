@@ -428,7 +428,7 @@ def classify_perf_regression(branch: str, rev: str) -> str:
     # so we classify one at a time to keep memory flat.
     extra_data = model.get_extra_data()
     calibration = RISK_CALIBRATIONS.get(extra_data.get("model_version"))
-    for (index, _), patch in zip(to_score, patches):
+    for (index, _), patch in zip(to_score, patches, strict=True):
         commit = commits[index]
         commit.update(score_patch(model, patch))
         commit["raw_risk_score"] = commit["risk_score"]
@@ -606,7 +606,7 @@ def classify_commits(model_name: str, branch: str, revs: Sequence[str]) -> str:
         indexes = probs.argmax(axis=-1)
         classes = model.le.inverse_transform(indexes)
         for commit, prob, index, class_ in zip(
-            to_score, probs.tolist(), indexes.tolist(), classes.tolist()
+            to_score, probs.tolist(), indexes.tolist(), classes.tolist(), strict=True
         ):
             results[commit["node"]] = {
                 "prob": prob,
@@ -1064,7 +1064,7 @@ def _get_recent_failures(
             response.raise_for_status()
             data = response.json()
             for values in data["results"]:
-                job = dict(zip(data["job_property_names"], values))
+                job = dict(zip(data["job_property_names"], values, strict=True))
                 if job["failure_classification_id"] in IGNORED_CLASSIFICATION_IDS:
                     ignored_jobs += 1
                     continue
