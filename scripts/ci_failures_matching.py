@@ -260,7 +260,7 @@ def main() -> None:
         all_try_pushes = executor.map(
             match_try_pushes, (push["failure_commits"][-1] for push in pushes)
         )
-        matches = list(zip(pushes, all_try_pushes))
+        matches = list(zip(pushes, all_try_pushes, strict=True))
 
     matched_pairs = {
         (

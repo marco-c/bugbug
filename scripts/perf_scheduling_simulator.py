@@ -223,7 +223,8 @@ def production(timeline: sim.Timeline, baseline: str) -> sim.Strategy:
     if baseline == "recorded":
         full = [push for push in timeline.pushes if push.full_suite]
         gaps = [
-            (b.time - a.time).total_seconds() / 3600 for a, b in zip(full, full[1:])
+            (b.time - a.time).total_seconds() / 3600
+            for a, b in zip(full, full[1:], strict=False)
         ]
         longest = max(gaps, default=float("inf"))
         if longest > 24:

@@ -69,7 +69,7 @@ class Retriever(object):
             num_pushes = len(pushes)
             num_errors = 0
 
-            for push, future in zip(pushes, futures):
+            for push, future in zip(pushes, futures, strict=True):
                 cached = future.result()
 
                 # Regenerating a large amount of data when we update the mozci regression detection

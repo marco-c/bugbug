@@ -928,7 +928,7 @@ def plot_weekly_trend(
         squeeze=False,
     )
 
-    for ax, name in zip(axes.flat, names):
+    for ax, name in zip(axes.flat, names, strict=False):
         for other in names:
             if other != name:
                 ax.plot(weekly.index, weekly[other], color=CONTEXT_COLOR, linewidth=1)

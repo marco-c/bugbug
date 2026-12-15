@@ -64,7 +64,7 @@ def plot_graph(
     )
 
     # Display point values
-    for single_x, single_y in zip(df.index, df.value):
+    for single_x, single_y in zip(df.index, df.value, strict=True):
         label = "{:.4f}".format(single_y)
 
         plt.annotate(

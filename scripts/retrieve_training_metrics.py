@@ -45,7 +45,7 @@ def get_namespaces(index, index_uri):
 
 
 def is_later_or_equal(partial_date, from_date):
-    for partial_date_part, from_date_part in zip(partial_date, from_date):
+    for partial_date_part, from_date_part in zip(partial_date, from_date, strict=False):
         if int(partial_date_part) > int(from_date_part):
             return True
         elif int(partial_date_part) < int(from_date_part):

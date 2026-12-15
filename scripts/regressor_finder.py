@@ -318,7 +318,7 @@ class RegressorFinder(object):
 
         defect_bugs = []
 
-        for bug, label in zip(bugs_to_classify, classified_bugs):
+        for bug, label in zip(bugs_to_classify, classified_bugs, strict=True):
             if label == "defect":
                 defect_bugs.append(bug)
             else:
@@ -328,7 +328,9 @@ class RegressorFinder(object):
         if defect_bugs:
             classified_defect_bugs = regression_model.classify(defect_bugs)
 
-        for bug, classification in zip(defect_bugs, classified_defect_bugs):
+        for bug, classification in zip(
+            defect_bugs, classified_defect_bugs, strict=True
+        ):
             if classification == 1:
                 append_bug_fixing_commits(bug["id"], "r")
             else:
