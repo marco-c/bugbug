@@ -1717,7 +1717,10 @@ def _get_files(repo_dir: str, rev: str) -> list[str]:
                 manifests_changed = True
 
         if added or removed:
-            cached.files = sorted((set(cached.files) - removed) | added)
+            files = [path for path in cached.files if path not in removed]
+            files.extend(added)
+            files.sort()
+            cached.files = files
 
         # The test manifests by the paths they include only change if test manifests change,
         # or if files are added or removed, as they might match the globs of support files.
