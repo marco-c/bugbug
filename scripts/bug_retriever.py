@@ -2,6 +2,7 @@
 
 import argparse
 import contextlib
+from collections import Counter
 from collections.abc import Iterable
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
@@ -70,13 +71,23 @@ class Retriever(object):
         all_components = set(bugzilla.fetch_components_list())
 
         # Reading the whole DB is slow, so read the few fields we need in a single pass.
-        db_bugs = [
-            bugzilla.BugDict({field: bug[field] for field in DB_SUMMARY_FIELDS})
-            for bug in bugzilla.get_bugs(
-                include_invalid=True,
-                include_additional_products=bugzilla.ADDITIONAL_PRODUCTS,
-            )
-        ]
+        # The IDs of all bugs are needed, also of those outside of the products we
+        # consider, so they are not downloaded and appended again on every run.
+        products = bugzilla.PRODUCTS + bugzilla.ADDITIONAL_PRODUCTS
+        db_bugs = []
+        db_id_counts: Counter[int] = Counter()
+        for bug in db.read(bugzilla.BUGS_DB):
+            db_id_counts[bug["id"]] += 1
+            if bug["product"] in products:
+                db_bugs.append(
+                    bugzilla.BugDict({field: bug[field] for field in DB_SUMMARY_FIELDS})
+                )
+
+        # Earlier runs appended some bugs several times: delete all their copies and
+        # download them again.
+        duplicated_ids = {bug_id for bug_id, count in db_id_counts.items() if count > 1}
+        logger.info("%d bugs are in the DB more than once", len(duplicated_ids))
+        changed_ids |= duplicated_ids
 
         deleted_component_ids = set(
             bug["id"]
@@ -160,8 +171,8 @@ class Retriever(object):
         bugzilla.delete_bugs(
             lambda bug: bug["id"] in changed_ids or bug["id"] not in all_ids_set
         )
-        kept_ids = ({bug["id"] for bug in db_bugs} & all_ids_set) - changed_ids
-        del db_bugs
+        kept_ids = (db_id_counts.keys() & all_ids_set) - changed_ids
+        del db_bugs, db_id_counts
 
         new_bugs = bugzilla.download_bugs(all_ids, existing_ids=kept_ids)
         downloaded_bugs = list(new_bugs)
