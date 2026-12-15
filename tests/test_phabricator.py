@@ -911,3 +911,16 @@ def test_sanitizing_untrusted_inline_comment_drops_its_suggestion() -> None:
     assert sanitized[0].suggestion_text is None
     # The sanitizer works on a copy, so the original keeps its suggestion.
     assert comment.suggestion_text == "payload"
+
+
+def test_get_transactions_skips_revisions_phabricator_fails_to_list(monkeypatch):
+    monkeypatch.setattr("time.sleep", lambda seconds: None)
+    api = MagicMock()
+    api.request.side_effect = [
+        {"data": [{"id": 2}], "cursor": {"after": "2"}},
+        *[ConduitError('Undefined array key ""')] * 9,
+    ]
+    monkeypatch.setattr(phabricator, "PHABRICATOR_API", api)
+
+    assert phabricator.get_transactions("PHID-DREV-1") == [{"id": 2}]
+    assert api.request.call_count == 10

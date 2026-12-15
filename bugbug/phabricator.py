@@ -9,7 +9,7 @@ from datetime import datetime, timedelta
 from typing import Collection, Iterator, NewType
 
 import tenacity
-from libmozdata.phabricator import PhabricatorAPI
+from libmozdata.phabricator import ConduitError, PhabricatorAPI
 from tqdm import tqdm
 
 from bugbug import db, utils
@@ -74,17 +74,28 @@ def get_transactions(rev_phid: str) -> Collection[TransactionDict]:
     data = []
 
     while after is not None:
-        for attempt in tenacity.Retrying(
-            wait=tenacity.wait_exponential(multiplier=2, min=2),
-            stop=tenacity.stop_after_attempt(9),
-        ):
-            with attempt:
-                out = PHABRICATOR_API.request(
-                    "transaction.search",
-                    objectIdentifier=rev_phid,
-                    limit=1000,
-                    after=after,
-                )
+        try:
+            for attempt in tenacity.Retrying(
+                wait=tenacity.wait_exponential(multiplier=2, min=2),
+                stop=tenacity.stop_after_attempt(9),
+                reraise=True,
+            ):
+                with attempt:
+                    out = PHABRICATOR_API.request(
+                        "transaction.search",
+                        objectIdentifier=rev_phid,
+                        limit=1000,
+                        after=after,
+                    )
+        except ConduitError:
+            # Phabricator fails to list the transactions of some revisions (e.g. D350255
+            # fails with 'Undefined array key ""'), which shouldn't fail the whole download.
+            logger.warning(
+                "Failed to retrieve the transactions of %s, skipping them",
+                rev_phid,
+                exc_info=True,
+            )
+            break
 
         data += out["data"]
         after = out["cursor"]["after"]
