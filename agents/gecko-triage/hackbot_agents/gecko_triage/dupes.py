@@ -449,8 +449,10 @@ async def _find_candidates(url: str | None, bug: dict) -> list[dict]:
     queries += [signature_query(products, components, s) for s in sigs]
     async with broker_search(url, SEARCH_TIMEOUT) as search:
         answers = await gather_within([search(q) for q in queries], WORD_BUDGET)
-    word_hits = {w: a for w, a in zip(words, answers) if a is not None}
-    sig_hits = {s: a for s, a in zip(sigs, answers[len(words) :]) if a is not None}
+    word_hits = {w: a for w, a in zip(words, answers, strict=False) if a is not None}
+    sig_hits = {
+        s: a for s, a in zip(sigs, answers[len(words) :], strict=True) if a is not None
+    }
     bug_id = bug.get("id", 0)
     return with_signature_matches(sig_hits, rank_candidates(word_hits, bug_id), bug_id)
 
@@ -569,7 +571,7 @@ async def run_concept_search(search, ctx: ConceptContext, concepts: list[list[st
     answers = await gather_within([search(q) for _, _, q in queries], CONCEPT_BUDGET)
     ranked = rank_concept_hits(
         concepts,
-        [(g, f, a) for (g, f, _), a in zip(queries, answers)],
+        [(g, f, a) for (g, f, _), a in zip(queries, answers, strict=True)],
         ctx.bug_id,
     )
     ctx.meta_ids.update(c["id"] for c in ranked if c["meta"])

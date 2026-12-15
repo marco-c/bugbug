@@ -816,9 +816,13 @@ def _row(text, label):
 def test_severity_priority_quotes_the_official_definitions_and_sources():
     raw = (RULES_DIR / "severity-priority.md").read_text()
     text = _flat(raw)
-    for level, definition in zip(("S1", "S2", "S3", "S4", "N/A"), SEVERITY_DEFINITIONS):
+    for level, definition in zip(
+        ("S1", "S2", "S3", "S4", "N/A"), SEVERITY_DEFINITIONS, strict=True
+    ):
         assert _row(raw, level) == f"|{level}|{definition}|".replace(" ", "")
-    for level, definition in zip(("P1", "P2", "P3", "P4", "P5"), PRIORITY_DEFINITIONS):
+    for level, definition in zip(
+        ("P1", "P2", "P3", "P4", "P5"), PRIORITY_DEFINITIONS, strict=True
+    ):
         assert _row(raw, level) == f"|{level}|{definition}|".replace(" ", "")
     assert "https://wiki.mozilla.org/BMO/UserGuide/BugFields#bug_severity" in text
     assert "bug-mgmt/guides/severity.html" in text

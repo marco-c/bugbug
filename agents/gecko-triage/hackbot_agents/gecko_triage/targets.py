@@ -300,7 +300,7 @@ def drop_writes(recorder: ActionsRecorder, dropped: list[Dropped]) -> None:
         return
     live = {
         copy["action_id"]: action
-        for copy, action in zip(recorder.list_actions(), recorder.actions)
+        for copy, action in zip(recorder.list_actions(), recorder.actions, strict=True)
     }
     for d in dropped:
         changes = live[d.action_id].get("params", {}).get("changes")
