@@ -28,6 +28,7 @@ from tqdm import tqdm
 
 from bugbug import (
     commit_features,
+    profiling,
     repository,
     test_scheduling,
     test_scheduling_features,
@@ -182,6 +183,7 @@ def _generate_equivalence_sets(
     return groups
 
 
+@profiling.marker("Solver", "load the equivalence sets")
 def _get_equivalence_sets(min_redundancy_confidence: float):
     try:
         with open(f"equivalence_sets_{min_redundancy_confidence}.pickle", "rb") as fr:
@@ -222,7 +224,8 @@ def _solve_optimization(solver: pywraplp.Solver) -> bool:
     # The MIP solver is usually fast (milliseconds). If we hit a weird problem,
     # accept a suboptimal solution after 10 seconds.
     solver.SetTimeLimit(10000)
-    status = solver.Solve()
+    with profiling.marker("Solver", f"solve {solver.NumVariables()} variables"):
+        status = solver.Solve()
 
     if status == pywraplp.Solver.INFEASIBLE:
         logger.warning("Optimization problem is infeasible")
@@ -251,9 +254,10 @@ def reduce_configs(
 
     task_vars = {task: solver.BoolVar(task) for task in tasks}
 
-    equivalence_sets = _generate_equivalence_sets(
-        tasks, min_redundancy_confidence, load_failing_together, assume_redundant
-    )
+    with profiling.marker("Solver", f"equivalence sets of {len(tasks)} tasks"):
+        equivalence_sets = _generate_equivalence_sets(
+            tasks, min_redundancy_confidence, load_failing_together, assume_redundant
+        )
 
     # Create constraints to ensure at least one task from each set of equivalent
     # sets is selected.
@@ -931,6 +935,7 @@ class TestSelectModel(Model):
             if runnable_confidence >= confidence
         }
 
+    @profiling.marker("Model", "calibrate the risks of the manifests")
     def calibrated_probabilities(
         self, confidences: Mapping[str, float]
     ) -> dict[str, float]:
@@ -1055,26 +1060,29 @@ class TestSelectModel(Model):
         push_num: int | None = None,
     ) -> dict[str, float]:
         """Confidence (rounded down to two decimals) that each runnable fails on the commits."""
-        commit_data = commit_features.merge_commits(commits)
+        with profiling.marker("Model", f"{self.granularity}: merge commits"):
+            commit_data = commit_features.merge_commits(commits)
 
-        past_failures_data = test_scheduling.PastFailures(self.granularity, True)
+        with profiling.marker("Model", f"{self.granularity}: open past failures"):
+            past_failures_data = test_scheduling.PastFailures(self.granularity, True)
 
         if push_num is None:
             push_num = past_failures_data.push_num + 1
 
         commit_tests = []
-        for data in test_scheduling.generate_data(
-            self.granularity,
-            past_failures_data,
-            commit_data,
-            push_num,
-            past_failures_data.all_runnables,
-            tuple(),
-            tuple(),
-        ):
-            commit_test = commit_data.copy()
-            commit_test["test_job"] = data
-            commit_tests.append(commit_test)
+        with profiling.marker("Model", f"{self.granularity}: generate test data"):
+            for data in test_scheduling.generate_data(
+                self.granularity,
+                past_failures_data,
+                commit_data,
+                push_num,
+                past_failures_data.all_runnables,
+                tuple(),
+                tuple(),
+            ):
+                commit_test = commit_data.copy()
+                commit_test["test_job"] = data
+                commit_tests.append(commit_test)
 
         probs = self.classify(commit_tests, probabilities=True)
         return {

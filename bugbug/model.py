@@ -28,7 +28,7 @@ from sklearn.preprocessing import LabelEncoder
 from tabulate import tabulate
 from xgboost import XGBModel
 
-from bugbug import bug_snapshot, bugzilla, db, issue_snapshot, repository
+from bugbug import bug_snapshot, bugzilla, db, issue_snapshot, profiling, repository
 from bugbug.github import Github
 from bugbug.nlp import lemmatizing_tfidf_vectorizer
 from bugbug.utils import split_tuple_generator, to_array
@@ -751,12 +751,16 @@ class Model:
             if model_class is not None and model_class.load is not Model.load:
                 return model_class.load(model_directory)
 
-        with open(model_path, "rb") as f:
+        with (
+            open(model_path, "rb") as f,
+            profiling.marker("Model", f"unpickle {model_path}"),
+        ):
             model = pickle.load(f)
 
         xgboost_model_path = path.join(model_directory, "xgboost.ubj")
         if path.exists(xgboost_model_path):
-            model.clf.named_steps["estimator"].load_model(xgboost_model_path)
+            with profiling.marker("Model", f"load {xgboost_model_path}"):
+                model.clf.named_steps["estimator"].load_model(xgboost_model_path)
 
         return model
 
@@ -796,8 +800,12 @@ class Model:
 
         assert isinstance(items[0], (dict, tuple))
 
-        X = self.extraction_pipeline.transform(lambda: items)
-        classes = self.clf.predict_proba(X) if probabilities else self.clf.predict(X)
+        with profiling.marker("Model", f"extract the features of {len(items)} items"):
+            X = self.extraction_pipeline.transform(lambda: items)
+        with profiling.marker("Model", f"predict {len(items)} items"):
+            classes = (
+                self.clf.predict_proba(X) if probabilities else self.clf.predict(X)
+            )
 
         classes = self.overwrite_classes(items, classes, probabilities)
 

@@ -21,6 +21,7 @@ import shelve
 import shutil
 import struct
 import subprocess
+import time
 import tomllib
 from datetime import datetime
 from pathlib import Path
@@ -45,7 +46,7 @@ import orjson
 import scipy.sparse
 from tqdm import tqdm
 
-from bugbug import build_platforms, db, repository
+from bugbug import build_platforms, db, profiling, repository
 from bugbug.utils import (
     ExpQueue,
     LMDBDict,
@@ -1668,10 +1669,16 @@ _files_by_repo: dict[str, _RepoFiles] = collections.defaultdict(_RepoFiles)
 
 
 def _hg(repo_dir: str, *args: str) -> bytes:
+    text = (
+        " ".join(args)
+        if len(args) <= 6
+        else f"{' '.join(args[:5])} and {len(args) - 5} more"
+    )
     # Not using the command server, as it is slow to read a large output.
-    return subprocess.run(
-        ["hg", *args], cwd=repo_dir, check=True, capture_output=True
-    ).stdout
+    with profiling.marker("hg", text):
+        return subprocess.run(
+            ["hg", *args], cwd=repo_dir, check=True, capture_output=True
+        ).stdout
 
 
 def _get_files(repo_dir: str, rev: str) -> list[str]:
@@ -1759,6 +1766,7 @@ def _read_files(repo_dir: str, rev: str, paths: list[str]) -> dict[str, bytes]:
     }
 
 
+@profiling.marker("Test manifests", "find the manifests for the modified paths")
 def find_manifests_for_paths(repo_dir: str, paths: list[str], rev: str) -> set[str]:
     """The test manifests and web-platform test directories to run for modified paths.
 
@@ -1770,6 +1778,7 @@ def find_manifests_for_paths(repo_dir: str, paths: list[str], rev: str) -> set[s
 
     manifest_by_path = cached.manifest_by_path
     if manifest_by_path is None:
+        rebuild_start = time.monotonic()
         manifest_by_path = cached.manifest_by_path = collections.defaultdict(set)
 
         toml_paths = []
@@ -1791,21 +1800,23 @@ def find_manifests_for_paths(repo_dir: str, paths: list[str], rev: str) -> set[s
 
         # Only parse the manifests which changed since the revision the files were computed from.
         to_parse = [p for p in toml_paths if p not in cached.parsed_manifests]
-        for toml_rel, content in _read_files(repo_dir, rev, to_parse).items():
-            try:
-                data = tomllib.loads(content.decode("utf-8"))
-            except UnicodeDecodeError, tomllib.TOMLDecodeError:
-                logger.warning("Failed to parse %s", toml_rel)
-                data = None
+        contents = _read_files(repo_dir, rev, to_parse)
+        with profiling.marker("Test manifests", f"parse {len(contents)} manifests"):
+            for toml_rel, content in contents.items():
+                try:
+                    data = tomllib.loads(content.decode("utf-8"))
+                except UnicodeDecodeError, tomllib.TOMLDecodeError:
+                    logger.warning("Failed to parse %s", toml_rel)
+                    data = None
 
-            # HACK: If there is no "DEFAULT" key and there is no key that starts with "test", this is unlikely a test manifest.
-            if data is not None and (
-                "DEFAULT" not in data
-                and not any(key.startswith("test") for key in data)
-            ):
-                data = None
+                # HACK: If there is no "DEFAULT" key and there is no key that starts with "test", this is unlikely a test manifest.
+                if data is not None and (
+                    "DEFAULT" not in data
+                    and not any(key.startswith("test") for key in data)
+                ):
+                    data = None
 
-            cached.parsed_manifests[toml_rel] = data
+                cached.parsed_manifests[toml_rel] = data
 
         for toml_rel in toml_paths:
             data = cached.parsed_manifests.get(toml_rel)
@@ -1868,6 +1879,13 @@ def find_manifests_for_paths(repo_dir: str, paths: list[str], rev: str) -> set[s
                     manifest_by_path[os.path.normpath(os.path.join(toml_dir, key))].add(
                         toml_rel
                     )
+
+        profiling.record_marker(
+            "Test manifests",
+            rebuild_start,
+            time.monotonic(),
+            "map the paths to the manifests",
+        )
 
     manifests = set()
 
@@ -1991,6 +2009,7 @@ def approximate_manifests_for_paths(
     return result
 
 
+@profiling.marker("Test manifests", "find the Gradle paths")
 def find_gradle_paths(repo_dir: str, rev: str) -> list[str]:
     """The paths out of mobile/ which the Android Gradle builds use, at revision `rev`.
 
@@ -2030,6 +2049,7 @@ def _get_cppunit_test_names(repo_dir: str, rev: str) -> set[str]:
     return {f"{key}.cpp" for key in data if key != "DEFAULT"}
 
 
+@profiling.marker("Test manifests", "find the tasks for the modified paths")
 def find_tasks_for_paths(
     repo_dir: str,
     known_tasks: tuple[str, ...],

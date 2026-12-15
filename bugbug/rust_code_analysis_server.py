@@ -9,7 +9,7 @@ import time
 
 import requests
 
-from bugbug import utils
+from bugbug import profiling, utils
 
 logger = logging.getLogger(__name__)
 
@@ -24,6 +24,7 @@ HEADERS = {"Content-type": "application/octet-stream"}
 
 
 class RustCodeAnalysisServer:
+    @profiling.marker("Mining", "start the rust-code-analysis server")
     def __init__(self, thread_num: int | None = None):
         self.thread_num = thread_num
         self.start()

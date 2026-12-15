@@ -25,7 +25,7 @@ import re
 import zipfile
 from typing import Collection, Iterable, Iterator, Mapping
 
-from bugbug import utils
+from bugbug import profiling, utils
 
 logger = logging.getLogger(__name__)
 
@@ -207,6 +207,7 @@ def retrieve_shared_files() -> list[str]:
     return sorted(files)
 
 
+@profiling.marker("Boot", "retrieve the built files")
 def retrieve_built_files() -> dict[str, list[str]]:
     """The files built on each platform, and the shared files (see retrieve_shared_files).
 

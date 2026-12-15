@@ -36,7 +36,7 @@ import tenacity
 from dateutil.relativedelta import relativedelta
 from tqdm import tqdm
 
-from bugbug import db, rust_code_analysis_server, utils
+from bugbug import db, profiling, rust_code_analysis_server, utils
 from bugbug.utils import LMDBDict, zstd_decompress
 
 logger = logging.getLogger(__name__)
@@ -395,6 +395,7 @@ def _parse_commit_line(line: bytes) -> tuple[bytes, int | None]:
     return commit["node"].encode("ascii"), commit.get("bug_id")
 
 
+@profiling.marker("Commits DB", "update the index")
 def _update_commits_index(index: LMDBDict) -> None:
     # The offset in the DB of the start of `pending`, the part of the DB read but not indexed yet.
     pos = int(bytes(index.get(COMMITS_INDEX_SIZE_KEY, b"0")))
@@ -434,6 +435,7 @@ def update_commits_index() -> None:
         index.close()
 
 
+@profiling.marker("Commits DB", "find the offsets")
 def _get_commits_offsets(nodes: Iterable[str]) -> dict[str, int]:
     """Return the offsets in the commits DB of the commits among `nodes` which are in it.
 
@@ -1141,7 +1143,8 @@ def hg_log(
         rev=revs,
         branch=branch,
     )
-    x = hg.rawcommand(args)
+    with profiling.marker("hg", f"log {len(revs)} revisions"):
+        x = hg.rawcommand(args)
     out = x.split(b"\x00")[:-1]
 
     commits = []
@@ -1304,6 +1307,7 @@ class Experiences:
             self.mem_experiences[key] = value
 
 
+@profiling.marker("Mining", "calculate experiences")
 def calculate_experiences(
     commits: Collection[Commit], first_pushdate: datetime, save: bool = True
 ) -> None:
@@ -1518,18 +1522,22 @@ def get_ignore_revs(hg: hglib.client, repo_dir: str) -> set[str]:
     file is only read again when it changed.
     """
     path = os.path.join(repo_dir, ".hg-annotate-ignore-revs")
-    last_rev = hg.rawcommand(
-        hglib.util.cmdbuilder(
-            b"log", rev=f'last(filelog("{path}") and ::default)', template="{node}"
+    with profiling.marker("hg", "find the last change of .hg-annotate-ignore-revs"):
+        last_rev = hg.rawcommand(
+            hglib.util.cmdbuilder(
+                b"log", rev=f'last(filelog("{path}") and ::default)', template="{node}"
+            )
         )
-    )
     return _read_ignore_revs(repo_dir, last_rev)
 
 
 @lru_cache(maxsize=1)
 def _read_ignore_revs(repo_dir: str, last_rev: bytes) -> set[str]:
     # `last_rev` (the last revision modifying the file) is only used as the cache key.
-    with hglib.open(repo_dir) as hg:
+    with (
+        hglib.open(repo_dir) as hg,
+        profiling.marker("hg", "cat .hg-annotate-ignore-revs"),
+    ):
         ignore_revs_content = hg.cat(
             [os.path.join(repo_dir, ".hg-annotate-ignore-revs").encode("ascii")],
             rev=b"default",
@@ -1599,6 +1607,7 @@ def close_coverage_mapping() -> None:
     commit_to_coverage = None
 
 
+@profiling.marker("Mining", "set the coverage")
 def set_commit_coverage(commits: Iterable[CommitDict]) -> None:
     commit_to_coverage = get_coverage_mapping(True)
 
@@ -1705,6 +1714,7 @@ def hg_log_multi(
 
 
 @lru_cache(maxsize=None)
+@profiling.marker("Mining", "first pushdate")
 def get_first_pushdate(repo_dir):
     with hglib.open(repo_dir) as hg:
         commits = hg_log(hg, [b"0"])
@@ -1752,11 +1762,12 @@ def download_commits(
         # we'll pay the cost of starting multiple threads for nothing.
         use_single_process = len(revs) < threads_num
 
-        if not use_single_process:
-            logger.info("Using %d processes...", os.cpu_count())
-            commits = hg_log_multi(repo_dir, revs, branch)
-        else:
-            commits = hg_log(hg, revs, branch)
+        with profiling.marker("Mining", f"log {len(revs)} revisions"):
+            if not use_single_process:
+                logger.info("Using %d processes...", os.cpu_count())
+                commits = hg_log_multi(repo_dir, revs, branch)
+            else:
+                commits = hg_log(hg, revs, branch)
 
         set_commits_to_ignore(hg, repo_dir, commits)
 
@@ -1786,15 +1797,19 @@ def download_commits(
                 processes = cpu_count or 1
                 rounds = max(1, min(4, commits_num // (processes * 8)))
                 chunksize = min(64, math.ceil(commits_num / (processes * rounds)))
-                commits_iter = executor.map(_transform, commits, chunksize=chunksize)
-                commits_iter = tqdm(commits_iter, total=commits_num)
-                commits = tuple(commits_iter)
+                with profiling.marker("Mining", f"transform {commits_num} commits"):
+                    commits_iter = executor.map(
+                        _transform, commits, chunksize=chunksize
+                    )
+                    commits_iter = tqdm(commits_iter, total=commits_num)
+                    commits = tuple(commits_iter)
         else:
             code_analysis_server = rust_code_analysis_server.RustCodeAnalysisServer(1)
 
             get_component_mapping()
 
-            commits = tuple(transform(hg, repo_dir, c) for c in tqdm(commits))
+            with profiling.marker("Mining", f"transform {commits_num} commits"):
+                commits = tuple(transform(hg, repo_dir, c) for c in tqdm(commits))
 
             close_component_mapping()
 
@@ -1836,7 +1851,8 @@ def get_backsout(hg: hglib.client, revs: list[bytes]) -> dict[str, list[str]]:
         no_merges=True,
         rev=revs,
     )
-    out = hg.rawcommand(args).split(b"\x00")[:-1]
+    with profiling.marker("hg", f"log backsoutnodes of {len(revs)} revisions"):
+        out = hg.rawcommand(args).split(b"\x00")[:-1]
 
     return {
         node.decode("ascii"): list(set(backsout.decode("ascii").split(" ")))
@@ -1859,7 +1875,8 @@ def get_backedoutby(hg: hglib.client, revs: list[bytes]) -> dict[str, str]:
         template="{node}\\0{backedoutby}\\0",
         rev=revs,
     )
-    out = hg.rawcommand(args).split(b"\x00")[:-1]
+    with profiling.marker("hg", f"log backedoutby of {len(revs)} revisions"):
+        out = hg.rawcommand(args).split(b"\x00")[:-1]
 
     return {
         node.decode("ascii"): backedoutby.decode("ascii")
@@ -2004,7 +2021,8 @@ def clone(
         # Pull, to retrieve the new changesets and their pushes.
         with hglib.open(repo_dir) as hg:
             logger.info("Pulling %s", repo_dir)
-            hg.pull(update=update)
+            with profiling.marker("hg", f"pull {repo_dir}"):
+                hg.pull(update=update)
             logger.info("%s pulled", repo_dir)
 
         return
@@ -2027,9 +2045,10 @@ def clone(
         noupdate=not update,
         config=b"mozext.disable_local_database=true",
     )
-    subprocess.run(cmd, check=True)
+    with profiling.marker("hg", f"robustcheckout {url}"):
+        subprocess.run(cmd, check=True)
 
-    with hglib.open(repo_dir) as hg:
+    with hglib.open(repo_dir) as hg, profiling.marker("hg", f"pull {repo_dir}"):
         hg.pull(update=update)
 
     logger.info("%s cloned", repo_dir)
@@ -2037,7 +2056,7 @@ def clone(
 
 def has_revision(repo_dir: str, revision: str) -> bool:
     """Whether a revision is in a local repository."""
-    with hglib.open(repo_dir) as hg:
+    with hglib.open(repo_dir) as hg, profiling.marker("hg", f"log -r {revision}"):
         try:
             hg.log(revrange=revision.encode("ascii"))
         except hglib.error.CommandError:
@@ -2065,14 +2084,15 @@ def pull(repo_dir: str, branch: str, revision: str, update: bool = False) -> Non
             debug=True,
         )
 
-        p = subprocess.Popen(cmd, cwd=repo_dir)
+        with profiling.marker("hg", f"pull -r {revision} {branch}"):
+            p = subprocess.Popen(cmd, cwd=repo_dir)
 
-        try:
-            p.wait(timeout=180)
-        except subprocess.TimeoutExpired:
-            p.terminate()
-            p.wait()
-            raise
+            try:
+                p.wait(timeout=180)
+            except subprocess.TimeoutExpired:
+                p.terminate()
+                p.wait()
+                raise
 
         if p.returncode != 0:
             raise RuntimeError(
@@ -2098,7 +2118,10 @@ def get_stack(repo_dir: str, branch: str, rev: str) -> list[bytes]:
     if branch != "try" or not re.fullmatch(r"[0-9a-f]{40}", rev):
         return utils.get_hgmo_stack(branch, rev)
 
-    with hglib.open(repo_dir) as hg:
+    with (
+        hglib.open(repo_dir) as hg,
+        profiling.marker("hg", f"log -r automationrelevant({rev})"),
+    ):
         changesets = json.loads(
             hg.rawcommand(
                 hglib.util.cmdbuilder(

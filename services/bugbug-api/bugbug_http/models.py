@@ -25,6 +25,7 @@ from bugbug import (
     bugzilla,
     build_platforms,
     db,
+    profiling,
     repository,
     test_scheduling,
     test_scheduling_features,
@@ -68,8 +69,13 @@ redis = Redis(
 )
 
 
+@profiling.marker("Model", "load {name}")
+def _load_model(name: str) -> Model:
+    return Model.load(f"{name}model")
+
+
 MODEL_CACHE: ReadthroughTTLCache[str, Model] = ReadthroughTTLCache(
-    timedelta(hours=1), lambda m: Model.load(f"{m}model")
+    timedelta(hours=1), _load_model
 )
 MODEL_CACHE.start_ttl_thread()
 
@@ -109,6 +115,7 @@ class RiskCalibrations:
 RISK_CALIBRATIONS = RiskCalibrations(timedelta(hours=6))
 
 
+@profiling.marker("Redis", "set {key}")
 def setkey(
     key: str,
     value: bytes,
@@ -469,6 +476,7 @@ def classify_perf_regression(branch: str, rev: str) -> str:
     return "OK"
 
 
+@profiling.marker("Mining", "get the commits")
 def _get_commits(
     revs: Sequence[bytes],
     branch: str | None,
@@ -748,6 +756,7 @@ def get_live_config_candidates() -> dict[str, list[str]]:
 
 
 @lru_cache(maxsize=None)
+@profiling.marker("Selection", "load the index of the built files")
 def get_build_platforms() -> build_platforms.BuildPlatforms | None:
     try:
         with open("build_platforms.json", "rb") as f:
@@ -777,6 +786,7 @@ def filter_tasks_by_platforms(
     }
 
 
+@profiling.marker("Config selection", "select the configs of a confidence level")
 def select_configs(
     groups: dict[str, float],
     modified_paths: list[str],
@@ -828,6 +838,7 @@ def _pull_base_revision(hg_base_rev: str) -> None:
         repository.pull(REPO_DIR, "integration/autoland", hg_base_rev)
 
 
+@profiling.marker("git", "import the push")
 def _import_git_push(repo: str, rev: str) -> list[bytes]:
     """Import the commits of a push to a git try repository into the local repository.
 
@@ -1355,5 +1366,6 @@ def _analyze_patch(
         "known_tasks": known_tasks,
         "confidence_thresholds": confidence_thresholds,
     }
+    timer.done("Finding the task labels of the configs")
 
     return data
