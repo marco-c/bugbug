@@ -823,6 +823,17 @@ class IsPerformanceBug(SingleBugFeature):
         "[pdfjs-performance",
         "[sp3",
     )
+    # Components for performance problems (not for performance tooling).
+    components = (
+        "Core::Performance: Automated Findings",
+        "Core::Performance: General",
+        "Core::Performance: Memory",
+        "Core::Performance: Navigation",
+        "Core::Performance: Responsiveness",
+        "Core::Performance: Startup",
+        "Firefox::Performance",
+        "Firefox for Android::Performance",
+    )
 
     def __call__(
         self,
@@ -830,6 +841,9 @@ class IsPerformanceBug(SingleBugFeature):
         bug_map: dict[int, bugzilla.BugDict] | None = None,
     ) -> bool:
         if bug.get("cf_performance_impact") in ("low", "medium", "high"):
+            return True
+
+        if f"{bug.get('product')}::{bug.get('component')}" in self.components:
             return True
 
         if any(
