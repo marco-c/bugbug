@@ -643,7 +643,23 @@ def get_automationrelevance(branch: str, revision: str) -> dict:
         },
     )
     response.raise_for_status()
-    return response.json()
+    # Commit messages can contain escaped lone surrogates (e.g. half of an emoji), which
+    # orjson refuses to serialize when the data is written to a DB.
+    return replace_lone_surrogates(response.json())
+
+
+def replace_lone_surrogates(obj: Any) -> Any:
+    """Replace lone surrogates in the strings of a JSON object with U+FFFD."""
+    if isinstance(obj, str):
+        return obj.encode("utf-16", "surrogatepass").decode("utf-16", "replace")
+    if isinstance(obj, list):
+        return [replace_lone_surrogates(item) for item in obj]
+    if isinstance(obj, dict):
+        return {
+            replace_lone_surrogates(key): replace_lone_surrogates(value)
+            for key, value in obj.items()
+        }
+    return obj
 
 
 def get_hgmo_stack_changesets(branch: str, revision: str) -> list[dict]:

@@ -10,6 +10,7 @@ import pickle
 import random
 from datetime import datetime
 
+import orjson
 import pytest
 import requests
 import responses
@@ -527,3 +528,17 @@ def test_registered_db_url_is_resolved_when_used(monkeypatch):
     assert db.get_url("data/lazy.json") == (
         "https://tc.example.com/api/index/v1/task/project.bugbug.lazy"
     )
+
+
+def test_get_automationrelevance_replaces_lone_surrogates():
+    responses.add(
+        responses.GET,
+        "https://hg.mozilla.org/try/json-automationrelevance/abc",
+        status=200,
+        body=r'{"changesets": [{"desc": "Lone \ud83d, pair 😀"}]}',
+    )
+
+    data = utils.get_automationrelevance("try", "abc")
+
+    assert data == {"changesets": [{"desc": "Lone �, pair \U0001f600"}]}
+    orjson.dumps(data)
