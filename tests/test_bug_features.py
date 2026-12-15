@@ -203,6 +203,8 @@ def test_IsPerformanceBug() -> None:
     assert feature(bug)
     tooling_bug: Any = {**bug, "component": "Performance Engineering"}
     assert not feature(tooling_bug)
+    alert_bug: Any = {**tooling_bug, "keywords": ["perf-alert"]}
+    assert not feature(alert_bug)
     perf_bug: Any = {**tooling_bug, "keywords": ["perf:responsiveness"]}
     assert feature(perf_bug)
 
