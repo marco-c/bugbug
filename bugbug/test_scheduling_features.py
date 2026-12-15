@@ -285,7 +285,7 @@ class PushTaskFiles(object):
             prefixes, extensions = _TEST_PLATFORM_FILES.get(os_, ((), ()))
             features["push_test_platform_files"] = sum(
                 1
-                for f, is_platform in zip(files, is_platform_file)
+                for f, is_platform in zip(files, is_platform_file, strict=True)
                 if is_platform
                 or (prefixes and f.startswith(prefixes))
                 or (extensions and f.endswith(extensions))

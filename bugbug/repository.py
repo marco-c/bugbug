@@ -1384,7 +1384,7 @@ def _calculate_experiences(
             total_exps = tuple(exp_queues[i][day] for i in range(len(items)))
             timespan_exps = tuple(
                 exp - exp_queues[i][day - EXPERIENCE_TIMESPAN]
-                for exp, i in zip(total_exps, range(len(items)))
+                for exp, i in zip(total_exps, range(len(items)), strict=True)
             )
 
             total_exps_sum = sum(total_exps)
@@ -1429,9 +1429,10 @@ def _calculate_experiences(
             before_counts = tuple(
                 c.counts[day - EXPERIENCE_TIMESPAN] for c in exp_commits
             )
+
             timespan_counts = tuple(
                 count - before_count
-                for count, before_count in zip(all_counts, before_counts)
+                for count, before_count in zip(all_counts, before_counts, strict=True)
             )
 
             all_commits = set().union(

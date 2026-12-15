@@ -91,9 +91,12 @@ def evaluate(
     indices = [push.index for push in timeline.pushes if window.contains(push.time)]
     batch_indices = [i for i in indices if schedule.decisions[i] == ALL]
     jobs = sum(schedule.jobs_at(i, timeline) for i in indices)
-    gaps_pushes = [b - a for a, b in zip(batch_indices, batch_indices[1:])]
+    gaps_pushes = [
+        b - a for a, b in zip(batch_indices, batch_indices[1:], strict=False)
+    ]
     gaps_hours = [
-        timeline.hours(a, b) for a, b in zip(batch_indices, batch_indices[1:])
+        timeline.hours(a, b)
+        for a, b in zip(batch_indices, batch_indices[1:], strict=False)
     ]
 
     selected = [d for d in detections if window.contains(d.regression.time)]

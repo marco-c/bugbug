@@ -265,7 +265,7 @@ class ClassCombinations:
                 [
                     all(
                         label == "any" or label == f"{kind}={dims[kind]}"
-                        for kind, label in zip(KINDS, labels)
+                        for kind, label in zip(KINDS, labels, strict=True)
                     )
                     for dims in (
                         test_scheduling.config_dimensions(c) for c in candidates
@@ -574,7 +574,7 @@ class TestConfigSelectValueModel(_DimensionClassifierModel):
     def _state(self, group, candidates, inputs):
         values, features = inputs
         rates = self._predict_proba(features)[:, 1]
-        return ValueEvents(group, candidates, dict(zip(values, rates)))
+        return ValueEvents(group, candidates, dict(zip(values, rates, strict=True)))
 
 
 class TestConfigSelectClassModel(_DimensionClassifierModel):
@@ -641,12 +641,12 @@ class TestConfigSelectClassModel(_DimensionClassifierModel):
             else []
         )
         classes = {kind: {"any": 1.0} for kind in KINDS}
-        for kind, p in zip(to_predict, probabilities):
+        for kind, p in zip(to_predict, probabilities, strict=True):
             values = inputs[kind][0]
             allowed = {"any"} | {f"{kind}={value}" for value in values}
             by_class = {
                 label: float(probability)
-                for label, probability in zip(self.le.classes_, p)
+                for label, probability in zip(self.le.classes_, p, strict=True)
                 if label in allowed
             }
             total = sum(by_class.values())

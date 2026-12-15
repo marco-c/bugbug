@@ -162,7 +162,9 @@ class BaseComponentModel(BugModel):
         # Test on the most recent bugs, as the model is used to classify new bugs.
         # A random split overestimates the accuracy, e.g. it ignores the drift in the
         # bugs that are filed and the creation of new components.
-        creation_times, filed_in_generic = zip(*self.items_metadata[: len(y)])
+        creation_times, filed_in_generic = zip(
+            *self.items_metadata[: len(y)], strict=True
+        )
         order = np.argsort(creation_times, kind="stable")
         train_size = int(len(y) * 0.9)
 

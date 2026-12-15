@@ -157,7 +157,7 @@ def attach_commit_patches(
                 except hglib.error.CommandError:
                     patches.append(None)
 
-        for record, patch in zip(chunk, patches):
+        for record, patch in zip(chunk, patches, strict=True):
             if patch is None:
                 missing += 1
                 continue

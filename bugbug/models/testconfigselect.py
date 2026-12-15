@@ -485,7 +485,7 @@ class ConfigSelector:
             by_group: dict[tuple[int, int], dict[str, float]] = collections.defaultdict(
                 dict
             )
-            for (p, g, config), probability in zip(items, probabilities):
+            for (p, g, config), probability in zip(items, probabilities, strict=True):
                 by_group[(p, g)][config] = float(probability)
 
             def ratio(p: int, g: int, config: str, by_group=by_group) -> float:
@@ -587,7 +587,10 @@ class ConfigSelector:
         selected = self._select(
             [PushCandidates(groups, patch, frozenset(used_configs))], threshold
         )[0]
-        return {g.group: sorted(configs) for g, configs in zip(groups, selected)}
+        return {
+            g.group: sorted(configs)
+            for g, configs in zip(groups, selected, strict=True)
+        }
 
     def _print_evaluation(
         self,
@@ -613,10 +616,10 @@ class ConfigSelector:
             caught: list[bool] = []
             costs: list[float] = []
             configs: list[int] = []
-            for push, push_selections in zip(pushes, selections):
+            for push, push_selections in zip(pushes, selections, strict=True):
                 hits = [
                     bool(set(s) & regression.failed)
-                    for (regression, _), s in zip(push, push_selections)
+                    for (regression, _), s in zip(push, push_selections, strict=True)
                 ]
                 shares.append(float(np.mean(hits)))
                 caught.append(any(hits))
@@ -645,7 +648,7 @@ class ConfigSelector:
         ]
         candidates = [
             PushCandidates([g for _, g in push], patch)
-            for push, patch in zip(pushes, patches)
+            for push, patch in zip(pushes, patches, strict=True)
         ]
         for threshold in EVALUATION_THRESHOLDS:
             table.append(

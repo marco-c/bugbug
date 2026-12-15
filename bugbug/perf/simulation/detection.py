@@ -51,7 +51,9 @@ class Schedule:
         if cached is None:
             cached = [
                 index
-                for index, suite in zip(self.batch_indices, self.batch_suites)
+                for index, suite in zip(
+                    self.batch_indices, self.batch_suites, strict=True
+                )
                 if suite is None or label in suite
             ]
             partial = self.partial_runs.get(label)

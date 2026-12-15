@@ -166,7 +166,9 @@ def len_common_path(f1, f2):
 
     max_common_path_length = next(
         idx
-        for idx, (sub1, sub2) in enumerate(zip(f1_subsystems, f2_subsystems))
+        for idx, (sub1, sub2) in enumerate(
+            zip(f1_subsystems, f2_subsystems, strict=False)
+        )
         if sub1 != sub2
     )
     return max_common_path_length
