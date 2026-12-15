@@ -1,0 +1,44 @@
+services:
+  perf-fix-scout-broker:
+    build:
+      context: ../..
+      dockerfile: agents/perf-fix-scout/Dockerfile
+      target: broker
+    environment:
+      BUGZILLA_API_URL: ${BUGZILLA_API_URL}
+      BUGZILLA_API_KEY: ${BUGZILLA_API_KEY}
+    expose:
+      - "8765"
+    # The agent's first step is a Bugzilla lookup through the broker, so it
+    # waits until the broker accepts connections, not just until it has started.
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - import socket; socket.create_connection(("127.0.0.1", 8765), 2)
+      interval: 2s
+      timeout: 3s
+      retries: 15
+
+  perf-fix-scout-agent:
+    build:
+      context: ../..
+      dockerfile: agents/perf-fix-scout/Dockerfile
+      target: agent
+    environment:
+      - RUN_ID
+      - BUG_ID=${BUG_ID:?error}
+      - MODEL
+      - MAX_TURNS
+      - EFFORT
+      - BROKER_URL=http://perf-fix-scout-broker:8765
+      - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY:?error}
+      # No uploader locally: summary/logs are written under /artifacts/<run_id>,
+      # bind-mounted to the host's ~/hackbot/artifacts.
+      - ARTIFACTS_DIR=/artifacts
+    volumes:
+      - ${HOME}/hackbot/artifacts:/artifacts
+    depends_on:
+      perf-fix-scout-broker:
+        condition: service_healthy

@@ -25,6 +25,12 @@ async def test_start_run_records_an_allowed_agent():
     ]
 
 
+async def test_start_run_records_the_bug_for_an_agent_that_works_from_one():
+    rec = _recorder("bug-fix")
+    await agents.start_run(rec, agent="bug-fix", reasoning="simple fix", bug_id=1234567)
+    assert rec.actions[0]["params"] == {"agent": "bug-fix", "bug_id": 1234567}
+
+
 async def test_start_run_refuses_an_agent_that_was_not_allowed():
     rec = _recorder("next-agent", "other-agent")
     with pytest.raises(ToolError, match="allowed: next-agent, other-agent"):

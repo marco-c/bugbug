@@ -1,0 +1,17 @@
+# Nothing to prepare: no [source] checkout, no [firefox] build. The bug is read
+# through the Bugzilla broker and the code through Searchfox; the fix itself is
+# the bug-fix agent's, in a run of its own.
+
+# Infrastructure this agent runs on, applied by Terraform. Changing anything here
+# changes the agent's shape and goes through an infra PR; the image ships on
+# its own.
+[[deploy.runner]]
+name = "default"
+runtime = "cloud_run_job"
+cpu = "1"
+memory = "2Gi"
+timeout_seconds = 1800
+
+[deploy.runner.broker]
+cpu = "1"
+memory = "512Mi"

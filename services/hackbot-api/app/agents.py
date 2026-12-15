@@ -15,6 +15,7 @@ from app.schemas import (
     DatasetEvalInputs,
     FrontendTriageInputs,
     GeckoTriageInputs,
+    PerfFixScoutInputs,
     PerfTriageInputs,
     TestPlanGeneratorInputs,
     TestRepairFixInputs,
@@ -180,6 +181,25 @@ AGENT_REGISTRY: dict[str, AgentSpec] = {
         # reach the bug with nobody in between.
         auto_apply_actions=False,
         auto_apply_requires_consent=True,
+    ),
+    "perf-fix-scout": AgentSpec(
+        name="perf-fix-scout",
+        description=(
+            "Decide whether a Bugzilla bug is simple enough to solve unattended, "
+            "and if so post the analysis on the bug and start the bug-fix agent "
+            "on it."
+        ),
+        job_name="hackbot-agent-perf-fix-scout",
+        input_schema=PerfFixScoutInputs,
+        # A run records its comment and the bug-fix hand-off only when it judged
+        # the bug simple enough, and vouches for exactly those runs with
+        # `findings.auto_apply`.
+        auto_apply_actions=True,
+        auto_apply_requires_consent=True,
+        # The timeout the agent's hackbot.toml declares. Unset, a run started
+        # through the API gets the API-wide default instead, hours longer than
+        # a verdict should ever take.
+        execution_timeout_seconds=30 * 60,
     ),
     "perf-triage": AgentSpec(
         name="perf-triage",

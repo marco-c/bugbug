@@ -51,7 +51,7 @@ triage run but swaps it for `phabricator.update_patch` on a follow-up.
 | `slack.post_message`         | Post a message to Slack                    | `channel`, `text`                                                            |
 | `email.send`                 | Email a report about the run               | `to`, `subject`, `body_markdown`                                             |
 | `feedback.report_problem`    | Report a problem to the Hackbot developers | `severity`, `title`, `message`                                               |
-| `agents.start_run`           | Start another agent on this run's output   | `agent`                                                                      |
+| `agents.start_run`           | Start another agent on this run's output   | `agent`, optionally `bug_id`                                                 |
 | `repo.backout`               | Back out a landed commit                   | `repo_name`, `commit`                                                        |
 
 All but `testrail.submit_test_plan` take a **`reasoning`** argument — a free-text audit trail
@@ -180,6 +180,13 @@ The handler starts the named agent with `{"parent_run_id": <this run>}`
 agent that accepts a parent declares a `parent_run_id` input; the API then checks the parent
 exists and has succeeded, and passes signed download URLs for its artifacts, which the
 runtime fetches before `main()` — see [runtime.md](runtime.md#chained-runs).
+
+An agent that works from a Bugzilla bug, not from a parent run, is started by also recording
+`bug_id`, which the handler adds to those inputs. `bug-fix` is one: it declares `bug_id` and
+no `parent_run_id`, so it starts as it would from the API, with the bug alone. Its run keeps
+`parent-<run id>` as its dedupe key, which is what ties it back to the run that started it.
+Nothing else crosses over, so a run that wants `bug-fix` to start from its analysis posts it
+on the bug first, as `perf-fix-scout` does: an earlier action is applied before a later one.
 
 ## Cross-action references
 

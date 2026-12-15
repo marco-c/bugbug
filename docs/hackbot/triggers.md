@@ -157,5 +157,5 @@ that records nothing leaves the flag standing.
 
 A run continues its work in another agent by recording an `agents.start_run` action (see
 [actions.md](actions.md#chaining-agents)). Once the run has succeeded, the apply step starts
-the next agent over the same API, with the parent's run id as the only input and as the
-dedupe key, so a redelivered event cannot start it twice.
+the next agent over the same API, with the parent's run id as its input (and the bug id, when
+the action recorded one) and as the dedupe key, so a redelivered event cannot start it twice.

@@ -5,6 +5,9 @@ that run once this one has succeeded (see ``handlers/agents_handler.py``). The
 downstream run receives this run's id as ``PARENT_RUN_ID`` and its artifacts are
 downloaded before its ``main()`` runs (see ``HackbotContext.parent_artifacts_dir``).
 
+An agent that works from a Bugzilla bug, not from a parent run, is started by
+passing ``bug_id``. bug-fix is one.
+
 An agent may only start the agents it declared with :func:`allow_agents`; without
 that the tool refuses every name.
 """
@@ -36,6 +39,15 @@ async def start_run(
         str,
         Field(description="Why the work should continue (for audit log)."),
     ],
+    bug_id: Annotated[
+        int | None,
+        Field(
+            description=(
+                "Bugzilla bug for the started agent to work on. Only for an agent "
+                "whose input is a bug, not this run's output."
+            )
+        ),
+    ] = None,
 ) -> str:
     """Start another agent on this run's output once this run has finished.
 
@@ -48,7 +60,10 @@ async def start_run(
             f"{agent!r} cannot be started from this run; allowed: "
             + (", ".join(sorted(allowed)) or "none")
         )
-    action = recorder.record(ACTION_TYPE, {"agent": agent}, reasoning=reasoning)
+    params: dict = {"agent": agent}
+    if bug_id is not None:
+        params["bug_id"] = bug_id
+    action = recorder.record(ACTION_TYPE, params, reasoning=reasoning)
     return confirmation(action)
 
 
