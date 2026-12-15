@@ -49,19 +49,17 @@ def download_dbs():
 
 
 def query_push_id_by_revision(revision):
-    # https://sql.telemetry.mozilla.org/queries/120004/source
-    # SELECT MIN(p.id) AS first_push_id
-    # FROM push p
-    # WHERE p.repository_id = '{{ repository_id }}'
-    #   AND p.revision = '{{ revision }}';
-    results = redash.query_redash(
-        120004,
-        {
-            "repository_id": 77,
-            "revision": revision,
-        },
+    # Treeherder's commit_revision filter matches any commit of a push, not only its tip.
+    r = utils.get_session("treeherder").get(
+        "https://treeherder.mozilla.org/api/project/autoland/push/",
+        params={"commit_revision": revision},
+        headers={"User-Agent": utils.get_user_agent()},
     )
-    return results[0]["first_push_id"]
+    r.raise_for_status()
+    pushes = r.json()["results"]
+    if not pushes:
+        raise RuntimeError(f"No autoland push found containing {revision}")
+    return pushes[0]["id"]
 
 
 def query_first_push_id_by_date(date):
