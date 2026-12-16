@@ -148,26 +148,22 @@ def test_configure_defaults_token_path_when_unset(monkeypatch, caplog, config):
     [wif.AnthropicWifSettings, wif.WandbWifSettings],
     ids=["anthropic", "wandb"],
 )
-def test_configure_refuses_when_shadowing_api_key_set(
-    monkeypatch, tmp_path, caplog, config
-):
+def test_configure_refuses_when_shadowing_api_key_set(monkeypatch, tmp_path, config):
     _enable(monkeypatch, config)
-    monkeypatch.setenv(config.token_file_env, str(tmp_path / "identity-token"))
+    token_file = tmp_path / "identity-token"
+    monkeypatch.setenv(config.token_file_env, str(token_file))
     monkeypatch.setenv(_API_KEY_ENVS[config.provider_id], "sk-leftover")
     monkeypatch.setattr(wif, "fetch_gcp_identity_token", lambda *a, **k: "tok")
 
     with (
-        caplog.at_level(logging.ERROR, logger=wif.log.name),
+        pytest.raises(ProviderError, match=config.name),
         wif.configure(config.from_env()),
     ):
-        pass
+        pytest.fail("configure() should refuse before entering the context")
 
-    # A key set alongside federation is flagged as an error and left untouched.
-    assert any(
-        rec.levelno == logging.ERROR and config.name in rec.message
-        for rec in caplog.records
-    )
+    # The key is left untouched and no token is written.
     assert os.environ[_API_KEY_ENVS[config.provider_id]] == "sk-leftover"
+    assert not token_file.exists()
 
 
 def test_openai_configure_warns_but_proceeds_with_api_key(
