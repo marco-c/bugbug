@@ -34,7 +34,7 @@ dependencies = [
 [project.optional-dependencies]
 # Only the background worker runs model inference; the web image does not
 # install this extra (see Dockerfile.bg_worker).
-perf-regression-predictor = ["bugbug[perf-regression-predictor]"]
+nn = ["bugbug[nn]"]
 
 [project.scripts]
 bugbug-http-worker = "bugbug_http.worker:main"

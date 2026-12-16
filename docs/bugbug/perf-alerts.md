@@ -751,12 +751,12 @@ warning, so pull it first. `--refresh-repo` clones or pulls it for you, but it
 also reverts local changes and strips unpushed commits, so only pass it for a
 clone you keep for this purpose.
 
-The commit risk scorer needs the `perf-regression-predictor` extra for
+The commit risk scorer needs the `nn` extra for
 PyTorch and Transformers, and downloads the published checkpoint into
 `./perfregressionpredictormodel` unless `--model-dir` points at one:
 
 ```sh
-uv run --extra perf-regression-predictor bugbug-data-perf-commit-risk \
+uv run --extra nn bugbug-data-perf-commit-risk \
   --repo-dir ~/repos/mozilla-unified --since 2026-09-01 --limit 200
 ```
 
@@ -789,7 +789,7 @@ after which `db.download()` fetches the datasets anywhere. The scorer runs in
 its own `bugbug-perf-commit-risk` image, built from
 `infra/bugbug/dockerfile.perf_commit_risk` with the other images in
 `docker-compose.yml`: the commit-retrieval image plus the
-`perf-regression-predictor` extra, which no other pipeline image ships.
+`nn` extra, which no other pipeline image ships.
 
 On the first run the alerts snapshot can only map the last four months of
 alerts to task labels and the pushes older than that have no jobs, both

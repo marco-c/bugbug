@@ -70,8 +70,7 @@ dependencies = [
 nlp = [
     "spacy==3.8.18",
 ]
-nn = []
-perf-regression-predictor = [
+nn = [
     "torch==2.15.0",
     "transformers==5.24.1",
 ]

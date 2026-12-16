@@ -58,7 +58,7 @@ Hugging Face checkpoint:
 ```sh
 cd /path/to/bugbug
 
-uv run --extra perf-regression-predictor \
+uv run --extra nn \
   bugbug-predict-perf-regression \
   --model-dir /absolute/path/to/predictor_model \
   --patch-file examples/perf_regression_predictor.patch
@@ -68,7 +68,7 @@ The sample is a Git `format-patch`, so the command extracts its commit message
 automatically. For a raw diff, provide the message directly:
 
 ```sh
-uv run --extra perf-regression-predictor \
+uv run --extra nn \
   bugbug-predict-perf-regression \
   --model-dir /absolute/path/to/predictor_model \
   --patch-file /absolute/path/to/change.patch \
