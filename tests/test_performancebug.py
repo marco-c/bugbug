@@ -49,6 +49,8 @@ def test_get_performancebug_labels(monkeypatch):
         bug(14, attachments=[{"is_patch": True, "file_name": "profile.json"}]),
         bug(15, whiteboard="[MemShrink:P2]"),
         bug(16, keywords=["hang"]),
+        bug(17, cf_performance_impact="none", component="Performance: General"),
+        bug(18, cf_performance_impact="none", keywords=["perf", "hang"]),
     ]
     monkeypatch.setattr(bugzilla, "get_bugs", lambda: bugs)
 
@@ -65,6 +67,8 @@ def test_get_performancebug_labels(monkeypatch):
         14: 0,
         15: 1,
         16: 1,
+        17: 0,
+        18: 0,
     }
 
 

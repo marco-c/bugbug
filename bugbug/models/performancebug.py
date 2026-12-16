@@ -94,6 +94,12 @@ class PerformanceBugModel(BugModel):
             if "perf-alert" in bug_data["keywords"]:
                 continue
 
+            # Bugs triaged as not being performance problems are negatives, even
+            # when they look like ones.
+            if bug_data["cf_performance_impact"] == "none":
+                classes[bug_id] = 0
+                continue
+
             # Only a minority of the defects describing a performance problem are
             # tagged as such, so evidence collected during the bug's life also
             # counts.
