@@ -744,4 +744,11 @@ def boot_worker() -> None:
     except Exception:
         logger.exception("Failed to read the revisions to ignore")
 
+    # Read the push date of the first commit once too (it is cached), so that the jobs which mine
+    # commits don't start another Mercurial command server to read it.
+    try:
+        repository.get_first_pushdate(REPO_DIR)
+    except Exception:
+        logger.exception("Failed to read the push date of the first commit")
+
     logger.info("Worker boot done")
