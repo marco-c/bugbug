@@ -153,5 +153,5 @@ class AccessibilityModel(BugModel):
     def overwrite_classes(self, bugs, classes, probabilities):
         for i, bug in enumerate(bugs):
             if self.__is_accessibility_bug(bug):
-                classes[i] = [1.0, 0.0] if probabilities else 1
+                classes[i] = [0.0, 1.0] if probabilities else 1
         return classes
