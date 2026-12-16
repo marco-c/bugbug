@@ -12,6 +12,8 @@ import type {
   Review,
   RunInfo,
   RunOptions,
+  CompareRow,
+  TargetConfig,
   BugQuery,
   ListedBug,
   Resolution,
@@ -24,7 +26,12 @@ export const DEFAULT_OPTIONS: RunOptions = {
   max_turns: null,
   timeout_minutes: null,
   headless: false,
-  mode: "investigate",
+  etp: "auto",
+  easylist: false,
+  easyprivacy: false,
+  private: false,
+  exceptions_baseline: null,
+  exceptions_convenience: null,
   build: false,
 };
 
@@ -70,7 +77,15 @@ export interface TriageState {
   bugs: ListedBug[];
   selected: number[];
   options: RunOptions;
+  configs: TargetConfig[];
   busy: boolean;
+  error: string | null;
+}
+
+/** The compare view of one bug's runs; `rows` is null while loading. */
+export interface CompareState {
+  bugId: number;
+  rows: CompareRow[] | null;
   error: string | null;
 }
 
@@ -99,6 +114,7 @@ export const store = proxy({
     error: null,
   } as StartState,
   run: null as RunState | null,
+  compare: null as CompareState | null,
   /** The queue-from-Bugzilla dialog, while open. */
   triage: null as TriageState | null,
   /** Wall clock in ms, ticking while a run is in progress. */

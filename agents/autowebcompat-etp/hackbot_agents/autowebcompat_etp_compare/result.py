@@ -1,6 +1,6 @@
 """Result models for the autowebcompat-etp-compare agent."""
 
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
@@ -11,12 +11,13 @@ RESULT_SERVER_NAME = "autowebcompat-etp-compare"
 Configuration = Literal["off", "strict", "easyprivacy", "easylist"]
 BlockingConfiguration = Literal["strict", "easyprivacy", "easylist"]
 
-# Configuration -> the set_etp_mode mode that sets it up.
-ETP_MODES: dict[Configuration, str] = {
-    "off": "off",
-    "strict": "strict",
-    "easyprivacy": "strict/easyprivacy",
-    "easylist": "strict/easylist+easyprivacy",
+# Configuration -> the set_etp_mode arguments that set it up. The filter lists
+# block next to Strict's own lists.
+ETP_MODES: dict[Configuration, dict[str, Any]] = {
+    "off": {"etp": "off"},
+    "strict": {"etp": "strict"},
+    "easyprivacy": {"etp": "strict", "filter_lists": ["easyprivacy"]},
+    "easylist": {"etp": "strict", "filter_lists": ["easylist", "easyprivacy"]},
 }
 
 CONFIGURATION_LABELS: dict[Configuration, str] = {

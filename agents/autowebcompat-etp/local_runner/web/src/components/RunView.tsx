@@ -1,5 +1,6 @@
 import { useSnapshot } from "valtio";
 
+import { openCompare } from "../actions";
 import { store } from "../store";
 import { ActionsForm } from "./ActionsForm";
 import { CompareResultView } from "./CompareResultView";
@@ -34,6 +35,18 @@ export function RunView() {
             label="copy link"
           />{" "}
           <CopyButton text={String(info.params.bug_id)} label="copy bug ID" />
+        </p>
+      )}
+      {!!info?.params.bug_id && (
+        <p className="meta">
+          <a
+            href="#"
+            onClick={(e) => (
+              e.preventDefault(), openCompare(info.params.bug_id!)
+            )}
+          >
+            Compare all runs of bug {info.params.bug_id}
+          </a>
         </p>
       )}
       {info ? (

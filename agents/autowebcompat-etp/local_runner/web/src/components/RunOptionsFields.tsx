@@ -1,7 +1,8 @@
+import { useId } from "react";
 import { useSnapshot } from "valtio";
 
-import type { Effort, RunOptions } from "../api";
-import { EFFORTS } from "../format";
+import type { EtpChoice, Effort, RunOptions } from "../api";
+import { baselineConfig, configLabel, EFFORTS } from "../format";
 import { store } from "../store";
 
 interface Props {
@@ -9,11 +10,57 @@ interface Props {
   options: RunOptions;
   buildLabel?: string;
   compact?: boolean;
-  /** The retest checkbox, which only the etp agent understands. */
+  /** The target configuration fields, which only the etp agent understands. */
   showMode?: boolean;
 }
 
-/** Model / effort / max turns / headless / mode / build, shared by both start flows. */
+const ETP_LEVELS: [EtpChoice, string][] = [
+  ["auto", "Auto: the level the bug's summary names, else Strict"],
+  ["off", "ETP Off"],
+  ["standard", "ETP Standard"],
+  ["strict", "ETP Strict"],
+];
+
+/**
+ * Which categories of the ETP exception list apply. Convenience exceptions
+ * need the baseline ones, so these are the only combinations.
+ */
+type ExceptionsChoice = "default" | "both" | "baseline" | "none";
+
+const DEFAULT_EXCEPTIONS: Record<Exclude<EtpChoice, "off">, string> = {
+  auto: "Default for the picked level (Strict: baseline only; Standard: baseline + convenience)",
+  standard: "Default for ETP Standard (baseline + convenience)",
+  strict: "Default for ETP Strict (baseline only)",
+};
+
+const EXCEPTION_CHOICES: [Exclude<ExceptionsChoice, "default">, string][] = [
+  ["both", "Baseline + convenience exceptions"],
+  ["baseline", "Baseline exceptions only"],
+  ["none", "No exceptions"],
+];
+
+function exceptionsChoice(options: {
+  exceptions_baseline: boolean | null;
+  exceptions_convenience: boolean | null;
+}): ExceptionsChoice {
+  if (options.exceptions_baseline === false) return "none";
+  if (options.exceptions_convenience === true) return "both";
+  if (options.exceptions_convenience === false) return "baseline";
+  return "default";
+}
+
+/** The overrides for a choice; null leaves the level's default. */
+const EXCEPTION_OVERRIDES: Record<
+  ExceptionsChoice,
+  Pick<RunOptions, "exceptions_baseline" | "exceptions_convenience">
+> = {
+  default: { exceptions_baseline: null, exceptions_convenience: null },
+  both: { exceptions_baseline: null, exceptions_convenience: true },
+  baseline: { exceptions_baseline: null, exceptions_convenience: false },
+  none: { exceptions_baseline: false, exceptions_convenience: null },
+};
+
+/** Target configuration, then model / effort / max turns / headless / build, shared by both start flows. */
 export function RunOptionsFields({
   options,
   buildLabel = "Rebuild image first",
@@ -23,6 +70,9 @@ export function RunOptionsFields({
   const snap = useSnapshot(options, { sync: true });
   const { config, models } = useSnapshot(store);
   const modelName = models?.models.find((m) => m.id === snap.model);
+  const etpName = useId();
+  const exceptionsName = useId();
+  const exceptions = exceptionsChoice(snap);
 
   const limit = (
     label: string,
@@ -51,6 +101,105 @@ export function RunOptionsFields({
 
   return (
     <>
+      <h3>Config</h3>
+      {showMode && (
+        <>
+          <label>Target configuration</label>
+          {ETP_LEVELS.map(([level, label]) => (
+            <label key={level} className="check">
+              <input
+                type="radio"
+                name={etpName}
+                checked={snap.etp === level}
+                onChange={() => {
+                  options.etp = level;
+                  // Without ETP there is nothing to except.
+                  if (level === "off") {
+                    options.exceptions_baseline = null;
+                    options.exceptions_convenience = null;
+                  }
+                }}
+              />
+              {label}
+            </label>
+          ))}
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={snap.easylist}
+              onChange={(e) => (options.easylist = e.target.checked)}
+            />
+            EasyList
+          </label>
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={snap.easyprivacy}
+              onChange={(e) => (options.easyprivacy = e.target.checked)}
+            />
+            EasyPrivacy
+          </label>
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={snap.private}
+              onChange={(e) => (options.private = e.target.checked)}
+            />
+            Private Browsing Mode
+          </label>
+          <label>ETP exceptions</label>
+          {snap.etp === "off" ? (
+            <div className="meta">None: ETP Off blocks nothing to except.</div>
+          ) : (
+            (
+              [
+                ["default", DEFAULT_EXCEPTIONS[snap.etp]],
+                ...EXCEPTION_CHOICES,
+              ] as [ExceptionsChoice, string][]
+            ).map(([choice, label]) => (
+              <label key={choice} className="check">
+                <input
+                  type="radio"
+                  name={exceptionsName}
+                  checked={exceptions === choice}
+                  onChange={() =>
+                    Object.assign(options, EXCEPTION_OVERRIDES[choice])
+                  }
+                />
+                {label}
+              </label>
+            ))
+          )}
+          {snap.etp !== "off" && exceptions === "none" && (
+            <div className="note">
+              No exceptions: this tests as if the ETP exception list didn't
+              exist (use it to check whether an exception is still needed).
+            </div>
+          )}
+          {snap.etp === "strict" && exceptions === "both" && (
+            <div className="note">
+              Convenience exceptions normally only apply in Strict when a user
+              opts in.
+            </div>
+          )}
+          <div className="meta">
+            Baseline (should work):{" "}
+            {snap.etp === "auto"
+              ? "ETP Standard if Auto picks Strict, ETP Off if it picks Standard"
+              : configLabel(baselineConfig(snap))}
+          </div>
+          {snap.etp === "standard" && !snap.private && (
+            <div className="note">
+              Standard blocks trackers only in Private Browsing Mode.
+            </div>
+          )}
+          {snap.etp === "off" && !snap.easylist && !snap.easyprivacy && (
+            <div className="note">
+              Control run: no protections, so no fix is proposed.
+            </div>
+          )}
+        </>
+      )}
       <div className="row">
         <div>
           <label>Model</label>
@@ -105,18 +254,6 @@ export function RunOptionsFields({
         />
         Headless Firefox
       </label>
-      {showMode && (
-        <label className="check">
-          <input
-            type="checkbox"
-            checked={snap.mode === "retest"}
-            onChange={(e) =>
-              (options.mode = e.target.checked ? "retest" : "investigate")
-            }
-          />
-          Retest with ETP exceptions disabled
-        </label>
-      )}
       <label className="check">
         <input
           type="checkbox"

@@ -21,12 +21,12 @@ loads, or whether one of the blocking configurations breaks the site.
 
 ## Configurations
 
-| Configuration | `set_etp_mode` mode           | Blocks                                                                      |
-| ------------- | ----------------------------- | --------------------------------------------------------------------------- |
-| `off`         | `off`                         | Nothing: the reference the others are compared against                      |
-| `strict`      | `strict`                      | Firefox's tracker, social, fingerprinter and cryptominer lists              |
-| `easyprivacy` | `strict/easyprivacy`          | The EasyPrivacy list, instead of Firefox's lists                            |
-| `easylist`    | `strict/easylist+easyprivacy` | EasyList (the ad-blocking list) and EasyPrivacy, instead of Firefox's lists |
+| Configuration | `set_etp_mode` arguments                                         | Blocks                                                         |
+| ------------- | ---------------------------------------------------------------- | -------------------------------------------------------------- |
+| `off`         | `{"etp": "off"}`                                                 | Nothing: the reference the others are compared against         |
+| `strict`      | `{"etp": "strict"}`                                              | Firefox's tracker, social, fingerprinter and cryptominer lists |
+| `easyprivacy` | `{"etp": "strict", "filter_lists": ["easyprivacy"]}`             | Strict's lists plus the EasyPrivacy list                       |
+| `easylist`    | `{"etp": "strict", "filter_lists": ["easylist", "easyprivacy"]}` | Strict's lists plus EasyList (ad blocking) and EasyPrivacy     |
 
 `set_etp_mode` also clears cookies, site data and caches, so the next load is
 a first visit, as it was for the screenshots you are given. After it, load the

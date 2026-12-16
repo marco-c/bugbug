@@ -11,7 +11,13 @@ from hackbot_runtime import (
 )
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-from .agent import AutowebcompatEtpResult, Mode, run_autowebcompat_etp
+from .agent import (
+    FILTER_LISTS,
+    AutowebcompatEtpResult,
+    EtpChoice,
+    Mode,
+    run_autowebcompat_etp,
+)
 
 logger = logging.getLogger("autowebcompat-etp")
 
@@ -33,6 +39,19 @@ class AgentInputs(BaseSettings):
     headless: bool = False
     # `retest` reruns an old bug with Firefox's ETP exceptions turned off.
     mode: Mode = "investigate"
+    # The target configuration: an ETP category plus any filter lists. "auto"
+    # takes the level the bug's summary names, else Strict, and also turns
+    # `private` on when the summary names Private Browsing.
+    etp: EtpChoice = "auto"
+    easylist: bool = False
+    easyprivacy: bool = False
+    # Test target and baseline in a Private Browsing window.
+    private: bool = False
+    # Turn that category of the ETP exception list on or off in every mode;
+    # unset keeps the ETP level's default (Strict: baseline only; Standard and
+    # Off: both). `retest` mode means baseline off.
+    exceptions_baseline: bool | None = None
+    exceptions_convenience: bool | None = None
     # Load the URL before starting the agent, and stop if Firefox shows an
     # error page for it.
     preflight: bool = True
@@ -79,6 +98,11 @@ async def main(ctx: HackbotContext) -> AutowebcompatResult:
         },
         publish_file=ctx.publish_file,
         mode=inputs.mode,
+        etp=inputs.etp,
+        filter_lists=tuple(name for name in FILTER_LISTS if getattr(inputs, name)),
+        private=inputs.private,
+        exceptions_baseline=inputs.exceptions_baseline,
+        exceptions_convenience=inputs.exceptions_convenience,
         run_preflight=inputs.preflight,
     )
     end_time = datetime.now()

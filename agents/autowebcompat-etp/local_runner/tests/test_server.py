@@ -39,6 +39,7 @@ def isolated(tmp_path, monkeypatch):
     monkeypatch.setattr(server, "RUN_QUEUE", queue.Queue())
     monkeypatch.setattr(server, "MODELS_CACHE", None)
     monkeypatch.setattr(server, "docker_running", lambda: True)
+    monkeypatch.setattr(server, "SUMMARY_CACHE", {})
     return artifacts
 
 
@@ -198,7 +199,7 @@ def test_apply_rejects_unknown_resolution(client, isolated, bugzilla_calls):
     ("failure_reason", "resolution", "close", "needinfo"),
     [
         ("not_reproducible", "WORKSFORME", True, True),
-        ("broken_in_standard", "INVALID", True, False),
+        ("broken_in_baseline", "INVALID", True, False),
         ("anti_adblock", "WONTFIX", False, False),
         (None, None, False, False),
     ],
@@ -366,6 +367,172 @@ def test_config_reports_the_run_limits(client, monkeypatch):
     assert config["run_timeout_minutes"] is None
 
 
+# --- ETP exception overrides -------------------------------------------------
+
+
+def env_args(cmd):
+    return {cmd[i + 1] for i, arg in enumerate(cmd) if arg == "-e"}
+
+
+@pytest.mark.parametrize(
+    ("params", "expected"),
+    [
+        ({}, set()),
+        (
+            {"exceptions_baseline": True, "exceptions_convenience": True},
+            {"EXCEPTIONS_BASELINE=true", "EXCEPTIONS_CONVENIENCE=true"},
+        ),
+        ({"exceptions_baseline": False}, {"EXCEPTIONS_BASELINE=false"}),
+        (
+            {"exceptions_baseline": None, "exceptions_convenience": False},
+            {"EXCEPTIONS_CONVENIENCE=false"},
+        ),
+    ],
+)
+def test_execute_passes_exception_overrides(popen, params, expected):
+    _, cmd, _ = execute({"bug_id": 1, "etp": "strict"} | params)
+    assert {arg for arg in env_args(cmd) if arg.startswith("EXCEPTIONS_")} == expected
+
+
+def test_execute_passes_legacy_retest_mode(popen):
+    _, cmd, _ = execute({"bug_id": 1, "etp": "strict", "mode": "retest"})
+    assert "MODE=retest" in env_args(cmd)
+    assert not any(arg.startswith("EXCEPTIONS_") for arg in env_args(cmd))
+
+
+def test_start_accepts_exception_overrides_and_legacy_retest(client):
+    response = client.post(
+        "/api/runs",
+        json={"bug_id": 1, "etp": "strict", "exceptions_convenience": True},
+    )
+    assert response.status_code == 200
+    params = response.json()["params"]
+    assert params["exceptions_baseline"] is None
+    assert params["exceptions_convenience"] is True
+
+    response = client.post("/api/runs", json={"bug_id": 2, "mode": "retest"})
+    assert response.status_code == 200
+    assert response.json()["params"]["mode"] == "retest"
+
+    response = client.post(
+        "/api/runs", json={"bug_id": 3, "exceptions_baseline": "maybe"}
+    )
+    assert response.status_code == 422
+
+
+def test_batch_configs_carry_exception_overrides(client):
+    configs = [
+        {"etp": "strict"},
+        {"etp": "strict", "exceptions_convenience": True},
+        {"etp": "standard", "exceptions_baseline": False},
+    ]
+    response = client.post(
+        "/api/runs/batch",
+        json={"bug_ids": [10], "configs": configs, "mode": "retest"},
+    )
+    params = [run["params"] for run in response.json()]
+    assert [
+        (p["etp"], p["exceptions_baseline"], p["exceptions_convenience"])
+        for p in params
+    ] == [("strict", None, None), ("strict", None, True), ("standard", False, None)]
+    # A legacy top-level mode still applies to every configuration.
+    assert {p["mode"] for p in params} == {"retest"}
+
+
+def test_compare_rows_record_the_exceptions(client, isolated):
+    write_run(
+        isolated,
+        "etp-bug5-20261117-100000",
+        {"bug_id": 5, "etp": "strict"},
+        {
+            "etp": "strict",
+            "mode": "investigate",
+            "exceptions_baseline": True,
+            "exceptions_convenience": False,
+        },
+    )
+    write_run(isolated, "etp-bug5-20261101-100000", {"bug_id": 5}, {})
+    rows = {row["run_id"]: row for row in client.get("/api/bugs/5/compare").json()}
+    new = rows["etp-bug5-20261117-100000"]
+    assert (new["exceptions_baseline"], new["exceptions_convenience"]) == (True, False)
+    assert new["mode"] == "investigate"
+    assert rows["etp-bug5-20261101-100000"]["exceptions_baseline"] is None
+
+
+# --- auto target ---------------------------------------------------------------
+
+
+def test_auto_is_passed_to_the_agent(popen):
+    run, cmd, _ = execute({"bug_id": 1, "etp": "auto"})
+    assert "ETP=auto" in env_args(cmd)
+    # Without a result the run keeps showing what it asked for.
+    assert run.params["etp"] == "auto" and "etp_auto" not in run.params
+
+
+def test_finished_auto_run_shows_the_agents_pick(monkeypatch):
+    class Finishing(FakePopen):
+        def wait(self):
+            (run.dir / "summary.json").write_text(
+                json.dumps(
+                    {
+                        "status": "ok",
+                        "findings": {
+                            "result": {
+                                "etp": "standard",
+                                "private": True,
+                                "etp_auto": True,
+                            }
+                        },
+                    }
+                )
+            )
+            return 0
+
+    FakePopen.calls = []
+    monkeypatch.setattr(server.subprocess, "Popen", Finishing)
+    run = server.Run(run_id="etp-bug1-test", params={"bug_id": 1, "etp": "auto"})
+    run.dir.mkdir(parents=True)
+    server.execute(run)
+    assert run.params["etp"] == "standard"
+    assert run.params["etp_auto"] is True and run.params["private"] is True
+    stored = json.loads((run.dir / server.META_FILE).read_text())
+    assert stored["params"]["etp"] == "standard"
+
+
+def test_stored_auto_run_shows_the_agents_pick(isolated):
+    write_run(
+        isolated,
+        "etp-bug5-20261202-100000",
+        {"bug_id": 5, "etp": "auto"},
+        {"etp": "strict", "private": False, "etp_auto": True},
+    )
+    info = server.stored_run_info(isolated / "etp-bug5-20261202-100000")
+    assert info["params"]["etp"] == "strict" and info["params"]["etp_auto"] is True
+
+
+def test_compare_agent_gets_no_etp(popen):
+    _, cmd, _ = execute(
+        {"agent": "etp_compare", "url": "https://site.example/", "etp": "auto"}
+    )
+    assert not any(arg.startswith("ETP=") for arg in env_args(cmd))
+
+
+def test_start_and_batch_accept_auto(client):
+    response = client.post("/api/runs", json={"bug_id": 1, "etp": "auto"})
+    assert response.status_code == 200
+    assert response.json()["params"]["etp"] == "auto"
+    response = client.post(
+        "/api/runs/batch",
+        json={"bug_ids": [1, 2], "configs": [{"etp": "auto"}, {"etp": "off"}]},
+    )
+    assert [run["params"]["etp"] for run in response.json()] == [
+        "auto",
+        "off",
+        "auto",
+        "off",
+    ]
+
+
 # --- setup problems and failure hints --------------------------------------------
 
 
@@ -402,3 +569,62 @@ def test_early_exit_without_a_hint_is_flagged(monkeypatch):
     monkeypatch.setattr(server.subprocess, "Popen", ExitPopen)
     run, _, _ = execute({"bug_id": 1})
     assert any("exited with code 3 before writing a result" in x for x in run.lines)
+
+
+@pytest.mark.parametrize(
+    "summary,expected",
+    [
+        (
+            "www.shit-facedshakespeare.us - Broken design, No CSS with Standard ETP"
+            " in PBM",
+            {"etp": "standard", "private": True},
+        ),
+        (
+            "Unable to proceed with the checkout on bonoxs.com with Strict ETP",
+            {"etp": "strict", "private": None},
+        ),
+        (
+            "currys.co.uk - When adding an item to cart, the animation is stuck",
+            {"etp": None, "private": None},
+        ),
+        ("example.com - Video does not play with ETP Strict", {"etp": "strict"}),
+        ("example.com - Login fails in strict mode", {"etp": "strict"}),
+        ("example.com - Blank page, ETP standard", {"etp": "standard"}),
+        (
+            "example.com - Images missing in a Private Window",
+            {"etp": None, "private": True},
+        ),
+        ("example.com - Map broken in private browsing", {"private": True}),
+        ("example.com - Strictly speaking, the page is stuck", {"etp": None}),
+    ],
+)
+def test_reported_config(summary, expected):
+    assert server.reported_config(summary).items() >= expected.items()
+
+
+def test_reported_config_endpoint(client, monkeypatch):
+    calls = []
+
+    def fake(method, path, body=None, params=None, auth_required=True):
+        calls.append((method, path, params, auth_required))
+        return {"bugs": [{"summary": "site.example - No CSS with Standard ETP in PBM"}]}
+
+    monkeypatch.setattr(server, "bugzilla", fake)
+    expected = {
+        "summary": "site.example - No CSS with Standard ETP in PBM",
+        "etp": "standard",
+        "private": True,
+    }
+    assert client.get("/api/bugs/2092519/reported-config").json() == expected
+    # The second request is served from the cache.
+    assert client.get("/api/bugs/2092519/reported-config").json() == expected
+    assert calls == [("GET", "bug/2092519", {"include_fields": "summary"}, False)]
+
+
+def test_reported_config_endpoint_bugzilla_error(client, monkeypatch):
+    def fake(method, path, body=None, params=None, auth_required=True):
+        raise server.HTTPException(502, "Bugzilla GET: 401")
+
+    monkeypatch.setattr(server, "bugzilla", fake)
+    assert client.get("/api/bugs/2092519/reported-config").status_code == 502
+    assert client.get("/api/bugs/nope/reported-config").status_code == 422

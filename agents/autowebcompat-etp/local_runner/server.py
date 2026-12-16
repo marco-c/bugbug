@@ -94,6 +94,10 @@ META_FILE = "runner-meta.json"
 OUTPUT_FILE = "runner-output.log"
 APPLIED_FILE = "runner-applied.json"
 
+ETP_NAMES = {"off": "ETP off", "standard": "Standard ETP", "strict": "Strict ETP"}
+FILTER_LIST_NAMES = {"easylist": "EasyList", "easyprivacy": "EasyPrivacy"}
+
+
 # What /api/models offers when the Models API can't be reached.
 FALLBACK_MODELS = [
     {"id": "claude-opus-5-5", "display_name": "Claude Opus 5.5"},
@@ -105,12 +109,12 @@ MODELS_TTL = 3600
 # (fetched at, models) of the last successful Models API call.
 MODELS_CACHE: tuple[float, list[dict[str, str]]] | None = None
 
-SCREENSHOT_LABELS = {
+# Labels of the screenshot stages runs from before the baseline/target split saved.
+LEGACY_SCREENSHOT_LABELS = {
     "standard": "Standard ETP",
     "strict": "Strict ETP (broken)",
     "easyprivacy": "Strict ETP with the EasyPrivacy list",
-    "easylist": "Strict ETP with EasyList and EasyPrivacy",
-    "fixed": "Strict ETP with the proposed fix",
+    "easylist": "Strict ETP with EasyList",
 }
 # The etp_compare agent's configurations; it also publishes a diff image of
 # each blocking one against "off" and the screenshots of its own reloads.
@@ -120,6 +124,20 @@ COMPARE_LABELS = {
     "easyprivacy": "Strict ETP with the EasyPrivacy list",
     "easylist": "Strict ETP with EasyList and EasyPrivacy",
 }
+
+
+def describe_config(etp: str, filter_lists: list[str] | None = None) -> str:
+    """E.g. "Strict ETP + EasyList", like the agent's own description."""
+    names = [FILTER_LIST_NAMES.get(name, name) for name in filter_lists or []]
+    return " + ".join([ETP_NAMES.get(etp, etp), *names])
+
+
+def configs(result: dict[str, Any] | None) -> tuple[str, str]:
+    """The baseline and target configurations of a result, described."""
+    etp = (result or {}).get("etp") or "strict"
+    target = describe_config(etp, (result or {}).get("filter_lists"))
+    return describe_config("standard" if etp == "strict" else "off"), target
+
 
 # How many agent runs execute at once; the rest wait in the queue.
 MAX_PARALLEL = int(os.environ.get("MAX_PARALLEL", "1"))
@@ -165,6 +183,21 @@ BUG_QUERIES = {
     "open": (OPEN_QUERY, "last_change_time"),
 }
 META_SUMMARY_RE = re.compile(r"\[meta\]", re.IGNORECASE)
+
+# Phrases in a bug summary that name the reported configuration, e.g.
+# "Broken design with Standard ETP in PBM". The agent resolves ETP=auto with a
+# copy of these (hackbot_agents/autowebcompat_etp/reported.py); keep them in step.
+REPORTED_ETP_RE = re.compile(
+    r"\b(?:(standard|strict)\s+(?:etp|mode)|etp\s+(standard|strict))\b",
+    re.IGNORECASE,
+)
+REPORTED_PRIVATE_RE = re.compile(
+    r"\b(?:pbm|private\s+browsing|private\s+window)\b", re.IGNORECASE
+)
+# How long a fetched bug summary is reused for the start form's suggestion.
+SUMMARY_TTL = 300
+# bug ID -> (fetched at, summary).
+SUMMARY_CACHE: dict[int, tuple[float, str]] = {}
 
 # The Reporter header the agent log starts with when the input is a bug ID.
 LOG_SUBJECT_RE = re.compile(r"^# bug (\d+)$", re.MULTILINE)
@@ -281,6 +314,10 @@ class LocalOnly:
 app.add_middleware(LocalOnly)
 
 
+# "auto" lets the agent take the ETP level the bug's summary names, else Strict.
+EtpChoice = Literal["auto", "off", "standard", "strict"]
+
+
 class StartRequest(BaseModel):
     agent: Agent = "etp"
     bug_id: int | None = None
@@ -294,7 +331,24 @@ class StartRequest(BaseModel):
     timeout_minutes: int | None = None
     headless: bool = False
     mode: Literal["investigate", "retest"] = "investigate"
+    etp: EtpChoice = "strict"
+    easylist: bool = False
+    easyprivacy: bool = False
+    private: bool = False
+    # Whether each ETP exception category applies; null keeps the ETP level's
+    # default. Legacy mode=retest means baseline off.
+    exceptions_baseline: bool | None = None
+    exceptions_convenience: bool | None = None
     build: bool = True
+
+
+class TargetConfig(BaseModel):
+    etp: EtpChoice = "strict"
+    easylist: bool = False
+    easyprivacy: bool = False
+    private: bool = False
+    exceptions_baseline: bool | None = None
+    exceptions_convenience: bool | None = None
 
 
 class BatchRequest(BaseModel):
@@ -306,6 +360,15 @@ class BatchRequest(BaseModel):
     timeout_minutes: int | None = None
     headless: bool = False
     mode: Literal["investigate", "retest"] = "investigate"
+    etp: EtpChoice = "strict"
+    easylist: bool = False
+    easyprivacy: bool = False
+    private: bool = False
+    exceptions_baseline: bool | None = None
+    exceptions_convenience: bool | None = None
+    # When set, one run per bug and configuration; each overrides the
+    # etp/easylist/easyprivacy/private/exceptions_* above.
+    configs: list[TargetConfig] | None = None
     build: bool = True
 
 
@@ -380,6 +443,16 @@ FAILURE_HINTS: list[tuple[tuple[str, ...], str]] = [
 ]
 
 
+def apply_resolved_target(params: dict[str, Any], result: Any) -> None:
+    """Show a run that asked for etp "auto" with the level the agent picked."""
+    if params.get("etp") != "auto" or not isinstance(result, dict):
+        return
+    if result.get("etp"):
+        params["etp"] = result["etp"]
+        params["etp_auto"] = True
+        params["private"] = bool(result.get("private"))
+
+
 def execute(run: Run) -> None:
     params = run.params
     env_args: list[str] = ["-e", f"RUN_ID={run.run_id}"]
@@ -390,6 +463,16 @@ def execute(run: Run) -> None:
             env_args += ["-e", f"{name.upper()}={params[name]}"]
     if params.get("headless"):
         env_args += ["-e", "HEADLESS=true"]
+    # The compare agent loads its own fixed set of configurations.
+    if params.get("etp") and params.get("agent") != "etp_compare":
+        env_args += ["-e", f"ETP={params['etp']}"]
+    for name in ("easylist", "easyprivacy", "private"):
+        if params.get(name):
+            env_args += ["-e", f"{name.upper()}=true"]
+    for name in ("exceptions_baseline", "exceptions_convenience"):
+        if params.get(name) is not None:
+            value = "true" if params[name] else "false"
+            env_args += ["-e", f"{name.upper()}={value}"]
 
     cmd = compose_cmd(
         "run",
@@ -438,6 +521,7 @@ def execute(run: Run) -> None:
             timer.cancel()
 
     summary = read_json(run.dir / "summary.json")
+    apply_resolved_target(params, ((summary or {}).get("findings") or {}).get("result"))
     if run.timed_out:
         run.status = RunStatus.ERROR
     elif run.status != RunStatus.CANCELLED:
@@ -542,6 +626,19 @@ def stored_run_info(path: Path) -> dict[str, Any] | None:
         meta["status"] = (summary or {}).get("status") or RunStatus.INTERRUPTED
     meta["active"] = False
     meta["applied"] = (path / APPLIED_FILE).exists()
+    params = meta.setdefault("params", {})
+    result = ((summary or {}).get("findings") or {}).get("result")
+    apply_resolved_target(params, result)
+    if "etp" not in params and isinstance(result, dict) and result.get("etp"):
+        # Legacy meta without the configuration: use what the result recorded.
+        lists = result.get("filter_lists") or []
+        params |= {
+            "etp": result["etp"],
+            "easylist": "easylist" in lists,
+            "easyprivacy": "easyprivacy" in lists,
+            "private": bool(result.get("private")),
+            "mode": result.get("mode") or "investigate",
+        }
     return meta
 
 
@@ -555,18 +652,9 @@ def tri_state(value: bool | None) -> str:
 def draft_comment(result: dict[str, Any]) -> str:
     out = ["**Automated ETP investigation** (autowebcompat-etp agent)", ""]
     out += [result.get("summary", "").strip(), ""]
-    out.append(f"- Standard ETP: {tri_state(result.get('broken_in_standard'))}")
-    out.append(f"- Strict ETP: {tri_state(result.get('broken_in_strict'))}")
-    if result.get("broken_with_easyprivacy") is not None:
-        out.append(
-            "- Strict ETP with the EasyPrivacy list instead of the tracker lists: "
-            + tri_state(result["broken_with_easyprivacy"])
-        )
-    if result.get("broken_with_easylist") is not None:
-        out.append(
-            "- Strict ETP with EasyList and EasyPrivacy instead of the tracker "
-            "lists: " + tri_state(result["broken_with_easylist"])
-        )
+    baseline, target = configs(result)
+    out.append(f"- {baseline}: {tri_state(result.get('broken_in_baseline'))}")
+    out.append(f"- {target}: {tri_state(result.get('broken_in_target'))}")
     if result.get("failure_reason"):
         out.append(f"- Outcome: `{result['failure_reason']}`")
     else:
@@ -639,7 +727,7 @@ OUTCOME_ACTIONS = {
     "fixed_by_list_update": OutcomeActions(
         Resolution.WORKSFORME, close=True, needinfo=True
     ),
-    "broken_in_standard": OutcomeActions(Resolution.INVALID, close=True),
+    "broken_in_baseline": OutcomeActions(Resolution.INVALID, close=True),
     # Left open while the reviewer decides whether to add the exceptions.
     "anti_adblock": OutcomeActions(Resolution.WONTFIX),
     "blocked": OutcomeActions(Resolution.INCOMPLETE),
@@ -748,7 +836,13 @@ def screenshot_labels(result: dict[str, Any] | None) -> dict[str, str]:
         return compare_screenshot_labels(result)
     counts = (result or {}).get("blocked_trackers") or {}
     labels = {}
-    for stage, label in SCREENSHOT_LABELS.items():
+    baseline, target = configs(result)
+    stage_labels = LEGACY_SCREENSHOT_LABELS | {
+        "baseline": baseline,
+        "target": f"{target} (broken)",
+        "fixed": f"{target} with the proposed fix",
+    }
+    for stage, label in stage_labels.items():
         labels[stage] = tracker_count_label(label, counts.get(stage))
     return labels
 
@@ -815,6 +909,32 @@ def bugzilla(
             502, f"Bugzilla {method} {path}: {response.status_code} {response.text}"
         )
     return response.json()
+
+
+def reported_config(summary: str) -> dict[str, Any]:
+    """The ETP level and private mode a bug summary names, None where it names none."""
+    etp = None
+    if match := REPORTED_ETP_RE.search(summary):
+        etp = (match.group(1) or match.group(2)).lower()
+    private = True if REPORTED_PRIVATE_RE.search(summary) else None
+    return {"etp": etp, "private": private}
+
+
+def bug_summary(bug_id: int) -> str:
+    cached = SUMMARY_CACHE.get(bug_id)
+    if cached and time.time() - cached[0] < SUMMARY_TTL:
+        return cached[1]
+    data = bugzilla(
+        "GET",
+        f"bug/{bug_id}",
+        params={"include_fields": "summary"},
+        auth_required=False,
+    )
+    if not data.get("bugs"):
+        raise HTTPException(404, f"no bug {bug_id}")
+    summary = data["bugs"][0]["summary"]
+    SUMMARY_CACHE[bug_id] = (time.time(), summary)
+    return summary
 
 
 # --- routes ------------------------------------------------------------------
@@ -885,6 +1005,13 @@ def bug_list(query: str) -> list[dict[str, Any]]:
     return sorted(bugs, key=lambda bug: bug[sort_key], reverse=True)
 
 
+@app.get("/api/bugs/{bug_id}/reported-config")
+def bug_reported_config(bug_id: int) -> dict[str, Any]:
+    """The target configuration the bug's summary names, to suggest in the start form."""
+    summary = bug_summary(bug_id)
+    return {"summary": summary} | reported_config(summary)
+
+
 @app.get("/api/whoami")
 def whoami() -> dict[str, Any]:
     return bugzilla("GET", "whoami")
@@ -910,13 +1037,64 @@ def start_run(req: StartRequest) -> dict[str, Any]:
 def start_batch(req: BatchRequest) -> list[dict[str, Any]]:
     if not req.bug_ids:
         raise HTTPException(400, "no bugs selected")
-    options = req.model_dump(exclude={"bug_ids"})
+    options = req.model_dump(exclude={"bug_ids", "configs"})
+    # No configs: one run per bug with the target in the request itself.
+    targets = [c.model_dump() for c in req.configs or []] or [{}]
     runs = []
-    for i, bug_id in enumerate(req.bug_ids):
-        # One image build is enough for the whole batch.
-        params = options | {"bug_id": bug_id, "build": req.build and i == 0}
-        runs.append(enqueue(params).info())
+    for bug_id in req.bug_ids:
+        for target in targets:
+            # One image build is enough for the whole batch.
+            params = (
+                options | target | {"bug_id": bug_id, "build": req.build and not runs}
+            )
+            runs.append(enqueue(params).info())
     return runs
+
+
+@app.get("/api/bugs/{bug_id}/compare")
+def compare_runs(bug_id: int) -> list[dict[str, Any]]:
+    """One row per run of the bug, for comparing target configurations."""
+    rows = []
+    for run in list_runs():
+        if (run.get("params") or {}).get("bug_id") != bug_id:
+            continue
+        path = ARTIFACTS_ROOT / run["run_id"]
+        findings = (read_json(path / "summary.json") or {}).get("findings") or {}
+        result = findings.get("result") or {}
+        labels = screenshot_labels(result)
+        rows.append(
+            {
+                "run_id": run["run_id"],
+                "status": run["status"],
+                "params": run["params"],
+                "cost": run.get("cost"),
+                "started": run.get("started"),
+                "has_result": bool(result),
+                "etp": result.get("etp"),
+                "private": result.get("private"),
+                "mode": result.get("mode"),
+                "exceptions_baseline": result.get("exceptions_baseline"),
+                "exceptions_convenience": result.get("exceptions_convenience"),
+                "filter_lists": result.get("filter_lists"),
+                "filter_list_versions": result.get("filter_list_versions"),
+                "failure_reason": result.get("failure_reason"),
+                "broken_in_baseline": result.get(
+                    "broken_in_baseline", result.get("broken_in_standard")
+                ),
+                "broken_in_target": result.get(
+                    "broken_in_target", result.get("broken_in_strict")
+                ),
+                "broken_without_lists": result.get("broken_without_lists"),
+                "blocked_trackers": result.get("blocked_trackers") or {},
+                "screenshots": {
+                    stage: key
+                    for stage, key in (result.get("screenshot_urls") or {}).items()
+                    if (path / key).is_file()
+                },
+                "screenshot_labels": labels,
+            }
+        )
+    return rows
 
 
 @app.get("/api/runs")

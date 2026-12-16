@@ -16,8 +16,22 @@ export type Effort = "low" | "medium" | "high" | "xhigh" | "max";
  */
 export type AgentName = "etp" | "etp_compare";
 
-/** `retest` reruns an old bug with Firefox's ETP exceptions turned off. */
+/**
+ * `retest` reruns an old bug with Firefox's ETP exceptions turned off; runs
+ * now set `exceptions_baseline: false` instead.
+ */
 export type Mode = "investigate" | "retest";
+
+/** The ETP category of the configuration the agent investigates. */
+export type EtpLevel = "off" | "standard" | "strict";
+
+/**
+ * What a run is started with: a level, or "auto" for the level the bug's
+ * summary names (else Strict), which the runner fills in when the run starts.
+ */
+export type EtpChoice = "auto" | EtpLevel;
+
+export type FilterList = "easylist" | "easyprivacy";
 
 export interface RunOptions {
   model: string | null;
@@ -26,11 +40,31 @@ export interface RunOptions {
   /** Minutes before the runner stops the run; null: the server's default. */
   timeout_minutes: number | null;
   headless: boolean;
-  mode: Mode;
+  etp: EtpChoice;
+  easylist: boolean;
+  easyprivacy: boolean;
+  private: boolean;
+  /** Whether that ETP exception category applies; null: the level's default. */
+  exceptions_baseline: boolean | null;
+  exceptions_convenience: boolean | null;
   build: boolean;
 }
 
+/** One target configuration; a batch queues a run per bug and configuration. */
+export interface TargetConfig {
+  etp: EtpChoice;
+  easylist: boolean;
+  easyprivacy: boolean;
+  private: boolean;
+  exceptions_baseline: boolean | null;
+  exceptions_convenience: boolean | null;
+}
+
 export interface RunParams extends Partial<RunOptions> {
+  /** Set by older runs; `retest` means the baseline exceptions were off. */
+  mode?: Mode;
+  /** The runner picked `etp` from the bug's summary (the run asked for "auto"). */
+  etp_auto?: boolean;
   agent?: AgentName;
   bug_id?: number | null;
   bug_data?: string | null;
@@ -102,10 +136,20 @@ export interface ProposedShim {
 export interface EtpResult {
   summary: string;
   failure_reason: string | null;
-  broken_in_standard: boolean | null;
-  broken_in_strict: boolean | null;
-  broken_with_easyprivacy?: boolean | null;
-  broken_with_easylist?: boolean | null;
+  broken_in_baseline?: boolean | null;
+  broken_in_target?: boolean | null;
+  /** Runs from before the baseline/target split. */
+  broken_in_standard?: boolean | null;
+  broken_in_strict?: boolean | null;
+  etp?: EtpLevel;
+  filter_lists?: FilterList[];
+  private?: boolean;
+  mode?: Mode;
+  /** Whether each ETP exception category applied (null in older runs). */
+  exceptions_baseline?: boolean | null;
+  exceptions_convenience?: boolean | null;
+  filter_list_versions?: Partial<Record<FilterList, string>> | null;
+  broken_without_lists?: boolean | null;
   /** The Firefox the run drove (absent in older runs). */
   firefox_version?: string | null;
   firefox_build_id?: string | null;
@@ -230,6 +274,30 @@ export interface Review {
   draft: Draft;
 }
 
+/** One run of a bug, as the compare view lists it. */
+export interface CompareRow {
+  run_id: string;
+  status: RunStatus;
+  params: RunParams;
+  cost: number | null;
+  started: number | null;
+  has_result: boolean;
+  etp: EtpLevel | null;
+  private: boolean | null;
+  mode: Mode | null;
+  exceptions_baseline: boolean | null;
+  exceptions_convenience: boolean | null;
+  filter_lists: FilterList[] | null;
+  filter_list_versions: Partial<Record<FilterList, string>> | null;
+  failure_reason: string | null;
+  broken_in_baseline: boolean | null;
+  broken_in_target: boolean | null;
+  broken_without_lists: boolean | null;
+  blocked_trackers: Record<string, number>;
+  screenshots: Record<string, string>;
+  screenshot_labels: Record<string, string>;
+}
+
 export interface ListedBug {
   id: number;
   summary: string;
@@ -249,6 +317,13 @@ export interface ApplyRequest {
   resolution: Resolution | null;
   needinfo: string | null;
   force: boolean;
+}
+
+/** The target configuration a bug's summary names; null where it names none. */
+export interface ReportedConfig {
+  summary: string;
+  etp: EtpLevel | null;
+  private: boolean | null;
 }
 
 export interface WhoAmI {
@@ -285,14 +360,19 @@ export const api = {
   whoami: () => request<WhoAmI>("/api/whoami"),
   runs: () => request<RunInfo[]>("/api/runs"),
   startRun: (params: RunParams) => post<RunInfo>("/api/runs", params),
-  startBatch: (body: RunOptions & { bug_ids: number[] }) =>
-    post<RunInfo[]>("/api/runs/batch", body),
+  startBatch: (
+    body: RunOptions & { bug_ids: number[]; configs?: TargetConfig[] }
+  ) => post<RunInfo[]>("/api/runs/batch", body),
+  compare: (bugId: number) =>
+    request<CompareRow[]>(`/api/bugs/${bugId}/compare`),
   cancel: (runId: string) => post<RunInfo>(`${runPath(runId)}/cancel`),
   review: (runId: string) => request<Review>(`${runPath(runId)}/review`),
   bugDraft: (runId: string) => request<BugDraft>(`${runPath(runId)}/bug-draft`),
   apply: (runId: string, body: ApplyRequest) =>
     post<Applied>(`${runPath(runId)}/apply`, body),
   bugs: (query: BugQuery) => request<ListedBug[]>(`/api/bugs/${query}`),
+  reportedConfig: (bugId: number) =>
+    request<ReportedConfig>(`/api/bugs/${bugId}/reported-config`),
   streamUrl: (runId: string) => `${runPath(runId)}/stream`,
   fileUrl: (runId: string, key: string) => `${runPath(runId)}/files/${key}`,
 };

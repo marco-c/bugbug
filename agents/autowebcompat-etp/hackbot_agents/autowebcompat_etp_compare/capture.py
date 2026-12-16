@@ -104,7 +104,7 @@ async def capture(
 ) -> Capture:
     """Load `url` in `configuration` as a first visit and screenshot all of it."""
     try:
-        await client.call("set_etp_mode", {"mode": ETP_MODES[configuration]})
+        await client.call("set_etp_mode", ETP_MODES[configuration])
     except ToolError as exc:
         raise AgentError(
             f"could not set up the {configuration} configuration: {exc}"

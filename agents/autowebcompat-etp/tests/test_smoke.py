@@ -169,13 +169,17 @@ async def drive(server, url: str) -> dict[str, str]:
             assert not result.isError, f"{name}({args}): {text_of(result)}"
             return text_of(result)
 
-        for mode in ("strict", "off", "strict/easyprivacy"):
-            switched = await call("set_etp_mode", {"mode": mode})
-            if mode == "strict/easyprivacy":
+        for label, args in (
+            ("strict", {"etp": "strict"}),
+            ("off", {"etp": "off"}),
+            ("off+easyprivacy", {"etp": "off", "filter_lists": ["easyprivacy"]}),
+        ):
+            switched = await call("set_etp_mode", args)
+            if "filter_lists" in args:
                 assert "loaded and blocking" in switched
             await call("navigate_page", {"url": url})
             await call("wait_for_page_load", {"timeoutSeconds": 20})
-            logs[mode] = await call("get_content_blocking_log", {})
+            logs[label] = await call("get_content_blocking_log", {})
     return logs
 
 
@@ -187,12 +191,12 @@ def test_etp_tools_block_in_a_real_firefox(firefox_server, site):
             return await drive(firefox_server, f"{site}/")
 
     logs = asyncio.run(main())
-    # Strict blocks the tracker with its own lists, off loads it, and Strict
-    # with EasyPrivacy blocks it again through the content classifier.
+    # Strict blocks the tracker with its own lists, off loads it, and off with
+    # EasyPrivacy blocks it again through the content classifier.
     assert TRACKER_HOST in logs["strict"] and BLOCKED_RE.search(logs["strict"])
     assert not BLOCKED_RE.search(logs["off"])
-    assert TRACKER_HOST in logs["strict/easyprivacy"]
-    assert BLOCKED_RE.search(logs["strict/easyprivacy"])
+    assert TRACKER_HOST in logs["off+easyprivacy"]
+    assert BLOCKED_RE.search(logs["off+easyprivacy"])
 
 
 @smoke

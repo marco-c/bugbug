@@ -297,7 +297,7 @@ def test_preflight_returns_valid_result_for_a_blocked_site(mcp, tmp_path):
     )
     assert result.failure_reason == "blocked"
     assert "HTTP 403" in result.summary
-    assert result.screenshot_standard == tmp_path / "b.png"
+    assert result.screenshot_baseline == tmp_path / "b.png"
 
 
 def test_preflight_returns_valid_result(mcp, tmp_path):
@@ -310,9 +310,9 @@ def test_preflight_returns_valid_result(mcp, tmp_path):
         )
     )
     assert result.failure_reason == "down"
-    assert result.broken_in_standard is None and result.broken_in_strict is None
+    assert result.broken_in_baseline is None and result.broken_in_target is None
     assert result.proposed_exceptions == []
-    assert result.screenshot_standard == tmp_path / "b.png"
+    assert result.screenshot_baseline == tmp_path / "b.png"
 
 
 def test_preflight_without_url_skips(mcp, tmp_path):
@@ -369,10 +369,9 @@ def run(tmp_path, monkeypatch):
         return_value=EtpInvestigationResult(
             summary="works",
             failure_reason="not_reproducible",
-            broken_in_standard=False,
-            broken_in_strict=False,
-            broken_with_easyprivacy=None,
-            broken_with_easylist=None,
+            broken_in_baseline=False,
+            broken_in_target=False,
+            broken_without_lists=None,
             culprit_prefs=[],
             blocked_resources=[],
             proposed_exceptions=[],
@@ -408,7 +407,7 @@ def test_error_page_stops_before_the_agent(run, mcp, monkeypatch):
     agent_run.assert_not_called()
     assert result.failure_reason == "other"
     assert result.summary.startswith("Firefox shows a certificate error")
-    assert result.screenshot_urls == {"standard": "https://x/screenshot-standard.png"}
+    assert result.screenshot_urls == {"baseline": "https://x/screenshot-baseline.png"}
     assert result.exception_records == []
     assert (result.whiteboard_tags, result.user_story_lines) == ([], [])
     assert result.existing_exceptions == [] and result.existing_shims == []
