@@ -32,7 +32,6 @@ from bugbug.tools.core.data_types import InlineComment, ReviewRequest
 from bugbug.tools.core.exceptions import (
     FileNotInPatchError,
     HunkNotInPatchError,
-    LargeDiffError,
     ModelResultError,
 )
 
@@ -58,7 +57,6 @@ __all__ = [
     # Exceptions
     "FileNotInPatchError",
     "HunkNotInPatchError",
-    "LargeDiffError",
     "ModelResultError",
     # Base classes
     "ReviewData",

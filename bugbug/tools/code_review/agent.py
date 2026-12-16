@@ -16,6 +16,7 @@ from langchain.agents.middleware import TodoListMiddleware
 from langchain.agents.structured_output import ProviderStrategy, ToolStrategy
 from langchain.chat_models import BaseChatModel, init_chat_model
 from langchain.messages import HumanMessage
+from langchain_core.exceptions import ContextOverflowError
 from langgraph.errors import GraphRecursionError
 from unidiff import PatchSet
 
@@ -58,11 +59,8 @@ from bugbug.tools.code_review.utils import (
     format_patch_set,
 )
 from bugbug.tools.core.data_types import CommentCategory, CommentSeverity
-from bugbug.tools.core.exceptions import (
-    LargeDiffError,
-    RecursionLimitError,
-)
-from bugbug.tools.core.llms import DEFAULT_ANTHROPIC_MODEL, get_tokenizer
+from bugbug.tools.core.exceptions import RecursionLimitError
+from bugbug.tools.core.llms import DEFAULT_ANTHROPIC_MODEL
 from bugbug.tools.core.platforms.base import Patch
 
 logger = getLogger(__name__)
@@ -95,9 +93,6 @@ class CodeReviewTool(GenerativeModelTool):
 
         self.target_software = target_software
 
-        self._tokenizer = get_tokenizer(
-            llm.model_name if hasattr(llm, "model_name") else ""
-        )
         self.is_experiment_env = os.getenv("EXPERIMENT_ENV", "no").lower() in (
             "1",
             "yes",
@@ -212,9 +207,6 @@ class CodeReviewTool(GenerativeModelTool):
 
         return cls(**kwargs)
 
-    def count_tokens(self, text):
-        return len(self._tokenizer.encode(text))
-
     async def generate_initial_prompt(
         self,
         patch: Patch,
@@ -316,10 +308,15 @@ class CodeReviewTool(GenerativeModelTool):
         return result["structured_response"].comments[:1]
 
     async def run(self, patch: Patch) -> CodeReviewToolResponse:
-        await patch.load()
-        if self.count_tokens(patch.raw_diff) > 21000:
-            raise LargeDiffError("The diff is too large")
+        try:
+            return await self._run(patch)
+        except ContextOverflowError as e:
+            raise ContextOverflowError(
+                "The review exceeded the model's context window."
+            ) from e
 
+    async def _run(self, patch: Patch) -> CodeReviewToolResponse:
+        await patch.load()
         patch_summary = self.patch_summarizer.run(patch)
         stack = await load_patch_stack(patch)
 

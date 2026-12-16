@@ -8,6 +8,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import httpx
 import pytest
+from langchain_core.exceptions import ContextOverflowError
 from unidiff import PatchSet
 
 from bugbug.tools.code_review import data_types, langchain_tools, review_context
@@ -2332,7 +2333,6 @@ def test_run_appends_scope_suggestion_last():
     patch.raw_diff = "diff"
     patch.load = AsyncMock()
 
-    tool.count_tokens = MagicMock(return_value=10)
     tool._agent_model = "model-x"
     tool.patch_summarizer = MagicMock()
     tool.patch_summarizer.run = MagicMock(return_value="summary")
@@ -2634,3 +2634,33 @@ def test_searchfox_tools_say_they_do_not_see_the_stack():
         assert "without this patch or its stack" in searchfox_tool.description, (
             f"`{searchfox_tool.name}` should say that Searchfox does not see the stack."
         )
+
+
+def test_run_wraps_context_window_error():
+    tool = _make_scope_tool(PatchScopeResponse(comments=[]))
+    tool.target_software = "Mozilla Firefox"
+    tool.patch_summarizer = MagicMock()
+    tool.patch_summarizer.run = MagicMock(
+        side_effect=ContextOverflowError("prompt is too long")
+    )
+
+    patch = make_patch("--- a/f.txt\n+++ b/f.txt\n@@ -0,0 +1,2 @@\n+a\n+b\n")
+    patch.load = AsyncMock()
+
+    with pytest.raises(
+        ContextOverflowError, match="exceeded the model's context window"
+    ):
+        asyncio.run(tool.run(patch))
+
+
+def test_run_reraises_other_errors():
+    tool = _make_scope_tool(PatchScopeResponse(comments=[]))
+    tool.target_software = "Mozilla Firefox"
+    tool.patch_summarizer = MagicMock()
+    tool.patch_summarizer.run = MagicMock(side_effect=RuntimeError("boom"))
+
+    patch = make_patch("--- a/f.txt\n+++ b/f.txt\n@@ -0,0 +1,2 @@\n+a\n+b\n")
+    patch.load = AsyncMock()
+
+    with pytest.raises(RuntimeError, match="boom"):
+        asyncio.run(tool.run(patch))

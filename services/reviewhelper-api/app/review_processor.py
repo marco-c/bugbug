@@ -6,12 +6,13 @@ from functools import cache
 from typing import Collection, Iterable
 
 import yaml
+from langchain_core.exceptions import ContextOverflowError
 
 from app.config import settings
 from app.database.models import GeneratedComment, ReviewRequest
 from app.enums import Platform
 from bugbug.tools.core.data_types import CommentSeverity, InlineComment
-from bugbug.tools.core.exceptions import LargeDiffError, RecursionLimitError
+from bugbug.tools.core.exceptions import RecursionLimitError
 from bugbug.tools.core.platforms.phabricator import (
     PhabricatorPatch,
     create_inline_comment,
@@ -87,9 +88,9 @@ async def process_review(
 
     try:
         result = await tool.run(patch)
-    except LargeDiffError as e:
+    except ContextOverflowError as e:
         raise ReviewProcessingError(
-            "The diff size exceeds the current processing limits."
+            "The review exceeded the model's context window."
         ) from e
     except RecursionLimitError as e:
         raise ReviewProcessingError(
