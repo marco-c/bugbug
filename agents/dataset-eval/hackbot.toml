@@ -1,3 +1,10 @@
+# The `harness` input picks Claude Code or Codex per run, so set up both.
+[[llm_provider]]
+name = "anthropic"
+
+[[llm_provider]]
+name = "openai"
+
 [source]
 repo_url = "https://github.com/mozilla-firefox/firefox.git"
 checkout_path = "/workspace/firefox"

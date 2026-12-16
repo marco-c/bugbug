@@ -63,6 +63,24 @@ def test_firefox_defaults(tmp_path):
     assert cfg.firefox.objdir == "objdir-ff-asan"
 
 
+def test_llm_provider_defaults_to_anthropic(tmp_path):
+    path = tmp_path / "hackbot.toml"
+    path.write_text(FULL_TOML + RUNNER)
+
+    cfg = load_config(path)
+
+    assert [p.name for p in cfg.llm_provider] == ["anthropic"]
+
+
+def test_llm_provider_entries_are_read(tmp_path):
+    path = tmp_path / "hackbot.toml"
+    path.write_text(FULL_TOML + RUNNER + '\n[[llm_provider]]\nname = "openai"\n')
+
+    cfg = load_config(path)
+
+    assert [p.name for p in cfg.llm_provider] == ["openai"]
+
+
 # The [deploy] table belongs to tools/hackbot-deploy. It sits in the same file,
 # and the runtime reads only whether a runner has a broker: making HackbotConfig
 # strict about the rest would stop every deployed agent from starting.

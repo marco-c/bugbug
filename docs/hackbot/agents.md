@@ -35,6 +35,9 @@ Only capabilities the platform must **prepare** on the agent's behalf. Everythin
 optional; an agent that needs nothing prepared ships a file with only comments.
 
 ```toml
+[[llm_provider]]                                # optional; Anthropic if none are listed
+name = "openai"                                 # one entry per provider: anthropic, openai
+
 [source]                                        # shallow checkout, prepared on request
 repo_url = "https://github.com/mozilla-firefox/firefox.git"
 checkout_path = "/workspace/firefox"

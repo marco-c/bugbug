@@ -43,7 +43,9 @@ Today `bug-fix`, `build-repair`, `frontend-triage`, `gecko-triage`, `perf-fix-sc
 ## Workload Identity Federation
 
 Anthropic, OpenAI and W&B all accept a Google-signed OIDC identity token exchanged for a
-short-lived access token, so none needs a static key in the container.
+short-lived access token, so none needs a static key in the container. The runtime sets up
+federation only for the model providers in the agent's `[[llm_provider]]` (Anthropic by
+default), and for W&B in every agent.
 
 The runtime fetches that token from the GCP metadata server, writes it to a private file the
 SDK reads, and keeps refreshing it in the background — Google tokens outlive neither a long

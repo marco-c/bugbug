@@ -41,17 +41,19 @@ _AGENT_LOG_KEY = "logs/agent.log"
 
 
 @contextlib.contextmanager
-def _configure_auth() -> Iterator[None]:
+def _configure_auth(config: HackbotConfig) -> Iterator[None]:
     """Set up the model-provider credentials for the run.
 
     Anthropic and OpenAI both support GCP Workload Identity Federation, so in
     deployment neither needs a long-lived key in the agent container; each falls
-    back to its API-key env var locally.
+    back to its API-key env var locally. Only the agent's ``[[llm_provider]]`` entries
+    are configured. W&B is set up by :func:`trace_agent`.
     """
-    anthropic_config = wif.AnthropicWifSettings.from_env()
-    openai_config = wif.OpenAIWifSettings.from_env()
-
-    with wif.configure(anthropic_config), wif.configure(openai_config):
+    declared = {provider.name for provider in config.llm_provider}
+    with contextlib.ExitStack() as stack:
+        for settings in (wif.AnthropicWifSettings, wif.OpenAIWifSettings):
+            if settings.provider_id in declared:
+                stack.enter_context(wif.configure(settings.from_env()))
         yield
 
 
@@ -250,7 +252,7 @@ def run(entrypoint: AgentMain, config: ConfigArg = None) -> NoReturn:
     try:
         if ctx.config.has_broker:
             wait_for_broker()
-        with _configure_auth():
+        with _configure_auth(ctx.config):
             if ctx.parent_run_id:
                 ctx.fetch_parent_artifacts()
             with trace_agent(entrypoint, ctx.run_id, ctx.config.tracing.weave_project):
@@ -273,7 +275,7 @@ def run_async(entrypoint: AsyncAgentMain, config: ConfigArg = None) -> NoReturn:
     try:
         if ctx.config.has_broker:
             wait_for_broker()
-        with _configure_auth():
+        with _configure_auth(ctx.config):
             if ctx.parent_run_id:
                 ctx.fetch_parent_artifacts()
             with trace_agent(entrypoint, ctx.run_id, ctx.config.tracing.weave_project):

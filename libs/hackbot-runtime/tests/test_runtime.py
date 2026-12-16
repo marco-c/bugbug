@@ -1,5 +1,6 @@
 """Tests for summary persistence when no uploader is configured."""
 
+import contextlib
 import json
 
 import pytest
@@ -432,3 +433,28 @@ def test_an_agent_with_a_broker_waits_for_it(tmp_path, monkeypatch):
         run_async(_ok)
 
     assert waits == [1]
+
+
+def _record_configured(monkeypatch):
+    configured = []
+
+    @contextlib.contextmanager
+    def configure(settings):
+        configured.append(settings.provider_id)
+        yield
+
+    monkeypatch.setattr(runtime.wif, "configure", configure)
+    return configured
+
+
+def test_auth_configures_only_declared_llm_providers(monkeypatch):
+    configured = _record_configured(monkeypatch)
+    cfg = config.HackbotConfig(
+        deploy=config.DeployConfig(runner=[]),
+        llm_provider=[config.LLMProviderConfig(name="openai")],
+    )
+
+    with runtime._configure_auth(cfg):
+        pass
+
+    assert configured == ["openai"]

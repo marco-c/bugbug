@@ -79,12 +79,12 @@ that buys and how it works.
 
 ### Configuration is split by who owns it
 
-| Where                                         | What                                                            | Changes when            |
-| --------------------------------------------- | --------------------------------------------------------------- | ----------------------- |
-| `agents/<name>/hackbot.toml`                  | Capabilities the agent needs prepared (`[source]`, `[firefox]`) | The agent changes       |
-| `AGENT_REGISTRY` + input schema (hackbot-api) | The agent's public input contract                               | The agent's API changes |
-| Cloud Run Job env / Secret Manager            | Deploy-time constants and secrets                               | The deployment changes  |
-| Per-execution env overrides                   | This run's inputs                                               | Every run               |
+| Where                                         | What                                                                                | Changes when            |
+| --------------------------------------------- | ----------------------------------------------------------------------------------- | ----------------------- |
+| `agents/<name>/hackbot.toml`                  | Capabilities the agent needs prepared (`[source]`, `[firefox]`, `[[llm_provider]]`) | The agent changes       |
+| `AGENT_REGISTRY` + input schema (hackbot-api) | The agent's public input contract                                                   | The agent's API changes |
+| Cloud Run Job env / Secret Manager            | Deploy-time constants and secrets                                                   | The deployment changes  |
+| Per-execution env overrides                   | This run's inputs                                                                   | Every run               |
 
 Per-run inputs are derived from the Pydantic input schema automatically
 (`bug_id` → `BUG_ID`), so registering an agent is one schema plus one registry entry — no

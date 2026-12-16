@@ -109,6 +109,9 @@ Think of `hackbot.toml` as your request to the platform: "please have these read
 Everything is optional — only list what you actually use.
 
 ```toml
+[[llm_provider]]                        # model credentials to set up; Anthropic if none are listed
+name = "openai"
+
 [source]                                # the platform shallow-clones and refreshes this for you
 repo_url = "https://github.com/mozilla-firefox/firefox.git"
 

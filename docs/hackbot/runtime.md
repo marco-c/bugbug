@@ -9,7 +9,7 @@ identical for all agents, so an agent's code is only its own logic.
 run_async(main)
   ├─ discover hackbot.toml (cwd, then above the entry point's module)
   ├─ build HackbotContext from that config + environment
-  ├─ configure Anthropic, OpenAI + W&B credentials (Workload Identity Federation, or API keys)
+  ├─ configure [[llm_provider]] + W&B credentials (Workload Identity Federation, or API keys)
   ├─ download the parent run's artifacts, for a chained run
   ├─ start a Weave trace labelled with the agent's name
   ├─ call main(ctx)  ──> HackbotAgentResult, or an exception
@@ -104,11 +104,12 @@ checkout of its own. It's best-effort: a failure to build it doesn't fail the ru
 
 ## Model credentials
 
-Anthropic and OpenAI (model access) and W&B (tracing) are all configured before `main()`
-runs, so an agent just reads `ctx.anthropic.api_key` (or lets Codex pick up the OpenAI
-federation env) and never touches the environment. Deployed, all three use Workload Identity
-Federation and the container holds no long-lived key; locally each falls back to its API-key
-env var, with no special casing needed either side. Mechanism and failure modes:
+The model providers an agent declares as `[[llm_provider]]` in `hackbot.toml` (Anthropic
+when it declares none) and W&B (tracing) are configured before `main()` runs, so an agent
+just reads `ctx.anthropic.api_key` (or lets Codex pick up the OpenAI federation env) and
+never touches the environment. Deployed, all of them use Workload Identity Federation and
+the container holds no long-lived key; locally each falls back to its API-key env var, with
+no special casing needed either side. Mechanism and failure modes:
 [security.md](security.md).
 
 ## Tools and actions
