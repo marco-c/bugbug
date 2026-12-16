@@ -14,7 +14,7 @@ from langchain.messages import HumanMessage
 from pydantic import BaseModel, Field
 
 from bugbug.tools.base import GenerativeModelTool
-from bugbug.tools.code_review.agent import GeneratedReviewComment
+from bugbug.tools.code_review.data_types import GeneratedReviewComment
 from bugbug.tools.code_review.database import SuggestionsFeedbackDB
 from bugbug.tools.core.llms import DEFAULT_ANTHROPIC_MODEL
 from bugbug.tools.suggestion_filtering.prompts import (

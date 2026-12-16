@@ -67,12 +67,12 @@ class AgentResponse(BaseModel):
 class PatchScopeResponse(BaseModel):
     """The response from the patch-scope assessment pass."""
 
-    comments: Annotated[
-        list[GeneratedReviewComment],
+    split_suggestion: Annotated[
+        str,
         Field(
             description=(
-                "At most one comment suggesting the patch be split into smaller, "
-                "independently reviewable pieces. Empty when no split is warranted."
+                "A suggestion that the patch be split into smaller, independently "
+                "reviewable pieces. Empty when no split is warranted."
             )
         ),
     ]

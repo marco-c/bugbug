@@ -2274,41 +2274,27 @@ def _make_scope_tool(scope_response):
     return tool
 
 
-def test_assess_patch_scope_returns_at_most_one_comment():
-    # The model returns two comments; the pass must keep only the first.
-    comments = [
-        GeneratedReviewComment(
-            file="b/f.txt",
-            code_line=1,
-            comment=f"Split this patch {i}",
-            explanation="bundles unrelated changes",
-            order=1,
-            severity=CommentSeverity.MINOR,
-            category=CommentCategory.SCOPE,
-        )
-        for i in range(2)
-    ]
-    tool = _make_scope_tool(PatchScopeResponse(comments=comments))
+def test_assess_patch_scope_returns_split_suggestion():
+    tool = _make_scope_tool(
+        PatchScopeResponse(split_suggestion="  Split this patch.\n")
+    )
 
     patch = make_patch("--- a/f.txt\n+++ b/f.txt\n@@ -0,0 +1,2 @@\n+a\n+b\n")
     result = asyncio.run(tool.assess_patch_scope(patch, "summary"))
 
-    assert len(result) == 1
-    assert result[0].comment == "Split this patch 0"
+    assert result == "Split this patch."
 
 
 def test_assess_patch_scope_returns_empty_when_no_split_warranted():
-    tool = _make_scope_tool(PatchScopeResponse(comments=[]))
+    tool = _make_scope_tool(PatchScopeResponse(split_suggestion=""))
 
     patch = make_patch("--- a/f.txt\n+++ b/f.txt\n@@ -0,0 +1,2 @@\n+a\n+b\n")
     result = asyncio.run(tool.assess_patch_scope(patch, "summary"))
 
-    assert result == []
+    assert result == ""
 
 
-def test_run_appends_scope_suggestion_last():
-    pytest.importorskip("langchain")
-
+def _run_with_scope_response(general_comment, split_suggestion):
     regular = GeneratedReviewComment(
         file="b/f.txt",
         code_line=1,
@@ -2318,16 +2304,7 @@ def test_run_appends_scope_suggestion_last():
         severity=CommentSeverity.MAJOR,
         category=CommentCategory.CORRECTNESS,
     )
-    scope = GeneratedReviewComment(
-        file="b/f.txt",
-        code_line=2,
-        comment="Split this patch into smaller pieces",
-        explanation="bundles unrelated changes",
-        order=1,
-        severity=CommentSeverity.CRITICAL,
-        category=CommentCategory.CORRECTNESS,
-    )
-    tool = _make_scope_tool(PatchScopeResponse(comments=[scope]))
+    tool = _make_scope_tool(PatchScopeResponse(split_suggestion=split_suggestion))
 
     patch = make_patch("--- a/f.txt\n+++ b/f.txt\n@@ -0,0 +1,2 @@\n+a\n+b\n")
     patch.raw_diff = "diff"
@@ -2338,28 +2315,44 @@ def test_run_appends_scope_suggestion_last():
     tool.patch_summarizer.run = MagicMock(return_value="summary")
     tool.generate_review_comments = AsyncMock(
         return_value=(
-            AgentResponse(comments=[regular], general_comment="Looks sound."),
+            AgentResponse(comments=[regular], general_comment=general_comment),
             [],
         )
     )
     tool.suggestion_filterer = MagicMock()
     tool.suggestion_filterer.run = MagicMock(return_value=[regular])
 
-    result = asyncio.run(tool.run(patch))
+    return asyncio.run(tool.run(patch))
 
-    assert result.details["num_scope_suggestions"] == 1
+
+def test_run_puts_split_suggestion_in_general_comment():
+    pytest.importorskip("langchain")
+
+    result = _run_with_scope_response("Looks sound.", "Split this patch.")
+
+    assert result.details["split_suggested"] is True
+    assert result.general_comment == "Looks sound.\n\nSplit this patch."
+    assert [c.content for c in result.review_comments] == ["Fix the bug"], (
+        "The split suggestion should not be posted as an inline comment."
+    )
+
+
+def test_run_split_suggestion_without_general_comment():
+    pytest.importorskip("langchain")
+
+    result = _run_with_scope_response("", "Split this patch.")
+
+    assert result.general_comment == "Split this patch."
+
+
+def test_run_without_split_suggestion():
+    pytest.importorskip("langchain")
+
+    result = _run_with_scope_response("Looks sound.", "")
+
+    assert result.details["split_suggested"] is False
     assert result.general_comment == "Looks sound."
-    assert len(result.review_comments) == 2
-    # The split suggestion is sorted last (order = len(filtered) + 1).
-    last = result.review_comments[-1]
-    assert last.content == "Split this patch into smaller pieces"
-    assert last.order == 2
-    assert last.severity == CommentSeverity.MINOR, (
-        "The split suggestion should always be `minor`, whatever the model chose."
-    )
-    assert last.category == CommentCategory.SCOPE, (
-        "The split suggestion should always be in the `scope` category."
-    )
+    assert len(result.review_comments) == 1
 
 
 def test_system_prompt_describes_every_severity_and_category():
@@ -2637,7 +2630,7 @@ def test_searchfox_tools_say_they_do_not_see_the_stack():
 
 
 def test_run_wraps_context_window_error():
-    tool = _make_scope_tool(PatchScopeResponse(comments=[]))
+    tool = _make_scope_tool(PatchScopeResponse(split_suggestion=""))
     tool.target_software = "Mozilla Firefox"
     tool.patch_summarizer = MagicMock()
     tool.patch_summarizer.run = MagicMock(
@@ -2654,7 +2647,7 @@ def test_run_wraps_context_window_error():
 
 
 def test_run_reraises_other_errors():
-    tool = _make_scope_tool(PatchScopeResponse(comments=[]))
+    tool = _make_scope_tool(PatchScopeResponse(split_suggestion=""))
     tool.target_software = "Mozilla Firefox"
     tool.patch_summarizer = MagicMock()
     tool.patch_summarizer.run = MagicMock(side_effect=RuntimeError("boom"))

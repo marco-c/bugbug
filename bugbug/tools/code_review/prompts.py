@@ -77,12 +77,12 @@ Decide whether to suggest the author split this patch into smaller, independentl
   2. The patch is very large even if cohesive — past roughly a few hundred changed lines a single change becomes hard to review thoroughly, regardless of how unified it is
 
 Rules:
-- Emit AT MOST ONE comment. If neither reason holds, return an empty list of comments.
+- If neither reason holds, return an empty suggestion.
 - Use judgement: do NOT flag a moderately sized, cohesive change. Reserve this for patches whose size or mixed scope genuinely impedes careful review.
-- A large change that has no natural seam and must land atomically is acceptable — return an empty list rather than suggesting an impractical split.
-- If you do comment, name concrete seams: the distinct concerns, or the stages of a large cohesive change (e.g. land the data-model change separately from the call-site updates).
+- A large change that has no natural seam and must land atomically is acceptable — return an empty suggestion rather than suggesting an impractical split.
+- If you do suggest a split, name concrete seams: the distinct concerns, or the stages of a large cohesive change (e.g. land the data-model change separately from the call-site updates).
 - Briefly tell the author *why*: larger patches get less thorough review and empirically introduce more bugs and regressions, so smaller patches are easier to review and safer to land.
-- Anchor the comment to a representative changed line (a line that begins with `+`). Set `file` to that file's path and `code_line` to that line's number.
+- The suggestion is posted as part of the main review comment, not attached to a specific line, so keep it concise (a few sentences).
 - Use direct, declarative language. NEVER use these banned phrases: "maybe", "might want to", "consider", "possibly", "could be", "you may want to".
 
 Here is a summary of the patch:
