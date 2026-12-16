@@ -14,6 +14,10 @@ from rq import Worker
 from sentry_sdk.integrations.rq import RqIntegration
 
 import bugbug_http.boot
+
+# Import the job functions (and the ML libraries they use) once, as each job runs in a process
+# forked from this one, which would otherwise import them again (~2 s).
+import bugbug_http.models
 from bugbug import profiling
 from bugbug_http.sentry import setup_sentry
 
