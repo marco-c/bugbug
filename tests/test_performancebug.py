@@ -33,6 +33,7 @@ def test_get_performancebug_labels(monkeypatch):
         bug(5, cf_performance_impact="none"),
         bug(6, cf_performance_impact="?"),
         bug(7, keywords=["perf-alert"]),
+        bug(19, keywords=["regression", "telemetry-alert"]),
         bug(8, type="task", keywords=["perf"]),
         bug(
             9,
