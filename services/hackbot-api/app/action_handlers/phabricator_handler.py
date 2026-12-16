@@ -249,6 +249,23 @@ def _comment(params: dict[str, Any]) -> list[dict[str, Any]]:
     return [{"type": "comment", "value": params["text"]}]
 
 
+def _inline_comment(params: dict[str, Any]) -> list[dict[str, Any]]:
+    return [
+        {
+            "type": "inline",
+            "value": {
+                "diff": params["diff_id"],
+                "path": params["file_path"],
+                "isNewFile": params["on_new_side"],
+                "line": params["line"],
+                # Phabricator counts every covered line; we record the extra ones.
+                "length": params["line_length"] + 1,
+                "content": params["content"],
+            },
+        }
+    ]
+
+
 def _inline_done(params: dict[str, Any]) -> list[dict[str, Any]]:
     return [
         {
@@ -263,6 +280,7 @@ def _inline_done(params: dict[str, Any]) -> list[dict[str, Any]]:
 # revision are applied as one edit, so reviewers get one email.
 _REVISION_EDITS = {
     "phabricator.add_comment": _comment,
+    "phabricator.add_inline_comment": _inline_comment,
     "phabricator.mark_inline_comment_done": _inline_done,
 }
 _GROUPED_TYPES = {*_REVISION_EDITS, "phabricator.update_patch"}
@@ -288,6 +306,11 @@ async def _edit_revision(
 class AddCommentHandler:
     async def apply(self, params: dict[str, Any], ctx: ApplyContext) -> ActionResult:
         return await _edit_revision(params["revision_id"], _comment(params))
+
+
+class AddInlineCommentHandler:
+    async def apply(self, params: dict[str, Any], ctx: ApplyContext) -> ActionResult:
+        return await _edit_revision(params["revision_id"], _inline_comment(params))
 
 
 class MarkInlineCommentDoneHandler:

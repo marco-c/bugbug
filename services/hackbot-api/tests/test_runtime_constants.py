@@ -54,6 +54,7 @@ def test_action_types_match_handlers():
         github.ADD_INLINE_COMMENTS_ACTION_TYPE,
         github.SUBMIT_PATCH_ACTION_TYPE,
         phabricator.ADD_COMMENT_ACTION_TYPE,
+        phabricator.ADD_INLINE_COMMENT_ACTION_TYPE,
         phabricator.MARK_INLINE_COMMENT_DONE_ACTION_TYPE,
         phabricator.SUBMIT_PATCH_ACTION_TYPE,
         phabricator.UPDATE_PATCH_ACTION_TYPE,

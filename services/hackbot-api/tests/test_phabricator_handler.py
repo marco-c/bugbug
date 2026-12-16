@@ -631,6 +631,47 @@ async def test_mark_inline_comment_done_edits_the_revision(monkeypatch):
     ]
 
 
+async def test_add_inline_comment_edits_the_revision(monkeypatch):
+    fake, calls = _fake_conduit({"differential.revision.edit": {"object": {"id": 42}}})
+    monkeypatch.setattr(phabricator_handler, "_conduit_request", fake)
+
+    result = await phabricator_handler.AddInlineCommentHandler().apply(
+        {
+            "revision_id": 42,
+            "diff_id": 100,
+            "file_path": "dom/base/Foo.cpp",
+            "on_new_side": True,
+            "line": 10,
+            "line_length": 2,
+            "content": "This can overflow.",
+        },
+        _ctx(),
+    )
+
+    assert result.status == "applied"
+    assert calls == [
+        (
+            "differential.revision.edit",
+            {
+                "objectIdentifier": 42,
+                "transactions": [
+                    {
+                        "type": "inline",
+                        "value": {
+                            "diff": 100,
+                            "path": "dom/base/Foo.cpp",
+                            "isNewFile": True,
+                            "line": 10,
+                            "length": 3,
+                            "content": "This can overflow.",
+                        },
+                    }
+                ],
+            },
+        )
+    ]
+
+
 async def test_grouped_actions_ride_the_patch_update_edit(monkeypatch):
     fake, calls = _fake_conduit(
         {"differential.creatediff": {"phid": "PHID-DIFF-2", "diffid": 2}}

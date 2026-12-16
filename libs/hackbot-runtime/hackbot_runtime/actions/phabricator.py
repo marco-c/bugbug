@@ -22,6 +22,7 @@ from hackbot_runtime.actions.recorder import ActionsRecorder, confirmation
 SUBMIT_PATCH_ACTION_TYPE = "phabricator.submit_patch"
 UPDATE_PATCH_ACTION_TYPE = "phabricator.update_patch"
 ADD_COMMENT_ACTION_TYPE = "phabricator.add_comment"
+ADD_INLINE_COMMENT_ACTION_TYPE = "phabricator.add_inline_comment"
 MARK_INLINE_COMMENT_DONE_ACTION_TYPE = "phabricator.mark_inline_comment_done"
 
 # Both patch actions submit the working directory's changes as a diff, so
@@ -287,6 +288,78 @@ async def mark_inline_comment_done(
     action = recorder.record(
         MARK_INLINE_COMMENT_DONE_ACTION_TYPE,
         {"revision_id": revision_id, "comment_phid": comment_phid},
+        reasoning=reasoning,
+    )
+    return confirmation(action)
+
+
+@tool
+async def add_inline_comment(
+    recorder: ActionsRecorder,
+    revision_id: Annotated[
+        int, Field(description="Differential revision to comment on (the D number).")
+    ],
+    diff_id: Annotated[
+        int,
+        Field(
+            description=(
+                "Diff the line numbers refer to (the revision's latest_diff_id)."
+            )
+        ),
+    ],
+    file_path: Annotated[
+        str,
+        Field(description=("Path of the file in the diff.")),
+    ],
+    on_new_side: Annotated[
+        bool,
+        Field(
+            description=(
+                "True to comment on the new (right) side of the diff, False for "
+                "the old (left) side."
+            )
+        ),
+    ],
+    line: Annotated[int, Field(ge=1, description="First line the comment applies to.")],
+    line_length: Annotated[
+        int,
+        Field(
+            ge=0,
+            description=(
+                "Number of extra lines the comment covers after `line` "
+                "(0 for a single line)."
+            ),
+        ),
+    ],
+    content: Annotated[str, Field(description="Comment body")],
+    reasoning: Annotated[
+        str, Field(description="Why you are recording this comment (for audit log).")
+    ],
+) -> str:
+    """Record an intended inline comment on a line of a Phabricator revision's diff.
+
+    Posted together with the revision's other recorded edits. Recorded into the
+    run summary for human review; nothing is posted to Phabricator during the
+    run.
+    """
+    # The SDK does not enforce the schema's bounds, so check them here.
+    if line < 1 or line_length < 0:
+        raise ToolError(
+            f"Invalid line range: line must be >= 1 (got {line}) and "
+            f"line_length >= 0 (got {line_length})."
+        )
+
+    action = recorder.record(
+        ADD_INLINE_COMMENT_ACTION_TYPE,
+        {
+            "revision_id": revision_id,
+            "diff_id": diff_id,
+            "file_path": file_path,
+            "on_new_side": on_new_side,
+            "line": line,
+            "line_length": line_length,
+            "content": content,
+        },
         reasoning=reasoning,
     )
     return confirmation(action)

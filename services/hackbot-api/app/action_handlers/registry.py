@@ -19,6 +19,7 @@ from app.action_handlers.phabricator_handler import (
     AddCommentHandler as PhabricatorAddCommentHandler,
 )
 from app.action_handlers.phabricator_handler import (
+    AddInlineCommentHandler,
     EditRevisionHandler,
     MarkInlineCommentDoneHandler,
     SubmitPatchHandler,
@@ -48,6 +49,7 @@ HANDLERS: dict[str, ActionHandler] = {
     "phabricator.submit_patch": SubmitPatchHandler(),
     "phabricator.update_patch": UpdatePatchHandler(),
     "phabricator.add_comment": PhabricatorAddCommentHandler(),
+    "phabricator.add_inline_comment": AddInlineCommentHandler(),
     "phabricator.mark_inline_comment_done": MarkInlineCommentDoneHandler(),
     "phabricator.edit_revision": EditRevisionHandler(),
     "github.add_comment": GitHubAddCommentHandler(),
