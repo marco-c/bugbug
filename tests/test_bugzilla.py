@@ -7,7 +7,7 @@ from typing import Any
 
 import pytest
 
-from bugbug import bugzilla
+from bugbug import bugzilla, db
 
 
 def test_get_bugs():
@@ -215,3 +215,18 @@ def test_get_comments_omits_private_comments(responses: Any, monkeypatch: Any) -
 
 def test_comment_downloads_include_collapsed_comments() -> None:
     assert "_collapsed_comments" in bugzilla.COMMENT_INCLUDE_FIELDS
+
+
+def test_download_bugs_skips_bugs_of_other_products_in_the_db(monkeypatch: Any) -> None:
+    db.write(bugzilla.BUGS_DB, [{"id": 1, "product": "Core Graveyard", "groups": []}])
+    requested = []
+
+    def get(bug_ids):
+        requested.extend(bug_ids)
+        return {bug_id: {"id": bug_id, "groups": []} for bug_id in bug_ids}
+
+    monkeypatch.setattr(bugzilla, "get", get)
+
+    assert bugzilla.download_bugs([1, 2]) == [{"id": 2, "groups": []}]
+    assert requested == [2]
+    assert [bug["id"] for bug in db.read(bugzilla.BUGS_DB)] == [1, 2]

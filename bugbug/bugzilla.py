@@ -263,10 +263,10 @@ def download_bugs(
     """
     new_bug_ids_set = set(int(bug_id) for bug_id in bug_ids)
     if existing_ids is None:
+        # Consider all bugs in the DB, also those outside of the products we consider,
+        # otherwise they would be downloaded and appended again.
         old_bug_count = 0
-        for bug in get_bugs(
-            include_invalid=True, include_additional_products=ADDITIONAL_PRODUCTS
-        ):
+        for bug in db.read(BUGS_DB):
             old_bug_count += 1
             new_bug_ids_set.discard(int(bug["id"]))
 

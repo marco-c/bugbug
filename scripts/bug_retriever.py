@@ -73,7 +73,7 @@ class Retriever(object):
         # Reading the whole DB is slow, so read the few fields we need in a single pass.
         # The IDs of all bugs are needed, also of those outside of the products we
         # consider, so they are not downloaded and appended again on every run.
-        products = bugzilla.PRODUCTS + bugzilla.ADDITIONAL_PRODUCTS
+        products = set(bugzilla.PRODUCTS + bugzilla.ADDITIONAL_PRODUCTS)
         db_bugs = []
         db_id_counts: Counter[int] = Counter()
         for bug in db.read(bugzilla.BUGS_DB):
