@@ -21,7 +21,9 @@ from autowebcompat_tools.environment import Environment
 from autowebcompat_tools.inputs import AutoWebcompatInput, BugDataInput, BugIdInput
 from autowebcompat_tools.task import RunTracker, Task, TaskConfig
 from claude_agent_sdk import ClaudeAgentOptions, McpServerConfig
+from hackbot_runtime import ActionsRecorder
 
+from .bugzilla_actions import fetch_bug, record_bug_actions
 from .config import BUGZILLA_READ_TOOLS, DEVTOOLS_TOOLS, PRIVILEGED_TOOLS
 from .exceptions import (
     EXCEPTIONS_SERVER_NAME,
@@ -544,6 +546,7 @@ async def run_autowebcompat_etp(
     exceptions_baseline: bool | None = None,
     exceptions_convenience: bool | None = None,
     run_preflight: bool = True,
+    recorder: ActionsRecorder | None = None,
 ) -> AutowebcompatEtpResult:
     """Investigate an ETP breakage report and return the proposed fix.
 
@@ -553,7 +556,8 @@ async def run_autowebcompat_etp(
     every configuration is tested in a private window. With `run_preflight`,
     the URL is loaded first, and a site Firefox shows an error page for ends
     the run without starting the agent. `etp="auto"` takes the level (and
-    Private Browsing) from the bug's summary, else Strict.
+    Private Browsing) from the bug's summary, else Strict. With `recorder`, a
+    run on a bug records the Bugzilla actions the local runner posts by default.
 
     Raises :class:`AgentError` if the agent ends in an error.
     """
@@ -604,7 +608,7 @@ async def run_autowebcompat_etp(
 
         records = exception_records(result, input_data)
         whiteboard_tags, user_story_lines = bug_tags(result)
-        return AutowebcompatEtpResult(
+        final = AutowebcompatEtpResult(
             # The local paths mean nothing outside the container; the URLs replace them.
             **result.model_dump(exclude=set(SCREENSHOT_FIELDS.values())),
             exception_records=records,
@@ -629,3 +633,17 @@ async def run_autowebcompat_etp(
             firefox_version=firefox_version,
             firefox_build_id=firefox_build_id,
         )
+        if recorder is not None and isinstance(input_data, BugIdInput):
+            screenshots = {
+                stage: path
+                for stage, field in SCREENSHOT_FIELDS.items()
+                if (path := getattr(result, field)) is not None and path.is_file()
+            }
+            await record_bug_actions(
+                recorder,
+                input_data.bug_id,
+                final.model_dump(mode="json"),
+                screenshots,
+                fetch_bug(input_data.bug_id),
+            )
+        return final

@@ -104,6 +104,7 @@ async def main(ctx: HackbotContext) -> AutowebcompatResult:
         exceptions_baseline=inputs.exceptions_baseline,
         exceptions_convenience=inputs.exceptions_convenience,
         run_preflight=inputs.preflight,
+        recorder=ctx.actions,
     )
     end_time = datetime.now()
 

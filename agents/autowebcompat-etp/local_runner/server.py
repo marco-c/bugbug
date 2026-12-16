@@ -30,7 +30,6 @@ applying the reviewed actions.
 """
 
 import base64
-import io
 import json
 import os
 import queue
@@ -58,12 +57,28 @@ from fastapi.responses import (
     StreamingResponse,
 )
 from fastapi.staticfiles import StaticFiles
-from PIL import Image, ImageDraw, ImageFont
 from pydantic import BaseModel
 from starlette.datastructures import Headers
 from starlette.types import ASGIApp, Receive, Scope, Send
 
 HERE = Path(__file__).resolve().parent
+# The drafting of Bugzilla actions is shared with the agent, which records the
+# same defaults as hackbot actions.
+sys.path.insert(0, str(HERE.parent))
+from hackbot_agents.autowebcompat_etp.bug_actions import (  # noqa: E402
+    BUG_FIELDS,
+    Resolution,
+    combine_screenshots,
+    draft_changes,
+    draft_comment,
+    draft_outcome_actions,
+    screenshot_attachment,
+    tracker_count_label,
+)
+from hackbot_agents.autowebcompat_etp.bug_actions import (  # noqa: E402
+    screenshot_labels as etp_screenshot_labels,
+)
+
 WEB_DIST = HERE / "web" / "dist"
 AGENT_DIR = HERE.parent
 REPO_ROOT = AGENT_DIR.parent.parent
@@ -94,10 +109,6 @@ META_FILE = "runner-meta.json"
 OUTPUT_FILE = "runner-output.log"
 APPLIED_FILE = "runner-applied.json"
 
-ETP_NAMES = {"off": "ETP off", "standard": "Standard ETP", "strict": "Strict ETP"}
-FILTER_LIST_NAMES = {"easylist": "EasyList", "easyprivacy": "EasyPrivacy"}
-
-
 # What /api/models offers when the Models API can't be reached.
 FALLBACK_MODELS = [
     {"id": "claude-opus-5-5", "display_name": "Claude Opus 5.5"},
@@ -109,13 +120,6 @@ MODELS_TTL = 3600
 # (fetched at, models) of the last successful Models API call.
 MODELS_CACHE: tuple[float, list[dict[str, str]]] | None = None
 
-# Labels of the screenshot stages runs from before the baseline/target split saved.
-LEGACY_SCREENSHOT_LABELS = {
-    "standard": "Standard ETP",
-    "strict": "Strict ETP (broken)",
-    "easyprivacy": "Strict ETP with the EasyPrivacy list",
-    "easylist": "Strict ETP with EasyList",
-}
 # The etp_compare agent's configurations; it also publishes a diff image of
 # each blocking one against "off" and the screenshots of its own reloads.
 COMPARE_LABELS = {
@@ -124,19 +128,6 @@ COMPARE_LABELS = {
     "easyprivacy": "Strict ETP with the EasyPrivacy list",
     "easylist": "Strict ETP with EasyList and EasyPrivacy",
 }
-
-
-def describe_config(etp: str, filter_lists: list[str] | None = None) -> str:
-    """E.g. "Strict ETP + EasyList", like the agent's own description."""
-    names = [FILTER_LIST_NAMES.get(name, name) for name in filter_lists or []]
-    return " + ".join([ETP_NAMES.get(etp, etp), *names])
-
-
-def configs(result: dict[str, Any] | None) -> tuple[str, str]:
-    """The baseline and target configurations of a result, described."""
-    etp = (result or {}).get("etp") or "strict"
-    target = describe_config(etp, (result or {}).get("filter_lists"))
-    return describe_config("standard" if etp == "strict" else "off"), target
 
 
 # How many agent runs execute at once; the rest wait in the queue.
@@ -207,17 +198,6 @@ RUN_ID_BUG_RE = re.compile(r"^etp-(?:bug)?(\d+)-")
 
 TURN_RE = re.compile(r"^--- turn (\d+) ---$")
 COST_RE = re.compile(r"cost=\$([\d.]+)")
-
-
-class Resolution(StrEnum):
-    """Bugzilla resolutions a bug can be closed with (DUPLICATE needs a dup_id)."""
-
-    FIXED = "FIXED"
-    INVALID = "INVALID"
-    WONTFIX = "WONTFIX"
-    INACTIVE = "INACTIVE"
-    WORKSFORME = "WORKSFORME"
-    INCOMPLETE = "INCOMPLETE"
 
 
 class RunStatus(StrEnum):
@@ -645,146 +625,6 @@ def stored_run_info(path: Path) -> dict[str, Any] | None:
 # --- draft Bugzilla actions --------------------------------------------------
 
 
-def tri_state(value: bool | None) -> str:
-    return {True: "broken", False: "works", None: "not tested"}[value]
-
-
-def draft_comment(result: dict[str, Any]) -> str:
-    out = ["**Automated ETP investigation** (autowebcompat-etp agent)", ""]
-    out += [result.get("summary", "").strip(), ""]
-    baseline, target = configs(result)
-    out.append(f"- {baseline}: {tri_state(result.get('broken_in_baseline'))}")
-    out.append(f"- {target}: {tri_state(result.get('broken_in_target'))}")
-    if result.get("failure_reason"):
-        out.append(f"- Outcome: `{result['failure_reason']}`")
-    else:
-        verified = "verified" if result.get("exception_verified") else "not verified"
-        out.append(f"- Outcome: fix {verified} with skip-URL prefs")
-    if prefs := result.get("culprit_prefs"):
-        out.append("- Culprit prefs: " + ", ".join(f"`{p}`" for p in prefs))
-
-    if blocked := result.get("blocked_resources"):
-        out += ["", "**Blocked resources**", ""]
-        out += [f"- {resource}" for resource in blocked]
-
-    if records := result.get("exception_records"):
-        out += ["", "**Proposed `url-classifier-exceptions` entries**", ""]
-        out += ["```json", json.dumps(records, indent=2), "```", ""]
-        for proposal in result.get("proposed_exceptions", []):
-            out.append(f"- `{proposal['urlPattern']}`: {proposal['rationale']}")
-
-    if shim := result.get("proposed_shim"):
-        out += [
-            "",
-            f"**Proposed SmartBlock shim:** {shim['name']} (`{shim['kind']}`)",
-            "",
-        ]
-        out.append("- Replaces: " + ", ".join(f"`{m}`" for m in shim["matches"]))
-        if shim.get("unblocksOnOptIn"):
-            out.append(
-                "- Unblocks on opt-in: "
-                + ", ".join(f"`{m}`" for m in shim["unblocksOnOptIn"])
-            )
-        if shim.get("existing_shim_id"):
-            out.append(f"- Extends existing shim `{shim['existing_shim_id']}`")
-        out.append(f"- Behavior: {shim['behavior']}")
-        out.append(f"- Rationale: {shim['rationale']}")
-
-    for key, title in (
-        ("existing_exceptions", "Existing exception entries that overlap"),
-        ("existing_shims", "Existing shims that overlap"),
-    ):
-        if existing := result.get(key):
-            out += ["", f"**{title}**", ""]
-            out += ["```json", json.dumps(existing, indent=2), "```"]
-
-    if steps := result.get("steps"):
-        out += ["", "**Steps**", "", steps.strip()]
-    return "\n".join(out).strip() + "\n"
-
-
-@dataclass(frozen=True)
-class OutcomeActions:
-    """The Bugzilla actions the form suggests for an outcome."""
-
-    # Resolution to suggest when closing the bug; None for outcomes that still
-    # need work (a fix to land, more investigation).
-    resolution: Resolution | None = None
-    # Whether "close the bug" starts ticked.
-    close: bool = False
-    # Whether "needinfo the reporter" starts ticked. When the exception tags
-    # are added, the step that deploys the exceptions needinfos the reporter,
-    # so the UI unticks it then.
-    needinfo: bool = False
-
-
-# By the agent's failure_reason; other outcomes get the defaults.
-OUTCOME_ACTIONS = {
-    "not_etp": OutcomeActions(Resolution.INVALID),
-    "not_reproducible": OutcomeActions(
-        Resolution.WORKSFORME, close=True, needinfo=True
-    ),
-    "fixed_by_list_update": OutcomeActions(
-        Resolution.WORKSFORME, close=True, needinfo=True
-    ),
-    "broken_in_baseline": OutcomeActions(Resolution.INVALID, close=True),
-    # Left open while the reviewer decides whether to add the exceptions.
-    "anti_adblock": OutcomeActions(Resolution.WONTFIX),
-    "blocked": OutcomeActions(Resolution.INCOMPLETE),
-    "blocked_captcha": OutcomeActions(Resolution.INCOMPLETE),
-    "blocked_geo": OutcomeActions(Resolution.INCOMPLETE),
-    "login": OutcomeActions(Resolution.INCOMPLETE),
-    "down": OutcomeActions(Resolution.INCOMPLETE),
-}
-
-
-def draft_outcome_actions(result: dict[str, Any] | None) -> OutcomeActions:
-    reason = (result or {}).get("failure_reason") or ""
-    return OUTCOME_ACTIONS.get(reason, OutcomeActions())
-
-
-EXCEPTION_CATEGORY_TAG_RE = re.compile(r"\[exception-(baseline|convenience)\]")
-DIAGNOSIS_LINE_PREFIXES = ("trackers-blocked:", "classifier-features:")
-
-
-def draft_changes(result: dict[str, Any], bug: dict[str, Any]) -> dict[str, Any]:
-    """Field edits that add the agent's diagnosis tags and triage.
-
-    Bugzilla replaces the whiteboard and user story whole, so the tags are
-    merged into the bug's current values: earlier category tags and diagnosis
-    lines are replaced. Severity and priority are only set if the bug has none.
-    """
-    tags = result.get("whiteboard_tags") or []
-    lines = result.get("user_story_lines") or []
-    triage = {
-        field: value
-        for field in ("severity", "priority")
-        if (value := result.get(field))
-    }
-    if not (tags or lines or triage):
-        return {}
-    changes = {
-        field: value for field, value in triage.items() if bug.get(field) == "--"
-    }
-    whiteboard = bug.get("whiteboard", "")
-    if any(EXCEPTION_CATEGORY_TAG_RE.fullmatch(tag) for tag in tags):
-        whiteboard = EXCEPTION_CATEGORY_TAG_RE.sub("", whiteboard)
-    whiteboard += "".join(tag for tag in tags if tag not in whiteboard)
-    if whiteboard != bug.get("whiteboard", ""):
-        changes["whiteboard"] = whiteboard
-
-    story = bug.get("cf_user_story", "")
-    kept = [
-        line
-        for line in story.splitlines()
-        if not line.strip().startswith(DIAGNOSIS_LINE_PREFIXES)
-    ]
-    new_story = "\n".join(kept + lines)
-    if new_story != story:
-        changes["cf_user_story"] = new_story
-    return changes
-
-
 def guess_bug_id(path: Path, result: dict[str, Any] | None = None) -> int | None:
     """The bug a run worked on, for runs started here or elsewhere."""
     meta = read_json(path / META_FILE) or {}
@@ -810,12 +650,6 @@ def is_compare_result(result: dict[str, Any] | None) -> bool:
     return isinstance(result, dict) and "screenshot_diffs" in result
 
 
-def tracker_count_label(label: str, count: int | None) -> str:
-    if count is None:
-        return label
-    return f"{label}, {count} blocked tracker{'' if count == 1 else 's'}"
-
-
 def compare_screenshot_labels(result: dict[str, Any]) -> dict[str, str]:
     counts = result.get("blocked_trackers") or {}
     labels = {}
@@ -834,47 +668,7 @@ def screenshot_labels(result: dict[str, Any] | None) -> dict[str, str]:
     """The screenshot labels, each with the blocked trackers the agent counted."""
     if is_compare_result(result):
         return compare_screenshot_labels(result)
-    counts = (result or {}).get("blocked_trackers") or {}
-    labels = {}
-    baseline, target = configs(result)
-    stage_labels = LEGACY_SCREENSHOT_LABELS | {
-        "baseline": baseline,
-        "target": f"{target} (broken)",
-        "fixed": f"{target} with the proposed fix",
-    }
-    for stage, label in stage_labels.items():
-        labels[stage] = tracker_count_label(label, counts.get(stage))
-    return labels
-
-
-def combine_screenshots(paths: list[Path], labels: list[str]) -> bytes:
-    """The screenshots side by side, each under its label, as one PNG."""
-    images = [Image.open(p).convert("RGB") for p in paths]
-    height = max(image.height for image in images)
-    images = [
-        image.resize((round(image.width * height / image.height), height))
-        for image in images
-    ]
-    font = ImageFont.load_default(size=max(16, height // 30))
-    header = font.size * 2
-    gap = header // 2
-    combined = Image.new(
-        "RGB",
-        (
-            sum(image.width for image in images) + gap * (len(images) - 1),
-            header + height,
-        ),
-        "white",
-    )
-    draw = ImageDraw.Draw(combined)
-    x = 0
-    for image, label in zip(images, labels, strict=True):
-        draw.text((x + image.width // 2, header // 2), label, "black", font, "mm")
-        combined.paste(image, (x, header))
-        x += image.width + gap
-    out = io.BytesIO()
-    combined.save(out, "PNG", optimize=True)
-    return out.getvalue()
+    return etp_screenshot_labels(result)
 
 
 # --- Bugzilla ----------------------------------------------------------------
@@ -1236,7 +1030,7 @@ def bug_draft(run_id: str) -> dict[str, Any]:
     bugs = bugzilla(
         "GET",
         f"bug/{bug_id}",
-        params={"include_fields": "whiteboard,cf_user_story,severity,priority,creator"},
+        params={"include_fields": BUG_FIELDS},
         auth_required=False,
     ).get("bugs")
     if not bugs:
@@ -1297,11 +1091,12 @@ def apply(run_id: str, req: ApplyRequest) -> dict[str, Any]:
             png = combine_screenshots(
                 [path / screenshot_keys[stage] for stage in stages], labels
             )
+            file_name, summary = screenshot_attachment(stages, all_labels)
             attachment = {
                 "ids": [req.bug_id],
                 "data": base64.b64encode(png).decode(),
-                "file_name": "-".join(stages) + ".png",
-                "summary": "Screenshots: " + " / ".join(labels),
+                "file_name": file_name,
+                "summary": summary,
                 "content_type": "image/png",
             }
             if comment:

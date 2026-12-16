@@ -7,6 +7,12 @@ the blocked resources responsible and proposes a fix: an entry for the ETP
 exception list (`url-classifier-exceptions` in Remote Settings) or a SmartBlock
 shim.
 
+A run on a bug also records the Bugzilla actions the local runner posts by
+default, as hackbot actions: the drafted comment, the combined screenshots, the
+diagnosis tags and triage, and any close or needinfo the outcome suggests
+(`bug_actions.py`, shared with the local runner). Auto-apply is off for this
+agent in hackbot-api, so they reach the bug only once someone applies the run.
+
 - `hackbot_agents/autowebcompat_etp/`: the agent (prompt, result schema, harness)
 - `hackbot_agents/autowebcompat_etp_compare/`: a second agent that loads a site
   with and without tracker blocking and compares the screenshots
