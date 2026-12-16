@@ -873,24 +873,31 @@ class IsMemoryBug(SingleBugFeature):
         bug: bugzilla.BugDict,
         bug_map: dict[int, bugzilla.BugDict] | None = None,
     ) -> bool:
-        if bug_map is not None:
-            for bug_id in bug["blocks"]:
-                if bug_id not in bug_map:
-                    continue
+        return is_memory_bug(bug, bug_map)
 
-                alias = bug_map[bug_id]["alias"]
-                if alias and alias.startswith("memshrink"):
-                    return True
 
-        if any(
-            keyword.startswith(prefix)
-            for keyword in bug["keywords"]
-            for prefix in self.keyword_prefixes
-        ):
-            return True
+def is_memory_bug(
+    bug: bugzilla.BugDict, bug_map: dict[int, bugzilla.BugDict] | None = None
+) -> bool:
+    """Determine if the bug is related to memory based on given bug data."""
+    if bug_map is not None:
+        for bug_id in bug["blocks"]:
+            if bug_id not in bug_map:
+                continue
 
-        bug_whiteboard = bug["whiteboard"].lower()
-        return any(prefix in bug_whiteboard for prefix in self.whiteboard_prefixes)
+            alias = bug_map[bug_id]["alias"]
+            if alias and alias.startswith("memshrink"):
+                return True
+
+    if any(
+        keyword.startswith(prefix)
+        for keyword in bug["keywords"]
+        for prefix in IsMemoryBug.keyword_prefixes
+    ):
+        return True
+
+    bug_whiteboard = bug["whiteboard"].lower()
+    return any(prefix in bug_whiteboard for prefix in IsMemoryBug.whiteboard_prefixes)
 
 
 class IsPowerBug(SingleBugFeature):
