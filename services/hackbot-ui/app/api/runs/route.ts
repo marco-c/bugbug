@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 
 import { apiErrorResponse } from "@/lib/api-errors";
 import { createRun, listRuns } from "@/lib/hackbot";
-import { getAuthedEmail } from "@/lib/session";
+import { getAuthedEmail, getAuthedUser } from "@/lib/session";
 
 export const dynamic = "force-dynamic";
 
@@ -31,10 +31,10 @@ export async function GET(req: NextRequest) {
 
 // POST /api/runs  { agent: string, inputs: object }
 // Triggers a new agent run via hackbot-api, attributed to the signed-in user
-// (the session email, never a client-supplied one).
+// (from the session, never from the client).
 export async function POST(req: NextRequest) {
-  const email = await getAuthedEmail();
-  if (!email) {
+  const requester = await getAuthedUser();
+  if (!requester) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
@@ -58,7 +58,7 @@ export async function POST(req: NextRequest) {
   }
 
   try {
-    const run = await createRun(agent, inputs ?? {}, email);
+    const run = await createRun(agent, inputs ?? {}, requester);
     return NextResponse.json(run, { status: 201 });
   } catch (err) {
     return apiErrorResponse(err);
