@@ -38,10 +38,12 @@ services:
         volume:
           nocopy: true
 
-  bugbug-perf-commit-risk:
+  bugbug-nn:
     build:
       context: .
-      dockerfile: infra/bugbug/dockerfile.perf_commit_risk
+      dockerfile: infra/bugbug/dockerfile.nn
+    # Still published under its old name, until the Docker Hub repository is
+    # renamed.
     image: mozilla/bugbug-perf-commit-risk
     volumes:
       - type: bind

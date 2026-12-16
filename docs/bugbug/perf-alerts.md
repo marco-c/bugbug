@@ -786,10 +786,10 @@ task reads `REDASH_API_KEY` from the Taskcluster secret
 `project/bugbug/production`, the entry the CI failures and try pushes
 retrievers already use. Successful runs publish under the index routes below,
 after which `db.download()` fetches the datasets anywhere. The scorer runs in
-its own `bugbug-perf-commit-risk` image, built from
-`infra/bugbug/dockerfile.perf_commit_risk` with the other images in
-`docker-compose.yml`: the commit-retrieval image plus the
-`nn` extra, which no other pipeline image ships.
+the `bugbug-nn` image (published as `mozilla/bugbug-perf-commit-risk`), built
+from `infra/bugbug/dockerfile.nn` with the other images in
+`docker-compose.yml`: the commit-retrieval image plus the `nn` extra (PyTorch
+and Transformers).
 
 On the first run the alerts snapshot can only map the last four months of
 alerts to task labels and the pushes older than that have no jobs, both
@@ -805,7 +805,7 @@ image and keeps its Mercurial clone in the same `bugbug-mercurial-repository`
 cache as `commit-retrieval`. A worker cache stays on the machine that wrote it,
 and the two tasks run on different worker types, so the export passes
 `--refresh-repo` to clone or pull its own copy first. `perf-commit-risk-scorer`
-runs after the retrieval in the `bugbug-perf-commit-risk` image with the same
+runs after the retrieval in the `bugbug-nn` image with the same
 clone cache and flags, plus `--time-budget=20` so a run always writes its
 archive within the task's 24 hours; the first run over a year of commits
 takes several runs, later ones score the new pushes in minutes.
