@@ -917,6 +917,7 @@ def generate_failing_together_probabilities(
                     entries.row[keep].tolist(),
                     entries.col[keep].tolist(),
                     entries.data[keep].tolist(),
+                    strict=True,
                 )
             }
         )

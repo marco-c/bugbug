@@ -74,7 +74,7 @@ class BugTextEmbedder(BaseEstimator, TransformerMixin):
 
         texts = [
             f"{title}\n{first_comment[: self.max_comment_length]}"
-            for title, first_comment in zip(X["title"], X["first_comment"])
+            for title, first_comment in zip(X["title"], X["first_comment"], strict=True)
         ]
 
         device = "cuda" if torch.cuda.is_available() else "cpu"

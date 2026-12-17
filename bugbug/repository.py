@@ -1440,13 +1440,16 @@ def _calculate_experiences(
             )
 
             all_commits = set().union(
-                *(c.commits[:count] for c, count in zip(exp_commits, all_counts))
+                *(
+                    c.commits[:count]
+                    for c, count in zip(exp_commits, all_counts, strict=True)
+                )
             )
             timespan_commits = set().union(
                 *(
                     c.commits[before_count:count]
                     for c, before_count, count in zip(
-                        exp_commits, before_counts, all_counts
+                        exp_commits, before_counts, all_counts, strict=True
                     )
                 )
             )

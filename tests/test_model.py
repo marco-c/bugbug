@@ -107,7 +107,7 @@ class WeightedEvaluationModel(Model):
         return dict(enumerate(self.y)), [0, 1]
 
     def items_gen(self, classes):
-        return iter(zip(range(len(self.y)), self.y))
+        return iter(zip(range(len(self.y)), self.y, strict=True))
 
     def get_evaluation_weights(self, X, y):
         return np.where(y == 1, 1.0, 10.0)
