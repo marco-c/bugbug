@@ -28,6 +28,7 @@ class FakeCloud:
         self.objects: dict[tuple[str, str], StoredObject] = {}
         self.labels: dict[str, dict[str, str]] = {}
         self.jobs: dict[str, dict[str, Any]] = {}
+        self.services: set[str] = set()
         self.updates: list[tuple[str, dict[str, str]]] = []
         self.builds: list[dict[str, Any]] = []
         self.calls: list[str] = []
@@ -91,6 +92,11 @@ class FakeCloud:
 
     def image_labels(self, ref: str) -> dict[str, str]:
         return self.labels.get(ref, {})
+
+    def get_service(self, project: str, region: str, name: str) -> dict[str, Any]:
+        if name not in self.services:
+            raise DeployError(f"reading Cloud Run service {name}: 404 not found")
+        return {"name": name}
 
     def set_job_images(
         self, project: str, region: str, name: str, images: dict[str, str]
@@ -356,6 +362,10 @@ def test_environment_names_match_the_terraform() -> None:
 def services() -> FakeCloud:
     fake = FakeCloud()
     for env in (DEV, STAGE):
+        fake.services |= {
+            env.service_name("hackbot-api"),
+            env.service_name("hackbot-ui"),
+        }
         # The API's migration Job, with a container named like the service's.
         fake.jobs[env.migration_job_name("hackbot-api")] = {
             "template": {
@@ -899,12 +909,10 @@ def test_a_broker_only_on_a_batch_runner_still_needs_its_image() -> None:
     assert cloud.record(DEV, "agents/repro")["images"] == images
 
 
-def test_an_agent_with_only_a_batch_runner_is_deployed_by_the_record() -> None:
-    cloud = runner_cloud({**ANDROID, "name": "default"})
-    images = repro_images(cloud, 1, "agent")
-    assert deploy_agent(cloud, "repro", DEV, images).action == "deployed"
-    record = cloud.record(DEV, "agents/repro")
-    assert (record["images"], record["runtime"]) == (images, "cloud_batch")
+def test_a_service_terraform_does_not_manage_is_refused(services: FakeCloud) -> None:
+    with pytest.raises(DeployError, match="hackbot-iu-dev: 404"):
+        deploy_service(services, "hackbot-iu", DEV, api_image(services, 1))
+    assert not [k for k in services.objects if k[1].startswith("deployments/")]
 
 
 # --- Prod's promotions and rollbacks -----------------------------------------

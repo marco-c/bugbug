@@ -202,8 +202,9 @@ of the containers it has; the API starts each `cloud_batch` job from the
 record's images.
 
 A service deploy skips the gate (2, 3 and 5): its infrastructure is written by
-hand in webservices-infra and changes there first. It records only the image,
-by the service's one container, which has the service's name.
+hand in webservices-infra and changes there first. The service has to exist
+(a typo would otherwise write a record nothing applies), and only its image
+is recorded, by the service's one container, which has the service's name.
 
 A service in `MIGRATIONS` (`hackbot-api`) first runs its schema migrations: the
 new image goes on its migration Job (`hackbot-api-migrate<suffix>`), which runs

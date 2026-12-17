@@ -64,6 +64,7 @@ class GoogleCloud:
         # None stops the client failing when the credentials don't carry one.
         self.storage = storage.Client(project=project, credentials=credentials)
         self.jobs = run_v2.JobsClient(credentials=credentials)
+        self.services = run_v2.ServicesClient(credentials=credentials)
         self.builds = cloudbuild_v1.CloudBuildClient(credentials=credentials)
         self.registry = AuthorizedSession(credentials)
         self.credentials = credentials
@@ -158,6 +159,14 @@ class GoogleCloud:
         return config.get("config", {}).get("Labels") or {}
 
     # --- Cloud Run ---
+
+    def get_service(self, project: str, region: str, name: str) -> dict[str, Any]:
+        with _calling(f"reading Cloud Run service {name}"):
+            return _as_dict(
+                self.services.get_service(
+                    name=self.services.service_path(project, region, name)
+                )
+            )
 
     def set_job_images(
         self, project: str, region: str, name: str, images: dict[str, str]

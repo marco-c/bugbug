@@ -142,6 +142,8 @@ class Cloud(Protocol):
 
     def image_labels(self, image: str) -> dict[str, str]: ...
 
+    def get_service(self, project: str, region: str, name: str) -> dict[str, Any]: ...
+
     def set_job_images(
         self, project: str, region: str, name: str, images: dict[str, str]
     ) -> None:
@@ -465,6 +467,9 @@ def deploy_service(
     if rollback and image is not None:
         raise DeployError(_ROLLBACK_WITH_IMAGES)
     key = f"{SERVICES}/{service}"
+    # Only to know it exists: a record for a service Terraform doesn't manage
+    # would be applied without deploying anything.
+    cloud.get_service(env.project_id, REGION, env.service_name(service))
     current, generation = _read_record(cloud, env, key)
 
     if rollback:
