@@ -64,20 +64,75 @@ def target(stack_id: str, api_key_id: str) -> Target | None:
     return Target(stack_id=stack_id, api_key_id=api_key_id)
 
 
-def google_id_token(audience: str = AUDIENCE) -> str:
-    """An ID token for the account the build runs as (from the metadata server in Cloud Build)."""
-    import google.auth.transport.requests
-    import google.oauth2.id_token
-    from google.auth.exceptions import GoogleAuthError
+METADATA = (
+    "http://metadata.google.internal/computeMetadata/v1/instance/service-accounts"
+)
+IAM_CREDENTIALS = "https://iamcredentials.googleapis.com/v1/projects/-/serviceAccounts"
+
+
+def google_id_token(
+    audience: str = AUDIENCE,
+    *,
+    get: Callable[..., Any] = requests.get,
+    generate: Callable[[str, str], str] | None = None,
+) -> str:
+    """An ID token for the account the build runs as.
+
+    Cloud Build's metadata server won't issue one for ``default`` when the
+    build runs as a chosen account ("please provide a user-specified service
+    account"), so ask for the account by email. If it refuses that too, the
+    account mints its own through the IAM Credentials API
+    (roles/iam.serviceAccountOpenIdTokenCreator on itself; webservices-infra,
+    build.tf).
+    """
+    headers = {"Metadata-Flavor": "Google"}
+    try:
+        email = get(f"{METADATA}/default/email", headers=headers, timeout=10)
+        email.raise_for_status()
+        account = email.text.strip()
+    except requests.RequestException as exc:
+        raise DeployError(
+            f"can't read the build's service account from the metadata server: {exc}. "
+            "This runs as a service account (Cloud Build)."
+        ) from exc
 
     try:
-        return google.oauth2.id_token.fetch_id_token(
-            google.auth.transport.requests.Request(), audience
+        token = get(
+            f"{METADATA}/{account}/identity",
+            params={"audience": audience, "format": "full"},
+            headers=headers,
+            timeout=10,
         )
-    except GoogleAuthError as exc:
+        if token.ok and token.text.strip():
+            return token.text.strip()
+        refused = f"{token.status_code} {token.text.strip()}"
+    except requests.RequestException as exc:
+        refused = str(exc)
+
+    try:
+        return (generate or _generate_id_token)(account, audience)
+    except Exception as exc:
         raise DeployError(
-            f"can't get a Google ID token for {audience}: {exc}. This runs as a service account (Cloud Build)."
+            f"can't get a Google ID token for {audience} as {account}: the metadata "
+            f"server refused ({refused}), and so did the IAM Credentials API ({exc})"
         ) from exc
+
+
+def _generate_id_token(account: str, audience: str) -> str:
+    """Mint an ID token for ``account`` with the build's own access token."""
+    import google.auth
+    from google.auth.transport.requests import AuthorizedSession
+
+    credentials, _ = google.auth.default(
+        scopes=["https://www.googleapis.com/auth/cloud-platform"]
+    )
+    response = AuthorizedSession(credentials).post(
+        f"{IAM_CREDENTIALS}/{account}:generateIdToken",
+        json={"audience": audience, "includeEmail": True},
+        timeout=30,
+    )
+    response.raise_for_status()
+    return response.json()["token"]
 
 
 def _graphql(
@@ -133,7 +188,12 @@ def apply(
     login = _graphql(post, _LOGIN, {"id": target.api_key_id, "secret": id_token()})
     jwt = (login.get("apiKeyUser") or {}).get("jwt")
     if not jwt:
-        raise DeployError("Spacelift's login response has no token")
+        # Spacelift answers null, not an error, when it doesn't know the key ID
+        # or the ID token doesn't match the key's issuer, audience or subject.
+        raise DeployError(
+            f"Spacelift didn't accept the API key {target.api_key_id}: it doesn't "
+            "know the key, or the key doesn't accept this account's ID token"
+        )
 
     triggered = _graphql(post, _TRIGGER, {"stack": target.stack_id}, jwt)
     run_id = (triggered.get("runTrigger") or {}).get("id")

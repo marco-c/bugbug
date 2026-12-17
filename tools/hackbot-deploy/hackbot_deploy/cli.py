@@ -4,6 +4,7 @@ Exit codes: 0 done (or nothing to do), 1 failed, 3 waiting for infra. A build
 pipeline should treat 3 as "skip the remaining environments", not as a failure.
 """
 
+import io
 import json
 import os
 import sys
@@ -656,6 +657,10 @@ def main(argv: list[str] | None = None) -> int:
 
     Typer exits by itself on success and on usage errors (exit 2).
     """
+    # Line by line, as in a terminal: in a build, stdout would otherwise come
+    # out at exit, after any error on stderr.
+    if isinstance(sys.stdout, io.TextIOWrapper):
+        sys.stdout.reconfigure(line_buffering=True)
     try:
         app(args=argv, prog_name="hackbot-deploy")
     except deploy.WaitingForInfra as exc:

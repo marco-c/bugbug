@@ -2,6 +2,7 @@ import json
 from typing import Any
 
 import pytest
+import requests
 from hackbot_deploy import spacelift
 from hackbot_deploy.deploy import DeployError
 
@@ -131,3 +132,62 @@ def test_no_target_until_the_trigger_passes_one() -> None:
 def test_half_a_target_fails(stack: str, key: str) -> None:
     with pytest.raises(DeployError, match="only one"):
         spacelift.target(stack, key)
+
+
+class FakeResponse:
+    def __init__(self, text: str, status: int = 200) -> None:
+        self.text = text
+        self.status_code = status
+        self.ok = status < 400
+
+    def raise_for_status(self) -> None:
+        if not self.ok:
+            raise requests.HTTPError(f"{self.status_code}")
+
+
+ACCOUNT = "dev-release@moz-fx-hackbot-nonprod.iam.gserviceaccount.com"
+
+
+def metadata(identity: FakeResponse):
+    calls: list[str] = []
+
+    def get(url: str, **kwargs: Any) -> FakeResponse:
+        calls.append(url)
+        assert kwargs["headers"] == {"Metadata-Flavor": "Google"}
+        if url.endswith("/default/email"):
+            return FakeResponse(ACCOUNT + "\n")
+        assert url.endswith(f"/{ACCOUNT}/identity")
+        assert kwargs["params"]["audience"] == spacelift.AUDIENCE
+        return identity
+
+    return get, calls
+
+
+def test_the_id_token_is_asked_for_by_the_build_account_email() -> None:
+    get, calls = metadata(FakeResponse("ID-TOKEN"))
+    assert spacelift.google_id_token(get=get) == "ID-TOKEN"
+    assert len(calls) == 2
+
+
+def test_the_account_mints_its_own_token_if_the_metadata_server_refuses() -> None:
+    get, _ = metadata(
+        FakeResponse("please provide a user-specified service account", 404)
+    )
+    minted: list[tuple[str, str]] = []
+
+    def generate(account: str, audience: str) -> str:
+        minted.append((account, audience))
+        return "MINTED"
+
+    assert spacelift.google_id_token(get=get, generate=generate) == "MINTED"
+    assert minted == [(ACCOUNT, spacelift.AUDIENCE)]
+
+
+def test_both_refusing_says_why() -> None:
+    get, _ = metadata(FakeResponse("nope", 404))
+
+    def generate(account: str, audience: str) -> str:
+        raise RuntimeError("403 permission denied")
+
+    with pytest.raises(DeployError, match="404 nope.*403 permission denied"):
+        spacelift.google_id_token(get=get, generate=generate)
