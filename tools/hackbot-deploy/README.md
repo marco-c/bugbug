@@ -263,44 +263,29 @@ mirror the Terraform in webservices-infra. Change one, change both.
 
 ## Prod
 
-Prod is never deployed by a build, and never without an approval. From the
-Actions tab, the **Hackbot prod deploy** workflow's `promote` compares stage
-with prod (`promotions`) for one agent or service, or for `all` of them, and
-for each that differs, a job waits for a reviewer in the GitHub environment
-for its kind: `hackbot-prod-agents` or `hackbot-prod-services` (a reviewer can
-approve every waiting job of an environment at once). On approval each runs
-`promote --expect`, which puts on exactly the digests that were planned, or
-reports `superseded` if stage has moved on. The approver is recorded as
-`deployed_by`. For a service, it also marks its Sentry release
-(`<service>@<version>`) deployed to production.
+Prod follows stage, and only through its own Cloud Build triggers: no build
+deploys it directly, and services and rollbacks need an approval.
 
-`rollback` steps one name back through its history in the
-`hackbot-prod-rollback` environment (never `all`). The prod deploy account is bound to those three environments, so no workflow can
-deploy prod without passing their protection. A shape change reaches prod by
-applying the infra PR's prod directory instead, which puts on the images pinned
-for it.
-
-### Prod follows stage
-
-A stage release that succeeds also asks prod to follow (`request-promotions`):
-one Pub/Sub message per agent or service it released, naming it and the
-commit it was released from, to prod's promotions topic (webservices-infra,
-`hackbot/tf/modules/resources/promotion.tf`). Prod's own Cloud Build
-triggers run `infra/hackbot/promote.yaml` from the default branch, as prod's
-release account: agents at once, services once someone in bugbug approves the
-build. A promotion builds nothing. It runs `promote --revision --record-only`,
-which copies stage's record into prod's (or reports that stage has moved on,
-or that prod already runs it), running the API's migrations first. Then
-`spacelift-apply --required` has Spacelift apply prod, which is what puts the
-images on, and a service's Sentry release is marked deployed to production.
-Only stage's triggers pass the topic (`_PROMOTION_TOPIC`); without it,
+A stage release that succeeds asks prod to follow (`request-promotions`): one
+Pub/Sub message per agent or service it released, naming it and the commit it
+was released from, to prod's promotions topic (webservices-infra,
+`hackbot/tf/modules/resources/promotion.tf`). Prod's triggers run
+`infra/hackbot/promote.yaml` from the default branch, as prod's release
+account: agents at once, services once someone in bugbug approves the build.
+A promotion builds nothing. It runs `promote --revision --record-only`, which
+copies stage's record into prod's (or reports that stage has moved on, or
+that prod already runs it), running the API's migrations first. Then
+`spacelift-apply` has Spacelift apply prod, which is what puts the
+images on, and a service's Sentry release (`<service>@<version>`) is marked
+deployed to production. The approver is recorded as `deployed_by`. Only
+stage's triggers pass the topic (`_PROMOTION_TOPIC`); without it,
 `request-promotions` does nothing.
 
 Rolling prod back works the same way. Someone in bugbug publishes
 `{"name": "<kind>/<name>"}` to prod's rollbacks topic; once someone approves
 it, `infra/hackbot/rollback.yaml` runs `rollback --record-only` and the
-Spacelift apply. The workflow above stays until promotion and rollback have
-been seen working.
+Spacelift apply. A shape change reaches prod by applying the infra PR's prod
+directory, which puts on the images pinned for it.
 
 Record-only means the migrations run before Spacelift moves the API to the new
 image, so for the length of the apply the old image serves the new schema:

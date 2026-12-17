@@ -492,27 +492,6 @@ def test_deployables_are_named_by_their_path() -> None:
             deploy.split_id(bad)
 
 
-def test_deployables_are_discovered(tmp_path) -> None:
-    for name, table in (
-        (
-            "a",
-            "[[deploy.runner]]\nname = 'default'\nruntime = 'cloud_run_job'\n"
-            "cpu = '1'\nmemory = '1Gi'\n",
-        ),
-        ("draft", ""),
-    ):
-        (tmp_path / "agents" / name).mkdir(parents=True)
-        (tmp_path / "agents" / name / "hackbot.toml").write_text(table)
-    for name, pipeline in (("api", True), ("listener", False)):
-        (tmp_path / "services" / name).mkdir(parents=True)
-        if pipeline:
-            (tmp_path / "services" / name / "cloudbuild.yaml").write_text("steps: []\n")
-    assert cli.deployables(tmp_path / "agents", tmp_path / "services") == [
-        "agents/a",
-        "services/api",
-    ]
-
-
 def test_a_revision_that_never_becomes_ready_fails_and_is_not_recorded(
     services: FakeCloud,
 ) -> None:
@@ -791,84 +770,6 @@ def ship_images(n: int) -> dict[str, str]:
     return {"agent": image("bug-fix-agent", n), "broker": image("bug-fix-broker", n)}
 
 
-WORKFLOW = """\
-      name:
-        type: choice
-        # hackbot-deploy: names
-        options:
-          - old-agent
-          - hackbot-api
-      action:
-        type: choice
-"""
-
-
-def test_workflow_names_replace_only_the_marked_list() -> None:
-    updated = cli.set_workflow_names(WORKFLOW, ["bug-fix", "hackbot-api"])
-    assert updated == WORKFLOW.replace("- old-agent\n", "- bug-fix\n")
-    assert cli.set_workflow_names(updated, ["bug-fix", "hackbot-api"]) == updated
-
-
-def test_workflow_names_need_the_marker() -> None:
-    with pytest.raises(Exception, match="hackbot-deploy: names"):
-        cli.set_workflow_names("options:\n  - a\n", ["b"])
-
-
-def test_promotion_says_what_would_go_on(cloud: FakeCloud) -> None:
-    cloud.apply(STAGE, "bug-fix", "h2")
-    cloud.job(STAGE, "bug-fix", ["agent", "broker"], label="h2")
-    ship(cloud, 1)
-    promote(cloud, "agents/bug-fix", DEV, STAGE, actor="test")
-
-    assert deploy.promotion(cloud, "agents/bug-fix", DEV, STAGE) is None
-    ship(cloud, 2, created="2026-10-09T11:00:00Z")
-    planned = deploy.promotion(cloud, "agents/bug-fix", DEV, STAGE)
-    assert planned is not None
-    assert planned["images"] == ship_images(2)
-    assert planned["replaces"]["images"] == ship_images(1)
-    assert planned["kind"] == "agents"
-    assert planned["environment"] == "hackbot-prod-agents"
-
-
-def test_nothing_to_promote_from_an_undeployed_source(cloud: FakeCloud) -> None:
-    assert deploy.promotion(cloud, "agents/bug-fix", DEV, STAGE) is None
-
-
-def test_a_promotion_approved_after_the_source_moved_on_is_superseded(
-    cloud: FakeCloud,
-) -> None:
-    cloud.apply(STAGE, "bug-fix", "h2")
-    cloud.job(STAGE, "bug-fix", ["agent", "broker"], label="h2")
-    ship(cloud, 1)
-    planned = deploy.promotion(cloud, "agents/bug-fix", DEV, STAGE)
-    ship(cloud, 2, created="2026-10-09T11:00:00Z")
-
-    result = promote(
-        cloud, "agents/bug-fix", DEV, STAGE, expect=planned["images"], actor="test"
-    )
-    assert result.action == "superseded"
-    assert (
-        STAGE.registry_bucket,
-        "deployments/agents/bug-fix.json",
-    ) not in cloud.objects
-
-    planned = deploy.promotion(cloud, "agents/bug-fix", DEV, STAGE)
-    result = promote(
-        cloud, "agents/bug-fix", DEV, STAGE, expect=planned["images"], actor="test"
-    )
-    assert result.action == "deployed"
-    assert cloud.record(STAGE, "agents/bug-fix")["images"] == ship_images(2)
-
-
-def test_a_service_promotion_waits_in_the_services_environment(
-    services: FakeCloud,
-) -> None:
-    deploy_service(services, "hackbot-api", DEV, api_image(services, 1))
-    planned = deploy.promotion(services, "services/hackbot-api", DEV, STAGE)
-    assert planned is not None
-    assert planned["environment"] == "hackbot-prod-services"
-
-
 def test_the_record_carries_the_version(cloud: FakeCloud) -> None:
     ship(cloud, 1)
     assert cloud.record(DEV, "agents/bug-fix")["version"] == "1.0.0"
@@ -1139,85 +1040,6 @@ def test_services_without_migrations_just_deploy(services: FakeCloud) -> None:
     services.build(ref, "-")
     deploy_service(services, "hackbot-ui", DEV, ref)
     assert services.calls == []
-
-
-def test_promotions_lists_what_differs_for_all(
-    cloud: FakeCloud, tmp_path, monkeypatch
-) -> None:
-    write_agent(tmp_path, "bug-fix", "1.0.0", broker=True)
-    write_agent(tmp_path, "test-repair", "2.0.0")
-    (tmp_path / "services" / "hackbot-api").mkdir(parents=True)
-    (tmp_path / "services" / "hackbot-api" / "cloudbuild.yaml").write_text(
-        "steps: []\n"
-    )
-    cloud.apply(STAGE, "bug-fix", "h2")
-    cloud.job(STAGE, "bug-fix", ["agent", "broker"], label="h2")
-    ship(cloud, 1)  # bug-fix in dev, not stage; nothing else deployed anywhere
-    monkeypatch.setattr(cli, "GoogleCloud", lambda: cloud)
-    output = tmp_path / "promotions.json"
-    dirs = [
-        "--agents-dir",
-        str(tmp_path / "agents"),
-        "--services-dir",
-        str(tmp_path / "services"),
-    ]
-
-    with pytest.raises(SystemExit):
-        cli.app(
-            [
-                "promotions",
-                "all",
-                "--from",
-                "dev",
-                "--to",
-                "stage",
-                "--output",
-                str(output),
-                *dirs,
-            ]
-        )
-    planned = json.loads(output.read_text())
-    assert [p["name"] for p in planned] == ["agents/bug-fix"]
-    assert planned[0]["environment"] == "hackbot-prod-agents"
-
-    promote(cloud, "agents/bug-fix", DEV, STAGE, actor="test")
-    with pytest.raises(SystemExit):
-        cli.app(
-            [
-                "promotions",
-                "agents/bug-fix",
-                "--from",
-                "dev",
-                "--to",
-                "stage",
-                "--output",
-                str(output),
-            ]
-        )
-    assert json.loads(output.read_text()) == []
-
-
-def test_the_workflow_list_starts_with_all(tmp_path) -> None:
-    write_agent(tmp_path, "bug-fix", "1.0.0")
-    (tmp_path / "services" / "hackbot-ui").mkdir(parents=True)
-    (tmp_path / "services" / "hackbot-ui" / "cloudbuild.yaml").write_text("steps: []\n")
-    workflow = tmp_path / "workflow.yml"
-    workflow.write_text(WORKFLOW)
-    with pytest.raises(SystemExit):
-        cli.app(
-            [
-                "workflow-names",
-                str(workflow),
-                "--agents-dir",
-                str(tmp_path / "agents"),
-                "--services-dir",
-                str(tmp_path / "services"),
-            ]
-        )
-    assert (
-        "- all\n          - agents/bug-fix\n          - services/hackbot-ui\n"
-        in workflow.read_text()
-    )
 
 
 # --- Runners -----------------------------------------------------------------
@@ -1527,27 +1349,17 @@ def test_spacelift_apply_skips_a_superseded_promotion(tmp_path) -> None:
     result = tmp_path / "promotion.json"
     result.write_text(json.dumps({"action": "superseded"}))
     with pytest.raises(SystemExit) as done:
-        cli.main(["spacelift-apply", "--result", str(result), "--required"])
+        cli.main(["spacelift-apply", "--result", str(result)])
     assert done.value.code == 0
 
 
 @pytest.mark.parametrize("action", ["deployed", "rolled back", "unchanged"])
 def test_spacelift_apply_applies_whatever_was_recorded(tmp_path, action: str) -> None:
     # Unchanged too: a retry after a failed apply finds the record written,
-    # and the apply is what's left. Without a stack, --required says so.
+    # and the apply is what's left. Without a stack, it fails.
     result = tmp_path / "promotion.json"
     result.write_text(json.dumps({"action": action}))
-    assert cli.main(["spacelift-apply", "--result", str(result), "--required"]) == 1
-
-
-def test_spacelift_apply_after_a_record_only_deploy_needs_a_stack(tmp_path) -> None:
-    result = tmp_path / "promotion.json"
-    result.write_text(json.dumps({"action": "deployed"}))
-    assert cli.main(["spacelift-apply", "--result", str(result), "--required"]) == 1
-    # Without --required, a release with no stack yet still skips.
-    with pytest.raises(SystemExit) as done:
-        cli.main(["spacelift-apply", "--result", str(result)])
-    assert done.value.code == 0
+    assert cli.main(["spacelift-apply", "--result", str(result)]) == 1
 
 
 def test_a_rollback_happens_once_per_request(services: FakeCloud) -> None:

@@ -124,13 +124,9 @@ def test_target_is_what_the_trigger_passed() -> None:
     assert spacelift.target("hackbot-dev", "KEY") == TARGET
 
 
-def test_no_target_until_the_trigger_passes_one() -> None:
-    assert spacelift.target("", "") is None
-
-
-@pytest.mark.parametrize(("stack", "key"), [("hackbot-dev", ""), ("", "KEY")])
-def test_half_a_target_fails(stack: str, key: str) -> None:
-    with pytest.raises(DeployError, match="only one"):
+@pytest.mark.parametrize(("stack", "key"), [("hackbot-dev", ""), ("", "KEY"), ("", "")])
+def test_a_missing_stack_or_key_fails(stack: str, key: str) -> None:
+    with pytest.raises(DeployError, match="didn't pass both"):
         spacelift.target(stack, key)
 
 

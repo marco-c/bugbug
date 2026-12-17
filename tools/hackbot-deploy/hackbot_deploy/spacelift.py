@@ -53,13 +53,11 @@ class Target:
     api_key_id: str
 
 
-def target(stack_id: str, api_key_id: str) -> Target | None:
-    """The stack and key the trigger passed, or None if it passed neither."""
-    if not stack_id and not api_key_id:
-        return None
+def target(stack_id: str, api_key_id: str) -> Target:
+    """The stack and key the trigger passed."""
     if not stack_id or not api_key_id:
         raise DeployError(
-            "Spacelift needs both a stack and an API key; the trigger passed only one"
+            "Spacelift needs both a stack and an API key; the trigger didn't pass both"
         )
     return Target(stack_id=stack_id, api_key_id=api_key_id)
 

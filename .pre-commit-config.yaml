@@ -75,12 +75,6 @@ repos:
           - types-PyYAML==6.0.12.20261122
   - repo: local
     hooks:
-      - id: hackbot-deploy-names
-        name: hackbot prod deploy names
-        entry: uv run --frozen --package hackbot-deploy python -m hackbot_deploy workflow-names .github/workflows/hackbot-prod-deploy.yml
-        language: system
-        pass_filenames: false
-        files: ^agents/[^/]+/hackbot\.toml$|^\.github/workflows/hackbot-prod-deploy\.yml$|^tools/hackbot-deploy/hackbot_deploy/
       - id: hackbot-build-tables
         name: hackbot agent [build] tables
         # The table the Tokens step reads at release, where a bad one would stop

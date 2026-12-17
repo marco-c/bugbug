@@ -53,7 +53,7 @@ steps:
     entrypoint: bash
     args:
       - -c
-      - uv run --frozen --package hackbot-deploy python -m hackbot_deploy spacelift-apply --stack "${_SPACELIFT_STACK_ID}" --api-key-id "${_SPACELIFT_API_KEY_ID}" --result /workspace/rollback.json --required
+      - uv run --frozen --package hackbot-deploy python -m hackbot_deploy spacelift-apply --stack "${_SPACELIFT_STACK_ID}" --api-key-id "${_SPACELIFT_API_KEY_ID}" --result /workspace/rollback.json
 
 # Every substitution comes from the trigger: the message's name and id, and
 # prod's Spacelift stack and key.

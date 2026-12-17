@@ -72,9 +72,6 @@ SERVICES = "services"
 # a rollback never migrates.
 MIGRATIONS = {"hackbot-api": "hackbot-api-migrate"}
 
-# The GitHub environment a prod promotion of each kind waits for approval in.
-PROD_APPROVAL = {AGENTS: "hackbot-prod-agents", SERVICES: "hackbot-prod-services"}
-
 
 def split_id(deployable: str) -> tuple[str, str]:
     """Return a deployable's kind and name: ``agents/bug-fix`` -> (agents, bug-fix)."""
@@ -703,60 +700,26 @@ def deploy_service(
 # --- Either --------------------------------------------------------------------
 
 
-def promotion(
-    cloud: Cloud, deployable: str, source: Environment, target: Environment
-) -> dict[str, Any] | None:
-    """Say what promoting ``deployable`` from ``source`` to ``target`` would put on.
-
-    None when there is nothing to promote: ``source`` has no deployment, or
-    ``target`` already runs the same images. ``environment`` is the GitHub
-    environment a prod promotion of its kind waits for approval in.
-    """
-    kind, _ = split_id(deployable)
-    record, _ = _read_record(cloud, source, deployable)
-    if record is None:
-        return None
-    current, _ = _read_record(cloud, target, deployable)
-    if current and current.get("images") == record["images"]:
-        return None
-    return {
-        "name": deployable,
-        "kind": kind,
-        "environment": PROD_APPROVAL[kind],
-        "images": record["images"],
-        "version": record.get("version"),
-        "revision": record.get("revision"),
-        "created": record.get("created"),
-        "deployed_by": record.get("deployed_by"),
-        "replaces": _summary(current) if current else None,
-    }
-
-
 def promote(
     cloud: Cloud,
     deployable: str,
     source: Environment,
     target: Environment,
     *,
-    expect: dict[str, str] | None = None,
     revision: str | None = None,
     **kwargs: Any,
 ) -> Result:
     """Deploy to ``target`` exactly the images ``deployable`` runs in ``source``.
 
-    With ``expect``, only if ``source`` still runs those images: a promotion
-    approved after ``source`` moved on is superseded, not a deploy of
-    something nobody looked at. With ``revision``, likewise only if
-    ``source`` still runs what that commit released: a newer release asks for
-    its own promotion.
+    With ``revision``, only if ``source`` still runs what that commit
+    released: a promotion asked for before ``source`` moved on is superseded,
+    and the newer release asks for its own.
     """
     kind, name = split_id(deployable)
     record, _ = _read_record(cloud, source, deployable)
     if record is None:
         raise DeployError(f"{deployable} has never been deployed to {source.name}")
     images = dict(record["images"])
-    if expect is not None and images != expect:
-        return Result(deployable, target.name, "superseded", expect, None)
     if revision is not None and record.get("revision") != revision:
         return Result(deployable, target.name, "superseded", images, None)
     if kind == SERVICES:

@@ -106,32 +106,6 @@ def _report(result: deploy.Result, output: Path | None = None) -> None:
         output.write_text(json.dumps(summary, indent=2) + "\n")
 
 
-# Marks the generated `options:` list of the prod deploy workflow's name input.
-_NAMES_MARKER = "# hackbot-deploy: names"
-
-
-def set_workflow_names(text: str, names: list[str]) -> str:
-    """Replace the options list that follows the marker comment with ``names``."""
-    lines = text.splitlines(keepends=True)
-    try:
-        start = next(i for i, line in enumerate(lines) if _NAMES_MARKER in line) + 1
-    except StopIteration:
-        raise manifest.ManifestError(
-            f"no '{_NAMES_MARKER}' line in the workflow"
-        ) from None
-    if start >= len(lines) or lines[start].strip() != "options:":
-        raise manifest.ManifestError(
-            f"'{_NAMES_MARKER}' must be followed by 'options:'"
-        )
-    indent = lines[start][: len(lines[start]) - len(lines[start].lstrip())] + "  "
-    end = start + 1
-    while end < len(lines) and lines[end].startswith(f"{indent}- "):
-        end += 1
-    return "".join(
-        lines[: start + 1] + [f"{indent}- {name}\n" for name in names] + lines[end:]
-    )
-
-
 def _read_json(path: Path | None) -> Any:
     return json.loads(path.read_text()) if path else None
 
@@ -179,36 +153,6 @@ def manifest_(
         sys.stdout.write(text)
     else:
         Path(output).write_text(text)
-
-
-def deployables(agents_dir: Path, services_dir: Path) -> list[str]:
-    """Every deployable, by its path in the repository.
-
-    Agents with a [deploy] table, then services with their own cloudbuild.yaml.
-    """
-    agents = [
-        f"{deploy.AGENTS}/{name}" for name in sorted(manifest.load_configs(agents_dir))
-    ]
-    services = [
-        f"{deploy.SERVICES}/{path.parent.name}"
-        for path in sorted(services_dir.glob("*/cloudbuild.yaml"))
-    ]
-    return agents + services
-
-
-@app.command()
-def workflow_names(
-    workflow: Path,
-    agents_dir: AgentsDir = Path("agents"),
-    services_dir: ServicesDir = Path("services"),
-) -> None:
-    """Fill a workflow's name choices: all, then every deployable agent and service."""
-    names = [release.ALL, *deployables(agents_dir, services_dir)]
-    text = workflow.read_text()
-    updated = set_workflow_names(text, names)
-    if updated != text:
-        workflow.write_text(updated)
-        print(f"{workflow}: updated the deployable names", file=sys.stderr)
 
 
 @app.command()
@@ -456,11 +400,9 @@ def request_promotions(
 
 @app.command("spacelift-apply")
 def spacelift_apply(
-    stack: Annotated[
-        str, typer.Option(help="The environment's Spacelift stack; empty: skip.")
-    ] = "",
+    stack: Annotated[str, typer.Option(help="The environment's Spacelift stack.")] = "",
     api_key_id: Annotated[
-        str, typer.Option(help="The Spacelift API key to log in with; empty: skip.")
+        str, typer.Option(help="The Spacelift API key to log in with.")
     ] = "",
     plan: Annotated[
         Path | None,
@@ -472,12 +414,6 @@ def spacelift_apply(
             help="What a promote or rollback wrote with --output; nothing is applied if it was superseded."
         ),
     ] = None,
-    required: Annotated[
-        bool,
-        typer.Option(
-            help="Fail without a stack and key, rather than skip: after a record-only deploy, the apply is the deploy."
-        ),
-    ] = False,
     timeout: Annotated[
         int, typer.Option(help="Seconds to wait for the run before failing.")
     ] = 3600,
@@ -489,15 +425,7 @@ def spacelift_apply(
     if result is not None and json.loads(result.read_text())["action"] not in _TO_APPLY:
         print("Nothing was recorded; nothing to apply.")
         return
-    target = spacelift.target(stack, api_key_id)
-    if target is None:
-        if required:
-            raise deploy.DeployError(
-                "no Spacelift stack and key: nothing would apply what was recorded"
-            )
-        print("The trigger passes no Spacelift stack yet; skipping.")
-        return
-    spacelift.apply(target, timeout_seconds=timeout)
+    spacelift.apply(spacelift.target(stack, api_key_id), timeout_seconds=timeout)
 
 
 @app.command("deploy")
@@ -582,47 +510,10 @@ def rollback(
 
 
 @app.command()
-def promotions(
-    names: Annotated[
-        list[str], typer.Argument(help="agents/<name>, services/<name>, or all.")
-    ],
-    source: Annotated[Env, typer.Option("--from")],
-    target: Annotated[Env, typer.Option("--to")],
-    output: Annotated[Path, typer.Option(help="Where to write the JSON.")],
-    agents_dir: AgentsDir = Path("agents"),
-    services_dir: ServicesDir = Path("services"),
-) -> None:
-    """Write a JSON list of what promoting would put on: one entry per name that differs.
-
-    all means every deployable agent and service. An empty list: nothing to
-    promote.
-    """
-    if names == [release.ALL]:
-        names = deployables(agents_dir, services_dir)
-    cloud = GoogleCloud()
-    planned = [
-        p
-        for name in names
-        if (
-            p := deploy.promotion(
-                cloud, name, deploy.ENVIRONMENTS[source], deploy.ENVIRONMENTS[target]
-            )
-        )
-    ]
-    output.write_text(json.dumps(planned, indent=2) + "\n")
-
-
-@app.command()
 def promote(
     name: Name,
     source: Annotated[Env, typer.Option("--from")],
     target: Annotated[Env, typer.Option("--to")],
-    expect: Annotated[
-        Path | None,
-        typer.Option(
-            help="JSON from promotion: deploy only if the source still runs its images."
-        ),
-    ] = None,
     revision: Annotated[
         str | None,
         typer.Option(
@@ -635,14 +526,12 @@ def promote(
 ) -> None:
     """Deploy the images one environment runs to another."""
     cloud = GoogleCloud()
-    expected = _read_json(expect)
     _report(
         deploy.promote(
             cloud,
             name,
             deploy.ENVIRONMENTS[source],
             deploy.ENVIRONMENTS[target],
-            expect=expected["images"] if expected else None,
             revision=revision,
             dry_run=dry_run,
             record_only=record_only,

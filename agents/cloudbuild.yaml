@@ -134,15 +134,12 @@ steps:
       - uv run --frozen --package hackbot-deploy python -m hackbot_deploy request-promotions --plan /workspace/plan.txt --topic "${_PROMOTION_TOPIC}" --revision "$COMMIT_SHA"
 
 # _ENV is set by each trigger; _AGENTS only when run by hand; _PUSHER from the
-# push event, empty when run any other way. The Spacelift stack and key come
-# from triggers that set them; empty, the Apply step does nothing. Only stage's
-# triggers pass the promotions topic; empty, Promote does nothing.
+# push event, empty when run any other way. Only stage's triggers pass the
+# promotions topic; empty, Promote does nothing.
 substitutions:
   _ENV: stage
   _AGENTS: ""
   _PUSHER: ""
-  _SPACELIFT_STACK_ID: ""
-  _SPACELIFT_API_KEY_ID: ""
   _PROMOTION_TOPIC: ""
 
 timeout: 14400s
