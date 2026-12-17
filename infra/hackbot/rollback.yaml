@@ -1,0 +1,73 @@
+# Roll an agent or service in prod back to its previous recorded deployment.
+#
+# Someone in bugbug asks for it by publishing {"name": "<kind>/<name>"} to
+# prod's rollbacks topic:
+#   gcloud pubsub topics publish hackbot-rollbacks --project moz-fx-hackbot-prod \
+#     --message '{"name": "services/hackbot-api"}'
+# The prod-rollback trigger (webservices-infra,
+# hackbot/tf/modules/resources/promotion.tf) runs this from the default
+# branch, as prod's release account, once someone in bugbug approves the
+# build. Rolling back twice goes back two deployments.
+#
+# Like a promotion it's record-only: it writes prod's record from the one
+# before (a rollback never migrates), and Spacelift's apply puts the images
+# back.
+#
+# Cloud Build reads every `$NAME` as a substitution, and MUST_MATCH fails the
+# build on unknown ones, so shell variables below are written `$$name`.
+steps:
+  # Prod's promotions and rollbacks take turns, whichever trigger started
+  # them (the tag below): each writes prod's records and applies prod, and
+  # one must not apply what another is still in the middle of. A build still
+  # waiting for approval isn't running, so it holds up nothing. The wait
+  # allows for an older build's own work; the timeout is that plus this one's.
+  - id: Wait
+    name: ghcr.io/astral-sh/uv:python3.14-bookworm-slim
+    entrypoint: bash
+    args:
+      - -c
+      - uv run --frozen --package hackbot-deploy python -m hackbot_deploy wait-turn "$BUILD_ID" --project "$PROJECT_ID" --location "$LOCATION" --tag hackbot-prod-release --timeout 7200
+
+  # The name reaches the tool through the environment, never as part of a
+  # shell command. The record keeps the message's id: the history moves now,
+  # before the apply, so retrying a build whose apply failed must find this
+  # rollback done (unchanged) rather than roll back a second time.
+  - id: Rollback
+    name: ghcr.io/astral-sh/uv:python3.14-bookworm-slim
+    entrypoint: bash
+    env:
+      - NAME=${_NAME}
+      - REQUEST=${_REQUEST}
+      # Recorded as deployed_by: whoever approved the build.
+      - BUILD_ID=$BUILD_ID
+      - PROJECT_ID=$PROJECT_ID
+      - LOCATION=$LOCATION
+    args:
+      - -c
+      - uv run --frozen --package hackbot-deploy python -m hackbot_deploy rollback "$$NAME" --env prod --record-only --request "$$REQUEST" --output /workspace/rollback.json
+
+  # The record is written; the apply is what rolls back, so it's required,
+  # and runs after "unchanged" too (a retry).
+  - id: Apply
+    name: ghcr.io/astral-sh/uv:python3.14-bookworm-slim
+    entrypoint: bash
+    args:
+      - -c
+      - uv run --frozen --package hackbot-deploy python -m hackbot_deploy spacelift-apply --stack "${_SPACELIFT_STACK_ID}" --api-key-id "${_SPACELIFT_API_KEY_ID}" --result /workspace/rollback.json --required
+
+# Every substitution comes from the trigger: the message's name and id, and
+# prod's Spacelift stack and key.
+substitutions:
+  _NAME: ""
+  _REQUEST: ""
+  _SPACELIFT_STACK_ID: ""
+  _SPACELIFT_API_KEY_ID: ""
+
+timeout: 10800s
+
+tags:
+  - hackbot-prod-release
+
+options:
+  substitutionOption: MUST_MATCH
+  logging: CLOUD_LOGGING_ONLY

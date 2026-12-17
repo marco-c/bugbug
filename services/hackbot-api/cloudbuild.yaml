@@ -18,7 +18,8 @@
 # `spacelift-apply` applies the environment's Terraform, waiting for it. The
 # Sentry release is hackbot-api@<version> (dev builds add +<commit>), with the
 # commits since what the environment ran before, and a deploy in its
-# environment; prod's deploy is marked by the prod workflow.
+# environment; prod's deploy is marked by its promotion
+# (infra/hackbot/promote.yaml).
 #
 # Cloud Build reads every `$NAME` as a substitution, and MUST_MATCH fails the
 # build on unknown ones, so shell variables below are written `$$name`.

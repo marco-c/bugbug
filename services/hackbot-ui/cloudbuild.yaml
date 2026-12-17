@@ -18,7 +18,8 @@
 # `spacelift-apply` applies the environment's Terraform, waiting for it. The
 # Sentry release is hackbot-ui@<version> (dev builds add +<commit>), with the
 # commits since what the environment ran before, and a deploy in its
-# environment; prod's deploy is marked by the prod workflow.
+# environment; prod's deploy is marked by its promotion
+# (infra/hackbot/promote.yaml).
 #
 # The Console bakes its Sentry DSN and release into the bundle at build time
 # (_SENTRY_DSN) and uploads its source maps then, which needs the Sentry token

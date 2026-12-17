@@ -286,14 +286,26 @@ A stage release that succeeds also asks prod to follow (`request-promotions`):
 one Pub/Sub message per agent or service it released, naming it and the
 commit it was released from, to prod's promotions topic (webservices-infra,
 `hackbot/tf/modules/resources/promotion.tf`). Prod's own Cloud Build
-triggers, running as prod's release account, promote agents at once and
-services once someone in bugbug approves the build. Each clones this
-repository at that commit, only if it's on the default branch, and runs
-`promotions`, `promote --expect` (or reports stage has moved on),
-`spacelift-apply` and, for a service, the Sentry production marker: the same
-steps as the workflow above, which stays for rollbacks until promotion has
-been seen working. Only stage's triggers pass the topic
-(`_PROMOTION_TOPIC`); without it, `request-promotions` does nothing.
+triggers run `infra/hackbot/promote.yaml` from the default branch, as prod's
+release account: agents at once, services once someone in bugbug approves the
+build. A promotion builds nothing. It runs `promote --revision --record-only`,
+which copies stage's record into prod's (or reports that stage has moved on,
+or that prod already runs it), running the API's migrations first. Then
+`spacelift-apply --required` has Spacelift apply prod, which is what puts the
+images on, and a service's Sentry release is marked deployed to production.
+Only stage's triggers pass the topic (`_PROMOTION_TOPIC`); without it,
+`request-promotions` does nothing.
+
+Rolling prod back works the same way. Someone in bugbug publishes
+`{"name": "<kind>/<name>"}` to prod's rollbacks topic; once someone approves
+it, `infra/hackbot/rollback.yaml` runs `rollback --record-only` and the
+Spacelift apply. The workflow above stays until promotion and rollback have
+been seen working.
+
+Record-only means the migrations run before Spacelift moves the API to the new
+image, so for the length of the apply the old image serves the new schema:
+migrations must keep working for the image before them (add first, remove in
+a later release).
 
 ## Building and releasing
 

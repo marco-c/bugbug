@@ -1,0 +1,124 @@
+# Promote to prod what a stage release released. Builds nothing.
+#
+# A stage release that succeeds asks prod to follow: its Promote step
+# publishes one message per agent or service to prod's promotions topic
+# ({"kind", "name", "revision"}). Two prod triggers (webservices-infra,
+# hackbot/tf/modules/resources/promotion.tf) run this from the default
+# branch, as prod's release account, one per kind:
+#   prod-promote-agents    at once.
+#   prod-promote-services  once someone in bugbug approves the build.
+#
+# Each build copies stage's deployment record into prod's (record-only: the
+# API's migrations run first, but nothing else is touched), then has
+# Spacelift apply prod, which puts the images on, and waits for it. A
+# service's Sentry release (<service>@<version>, made by the stage build) is
+# then marked deployed to production.
+#
+# The tool comes from the default branch, not from the commit stage
+# released: a promotion only copies the images stage's record names, and the
+# record format is the tool's to read in any version.
+#
+# Cloud Build reads every `$NAME` as a substitution, and MUST_MATCH fails the
+# build on unknown ones, so shell variables below are written `$$name`.
+steps:
+  # Prod's promotions and rollbacks take turns, whichever trigger started
+  # them (the tag below): each writes prod's records and applies prod, and
+  # one must not apply what another is still in the middle of. A build still
+  # waiting for approval isn't running, so it holds up nothing. The wait
+  # allows for an older build's own work; the timeout is that plus this one's.
+  - id: Wait
+    name: ghcr.io/astral-sh/uv:python3.14-bookworm-slim
+    entrypoint: bash
+    args:
+      - -c
+      - uv run --frozen --package hackbot-deploy python -m hackbot_deploy wait-turn "$BUILD_ID" --project "$PROJECT_ID" --location "$LOCATION" --tag hackbot-prod-release --timeout 7200
+
+  # /workspace/promotion.json: what happened. "superseded" when stage no
+  # longer runs what the message's commit released (its newer release asks
+  # for its own promotion), "unchanged" when prod already runs it.
+  # The message's fields reach the tool through the environment, never as
+  # part of a shell command. The kind must match the name: the kind chose the
+  # trigger, and so whether anyone approved.
+  - id: Promote
+    name: ghcr.io/astral-sh/uv:python3.14-bookworm-slim
+    entrypoint: bash
+    env:
+      - KIND=${_KIND}
+      - NAME=${_NAME}
+      - REVISION=${_REVISION}
+      # Recorded as deployed_by: whoever approved the build, if anyone did.
+      - BUILD_ID=$BUILD_ID
+      - PROJECT_ID=$PROJECT_ID
+      - LOCATION=$LOCATION
+    args:
+      - -c
+      - |
+        set -euo pipefail
+        case "$$NAME" in
+          "$$KIND"/*) ;;
+          *) echo "$$NAME isn't one of the $$KIND this trigger promotes" >&2; exit 1 ;;
+        esac
+        uv run --frozen --package hackbot-deploy python -m hackbot_deploy promote "$$NAME" \
+          --from stage --to prod --revision "$$REVISION" --record-only --output /workspace/promotion.json
+        python3 - <<'EOF'
+        import json
+
+        result = json.load(open("/workspace/promotion.json"))
+        kind, _, name = result["name"].partition("/")
+        if kind == "services" and result["action"] == "deployed" and result["version"]:
+            with open("/workspace/sentry-release", "w") as f:
+                f.write(f"{name}@{result['version']}\n")
+        EOF
+
+  # The record is written; the apply is what deploys it, so it's required.
+  # It runs after "unchanged" too: retrying a build whose apply failed finds
+  # the record already written, and only the apply is left to do.
+  - id: Apply
+    name: ghcr.io/astral-sh/uv:python3.14-bookworm-slim
+    entrypoint: bash
+    args:
+      - -c
+      - uv run --frozen --package hackbot-deploy python -m hackbot_deploy spacelift-apply --stack "${_SPACELIFT_STACK_ID}" --api-key-id "${_SPACELIFT_API_KEY_ID}" --result /workspace/promotion.json --required
+
+  # After the apply, so a Sentry outage can't hold it up.
+  - id: Sentry
+    name: getsentry/sentry-cli:3
+    entrypoint: sh
+    secretEnv:
+      - SENTRY_AUTH_TOKEN
+    args:
+      - -c
+      - |
+        set -eu
+        if [ ! -s /workspace/sentry-release ]; then
+          echo "No service release was deployed; no Sentry deploy to mark."
+          exit 0
+        fi
+        release=$$(cat /workspace/sentry-release)
+        SENTRY_PROJECT="$${release%@*}" sentry-cli deploys new --release "$$release" -e production
+
+# Every substitution comes from the trigger: the message's fields, prod's
+# Spacelift stack and key, and prod's Sentry token secret.
+substitutions:
+  _KIND: ""
+  _NAME: ""
+  _REVISION: ""
+  _SPACELIFT_STACK_ID: ""
+  _SPACELIFT_API_KEY_ID: ""
+  _SENTRY_AUTH_TOKEN_SECRET: ""
+
+timeout: 10800s
+
+tags:
+  - hackbot-prod-release
+
+options:
+  substitutionOption: MUST_MATCH
+  logging: CLOUD_LOGGING_ONLY
+  env:
+    - SENTRY_ORG=mozilla
+
+availableSecrets:
+  secretManager:
+    - versionName: projects/$PROJECT_ID/secrets/${_SENTRY_AUTH_TOKEN_SECRET}/versions/latest
+      env: SENTRY_AUTH_TOKEN

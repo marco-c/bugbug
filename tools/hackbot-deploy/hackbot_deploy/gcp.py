@@ -243,16 +243,23 @@ class GoogleCloud:
         return _as_dict(build)
 
     def ongoing_builds(
-        self, project: str, location: str, trigger_id: str
+        self,
+        project: str,
+        location: str,
+        trigger_id: str | None = None,
+        tag: str | None = None,
     ) -> list[dict[str, Any]]:
-        with _calling(f"listing builds of trigger {trigger_id}"):
+        if (trigger_id is None) == (tag is None):
+            raise DeployError("list the builds of a trigger or with a tag")
+        which = f'tags="{tag}"' if tag else f'trigger_id="{trigger_id}"'
+        with _calling(f"listing builds with {which}"):
             return [
                 _as_dict(build)
                 for build in self.builds.list_builds(
                     request={
                         "parent": f"projects/{project}/locations/{location}",
                         "project_id": project,
-                        "filter": f'trigger_id="{trigger_id}" AND (status="QUEUED" OR status="WORKING")',
+                        "filter": f'{which} AND (status="QUEUED" OR status="WORKING")',
                     }
                 )
             ]

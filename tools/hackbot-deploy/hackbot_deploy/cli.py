@@ -47,6 +47,22 @@ Name = Annotated[
 ]
 EnvOption = Annotated[Env, typer.Option("--env")]
 DryRun = Annotated[bool, typer.Option("--dry-run")]
+RecordOnly = Annotated[
+    bool,
+    typer.Option(
+        help="Only write the record (after the API's migrations); the Terraform apply that follows puts the images on."
+    ),
+]
+Output = Annotated[
+    Path | None,
+    typer.Option(help="Where to write what happened, as JSON (for later steps)."),
+]
+
+# What a deploy did that the environment's Terraform has to apply. Unchanged
+# included: a retry finds the record already written, and its apply is what
+# the failed build didn't finish. The apply only ever puts on what the
+# records say, so running it again is safe.
+_TO_APPLY = ("deployed", "rolled back", "unchanged")
 
 
 def _actor(cloud: GoogleCloud) -> str:
@@ -58,17 +74,35 @@ def _actor(cloud: GoogleCloud) -> str:
     github = os.environ.get("GITHUB_ACTOR", "")
     if github and not github.startswith("$("):
         return f"github:{github}"
-    if os.environ.get("BUILD_ID"):
-        return f"cloudbuild:{os.environ['BUILD_ID']}"
+    if build_id := os.environ.get("BUILD_ID"):
+        # A build that waited for approval was deployed by whoever approved it.
+        project, location = os.environ.get("PROJECT_ID"), os.environ.get("LOCATION")
+        if project and location:
+            build = cloud.get_build(project, location, build_id)
+            approver = (
+                build.get("approval", {}).get("result", {}).get("approverAccount")
+            )
+            if approver:
+                return approver
+        return f"cloudbuild:{build_id}"
     # Run by hand: whoever is signed in to Google.
     return cloud.identity() or os.environ.get("USER", "unknown")
 
 
-def _report(result: deploy.Result) -> None:
+def _report(result: deploy.Result, output: Path | None = None) -> None:
     shape = f" ({result.config_hash})" if result.config_hash else ""
     print(f"{result.name} in {result.environment}: {result.action}{shape}")
     for container, image in sorted(result.images.items()):
         print(f"  {container}: {image}")
+    if output:
+        summary = {
+            "name": result.name,
+            "environment": result.environment,
+            "action": result.action,
+            "images": result.images,
+            "version": result.record.get("version"),
+        }
+        output.write_text(json.dumps(summary, indent=2) + "\n")
 
 
 # Marks the generated `options:` list of the prod deploy workflow's name input.
@@ -233,16 +267,21 @@ def wait_turn(
     timeout: Annotated[
         int, typer.Option(help="Seconds to wait before failing.")
     ] = 3600,
+    tag: Annotated[
+        str | None,
+        typer.Option(help="Take turns with every build with this tag instead."),
+    ] = None,
 ) -> None:
-    """Wait until no older build of this build's trigger is still running."""
+    """Wait until no older build of this build's trigger (or tag) is still running."""
     deploy.wait_for_older_builds(
         GoogleCloud(),
         project,
         location,
         build_id,
+        tag=tag,
         timeout_seconds=timeout,
         on_wait=lambda older: print(
-            f"waiting for older builds of this trigger: {', '.join(older)}",
+            f"waiting for older builds: {', '.join(older)}",
             file=sys.stderr,
         ),
     )
@@ -426,6 +465,18 @@ def spacelift_apply(
         Path | None,
         typer.Option(help="The release plan; nothing is applied if it's empty."),
     ] = None,
+    result: Annotated[
+        Path | None,
+        typer.Option(
+            help="What a promote or rollback wrote with --output; nothing is applied if it was superseded."
+        ),
+    ] = None,
+    required: Annotated[
+        bool,
+        typer.Option(
+            help="Fail without a stack and key, rather than skip: after a record-only deploy, the apply is the deploy."
+        ),
+    ] = False,
     timeout: Annotated[
         int, typer.Option(help="Seconds to wait for the run before failing.")
     ] = 3600,
@@ -434,8 +485,15 @@ def spacelift_apply(
     if plan is not None and not plan.read_text().strip():
         print("Nothing was released; nothing to apply.")
         return
+    if result is not None and json.loads(result.read_text())["action"] not in _TO_APPLY:
+        print("Nothing was recorded; nothing to apply.")
+        return
     target = spacelift.target(stack, api_key_id)
     if target is None:
+        if required:
+            raise deploy.DeployError(
+                "no Spacelift stack and key: nothing would apply what was recorded"
+            )
         print("The trigger passes no Spacelift stack yet; skipping.")
         return
     spacelift.apply(target, timeout_seconds=timeout)
@@ -490,25 +548,35 @@ def deploy_(
 
 
 @app.command()
-def rollback(name: Name, env: EnvOption, dry_run: DryRun = False) -> None:
+def rollback(
+    name: Name,
+    env: EnvOption,
+    dry_run: DryRun = False,
+    record_only: RecordOnly = False,
+    output: Output = None,
+    request: Annotated[
+        str | None,
+        typer.Option(
+            help="What asked for the rollback: roll back at most once per request."
+        ),
+    ] = None,
+) -> None:
     """Roll back to the deployment before the current one.
 
     Takes no images: a rollback only steps back through the recorded history.
     """
-    kind, short = deploy.split_id(name)
-    roll_back = (
-        deploy.deploy_service if kind == deploy.SERVICES else deploy.deploy_agent
-    )
     cloud = GoogleCloud()
     _report(
-        roll_back(
+        deploy.rollback(
             cloud,
-            short,
+            name,
             deploy.ENVIRONMENTS[env],
-            rollback=True,
+            request=request or None,
             dry_run=dry_run,
+            record_only=record_only,
             actor=_actor(cloud),
-        )
+        ),
+        output,
     )
 
 
@@ -554,7 +622,15 @@ def promote(
             help="JSON from promotion: deploy only if the source still runs its images."
         ),
     ] = None,
+    revision: Annotated[
+        str | None,
+        typer.Option(
+            help="Deploy only if the source still runs what this commit released."
+        ),
+    ] = None,
     dry_run: DryRun = False,
+    record_only: RecordOnly = False,
+    output: Output = None,
 ) -> None:
     """Deploy the images one environment runs to another."""
     cloud = GoogleCloud()
@@ -566,9 +642,12 @@ def promote(
             deploy.ENVIRONMENTS[source],
             deploy.ENVIRONMENTS[target],
             expect=expected["images"] if expected else None,
+            revision=revision,
             dry_run=dry_run,
+            record_only=record_only,
             actor=_actor(cloud),
-        )
+        ),
+        output,
     )
 
 
