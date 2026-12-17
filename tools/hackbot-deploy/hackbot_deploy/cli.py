@@ -13,7 +13,14 @@ from typing import Annotated, Any
 
 import typer
 
-from hackbot_deploy import build_tokens, deploy, manifest, release, spacelift
+from hackbot_deploy import (
+    build_tokens,
+    deploy,
+    manifest,
+    promotion_request,
+    release,
+    spacelift,
+)
 from hackbot_deploy.gcp import GoogleCloud
 
 EXIT_WAITING_FOR_INFRA = 3
@@ -370,6 +377,41 @@ def release_(
         for line in failed:
             print(f"  {line}")
         raise typer.Exit(1)
+
+
+@app.command("request-promotions")
+def request_promotions(
+    plan: Annotated[Path, typer.Option(help="The release plan: what was released.")],
+    topic: Annotated[
+        str, typer.Option(help="Prod's promotions topic; empty: skip.")
+    ] = "",
+    revision: Annotated[
+        str, typer.Option(help="The commit the release was built from.")
+    ] = "",
+) -> None:
+    """Ask prod to promote what a stage release released (promotion_request.py)."""
+    if not topic:
+        print("The trigger passes no promotions topic; prod isn't asked to follow.")
+        return
+    names = [
+        release.Planned.parse(line).name
+        for line in plan.read_text().splitlines()
+        if line.strip()
+    ]
+    if not names:
+        print("Nothing was released; nothing to promote.")
+        return
+    import google.auth
+    from google.auth.transport.requests import AuthorizedSession
+
+    credentials, _ = google.auth.default(
+        scopes=["https://www.googleapis.com/auth/pubsub"]
+    )
+    promotion_request.request(
+        AuthorizedSession(credentials).post, topic, names, revision
+    )
+    for name in names:
+        print(f"Asked prod to promote {name} ({revision[:12]})")
 
 
 @app.command("spacelift-apply")

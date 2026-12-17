@@ -9,7 +9,8 @@
 #   dev-hackbot-ui    a push to dev/services/hackbot-ui or
 #                     dev/services/hackbot-ui/<anything>. Deploys to dev,
 #                     always.
-# Prod is a separate, approved promotion; nothing here reaches it.
+# Prod is a separate promotion: a stage release only asks prod to follow
+# (Promote), and prod's own triggers promote it.
 # services/cloudbuild.yaml is hackbot-dev's older config and goes away at
 # cutover.
 #
@@ -126,14 +127,26 @@ steps:
         sentry-cli releases finalize "$$release"
         sentry-cli deploys new --release "$$release" -e "$$environment"
 
+  # A stage release asks prod to promote what it released (prod's own
+  # triggers take it from there; webservices-infra, promotion.tf). Only stage's
+  # triggers pass the topic; empty, this does nothing.
+  - id: Promote
+    name: ghcr.io/astral-sh/uv:python3.14-bookworm-slim
+    entrypoint: bash
+    args:
+      - -c
+      - uv run --frozen --package hackbot-deploy python -m hackbot_deploy request-promotions --plan /workspace/plan.txt --topic "${_PROMOTION_TOPIC}" --revision "$COMMIT_SHA"
+
 # _ENV is set by each trigger; _PUSHER from the push event, empty when run
 # any other way. The Spacelift stack and key come from triggers that set them;
-# empty, the Apply step does nothing.
+# empty, the Apply step does nothing. Only stage's triggers pass the
+# promotions topic; empty, Promote does nothing.
 substitutions:
   _ENV: stage
   _PUSHER: ""
   _SPACELIFT_STACK_ID: ""
   _SPACELIFT_API_KEY_ID: ""
+  _PROMOTION_TOPIC: ""
 
 timeout: 5400s
 

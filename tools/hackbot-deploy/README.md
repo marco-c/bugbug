@@ -280,6 +280,21 @@ deploy prod without passing their protection. A shape change reaches prod by
 applying the infra PR's prod directory instead, which puts on the images pinned
 for it.
 
+### Prod follows stage
+
+A stage release that succeeds also asks prod to follow (`request-promotions`):
+one Pub/Sub message per agent or service it released, naming it and the
+commit it was released from, to prod's promotions topic (webservices-infra,
+`hackbot/tf/modules/resources/promotion.tf`). Prod's own Cloud Build
+triggers, running as prod's release account, promote agents at once and
+services once someone in bugbug approves the build. Each clones this
+repository at that commit, only if it's on the default branch, and runs
+`promotions`, `promote --expect` (or reports stage has moved on),
+`spacelift-apply` and, for a service, the Sentry production marker: the same
+steps as the workflow above, which stays for rollbacks until promotion has
+been seen working. Only stage's triggers pass the topic
+(`_PROMOTION_TOPIC`); without it, `request-promotions` does nothing.
+
 ## Building and releasing
 
 A release is a version bump: the `VERSION` file of an agent
