@@ -35,16 +35,23 @@ def test_handler_is_registered():
 async def test_apply_reverts_the_recorded_commit(monkeypatch):
     calls = []
 
-    async def fake_revert(self, repo_name, commit):
-        calls.append((repo_name, commit))
+    async def fake_revert(
+        self, repo_name, commit, *, failed_task_type=None, failed_test_path=None
+    ):
+        calls.append((repo_name, commit, failed_task_type, failed_test_path))
         return 77
 
     monkeypatch.setattr(LandoClient, "revert_commit", fake_revert)
 
-    result = await repo_handler.BackoutHandler().apply(_PARAMS, _ctx())
+    params = {
+        **_PARAMS,
+        "failed_task_type": "xpcshell",
+        "failed_test_path": "dom/test/test_a.js",
+    }
+    result = await repo_handler.BackoutHandler().apply(params, _ctx())
 
     assert result.status == "applied"
-    assert calls == [("firefox-autoland", "c" * 40)]
+    assert calls == [("firefox-autoland", "c" * 40, "xpcshell", "dom/test/test_a.js")]
     assert result.result == {
         "job_id": 77,
         "url": "https://lando.moz.tools/api/jobs/77/",
@@ -52,7 +59,7 @@ async def test_apply_reverts_the_recorded_commit(monkeypatch):
 
 
 async def test_apply_reports_a_lando_rejection(monkeypatch):
-    async def fake_revert(self, *args):
+    async def fake_revert(self, *args, **kwargs):
         raise RuntimeError("Lando returned HTTP 403: not allowed to revert commits")
 
     monkeypatch.setattr(LandoClient, "revert_commit", fake_revert)
@@ -64,7 +71,7 @@ async def test_apply_reports_a_lando_rejection(monkeypatch):
 
 
 async def test_apply_says_when_lando_is_only_temporarily_unavailable(monkeypatch):
-    async def fake_revert(self, *args):
+    async def fake_revert(self, *args, **kwargs):
         raise LandoUnavailableError("Lando returned HTTP 503", status=503)
 
     monkeypatch.setattr(LandoClient, "revert_commit", fake_revert)

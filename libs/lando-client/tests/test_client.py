@@ -181,6 +181,28 @@ async def test_revert_commit_queues_a_revert_action(monkeypatch):
     assert captured["json"] == {"actions": [{"action": "revert", "commit": "c" * 40}]}
 
 
+async def test_revert_commit_sends_the_failure(monkeypatch):
+    captured = _capture_post(monkeypatch, httpx.Response(202, json={"job_id": 99}))
+
+    await _client().revert_commit(
+        "firefox-autoland",
+        "c" * 40,
+        failed_task_type="xpcshell",
+        failed_test_path="dom/test/test_a.js",
+    )
+
+    assert captured["json"] == {
+        "actions": [
+            {
+                "action": "revert",
+                "commit": "c" * 40,
+                "failed_task_type": "xpcshell",
+                "failed_test_path": "dom/test/test_a.js",
+            }
+        ]
+    }
+
+
 async def test_revert_commit_raises_with_the_headless_error_details(monkeypatch):
     _capture_post(
         monkeypatch,
