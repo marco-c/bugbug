@@ -1,8 +1,9 @@
 """Releases: what a build releases, and deploying what it built.
 
 A release is a version bump. A build plans which deployables to release into
-its environment (``plan``), builds their images, then deploys them one after
-another (``run``); one failing doesn't stop the rest.
+its environment (``plan``), builds their images, then records them one after
+another (``run``); one failing doesn't stop the rest. The environment's
+Terraform apply, which the build runs next, is what deploys them.
 
 The plan is a text file the build config reads too, one deployable per line:
 ``name version previous-commit config-hash broker``, "-" for none.

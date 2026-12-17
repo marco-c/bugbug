@@ -142,49 +142,16 @@ needs.
 An entry mirrors the `[deploy]` table: `secret_env`, then the `runner` list,
 sorted by name so reordering the TOML doesn't churn the file. That is
 `schema_version` 2; a version 1 manifest (one `runtime` per agent, from before
-runners) is refused. A contract still ships in one change, because the apply that moves an
-environment to the new shape also puts on the images built for it (see
-[Pinned images](#pinned-images)).
+runners) is refused. An apply never changes an agent's images (Terraform takes
+them from its deployment record), so an environment keeps running its current
+image on the new shape until the next deploy: an expand fits it; for a
+contract, ship the code that stops needing what's removed first.
 
 `config_hash` is sha256 over the canonical JSON of the entry (sorted keys, no
 whitespace, UTF-8) with the agent's name added and the bookkeeping keys
-(`config_hash`, `compatible`, `images`) removed, first 16 hex characters. webservices-infra documents the same
+(`config_hash`, `compatible`) removed, first 16 hex characters. webservices-infra documents the same
 algorithm; the two must not drift. The file is written with 4-space indent and
 non-ASCII escaped, exactly as that repo's `pretty-format-json` hook wants.
-
-## Pinned images
-
-An entry can carry `images`: the digests built for that shape, by container.
-In each environment, Terraform leaves the images alone while the shape is the
-one it has applied, and the deploy pipeline owns them. When an apply moves the
-environment to a new shape (or creates the agent), it puts on the pinned images
-in the same update, so the infrastructure and the image never disagree, not
-even in prod before a promotion. Apply the PR one environment at a time (dev,
-check, then stage, then prod) to control when each moves.
-
-Pins are optional, and set by hand: a shape change without them keeps each
-environment's running image (an expand fits it; for a contract, ship the code
-that stops needing what's removed first). To move a contract and its image
-together, pin the build's images when generating the infra PR:
-
-```sh
-hackbot-deploy resolve-images bug-fix --tag <commit> \
-    --repository us-docker.pkg.dev/moz-fx-hackbot-prod/hackbot-prod --output images.json
-hackbot-deploy manifest --previous <infra main's agents.json> \
-    --pending <the open bot PR's agents.json> --images images.json --output agents.json
-```
-
-`resolve-images` pins the build's `:<commit>` tags to digests, and writes `{}`
-when the images were built for a shape the agent no longer has. `manifest`
-pins images only for an agent whose shape differs from `--previous`; it keeps
-what `--pending` pinned for the same shape, and drops them once the shape moves
-on. An unchanged shape keeps what it had: a new image for it is the deploy
-pipeline's to ship.
-
-The deploy script notices when Terraform has put the pinned images on (the Job
-runs `images` from `applied.json` but the record names something else) and
-records that as a deployment by `terraform` before doing anything else, so
-rollback and history include it.
 
 ## Deploying
 
@@ -194,6 +161,11 @@ hackbot-deploy deploy  services/hackbot-api --env dev --image …@sha256:…
 hackbot-deploy promote agents/bug-fix --from stage --to prod
 hackbot-deploy rollback services/hackbot-ui --env prod
 ```
+
+A deploy only writes the deployment record; nothing here updates Cloud Run.
+Terraform runs every Job and service on the images its record names, so the
+environment's next apply (`spacelift-apply`, which every build runs after
+writing records) is what puts them on.
 
 Everything deployable is named by its path in the repository, which also says
 what it is, so no list of names is kept anywhere: `agents/<name>` is an agent
@@ -221,34 +193,28 @@ What an agent deploy checks, in order:
    deploys always pass it). A build waits for older builds of its trigger
    (`wait-turn`), but a manual deploy can still race one, so this matters.
 5. The images given are the ones the agent needs (`agent`, plus `broker` if
-   any runner has one), every `cloud_run_job` runner's Job runs only those
-   containers, and every such Job's config-hash label agrees with
-   `applied.json` (catching an incomplete apply).
-
-An agent's images go on the Job of every `cloud_run_job` runner, each Job
-taking the images of the containers it has. A `cloud_batch` runner has nothing
-to update; the record is what deploys it, since the API starts each Batch job
-from the record's images. Deploying an agent with no `cloud_run_job` runner
-isn't supported yet.
+   any runner has one).
 
 Terraform's `applied.json` carries each agent's `runner` list, copied from
-`agents.json`, next to `applied`, `compatible` and `images`: the deploy reads
-the runners from it to know which Jobs to update.
+`agents.json`, next to `applied` and `compatible`. Terraform puts an agent's
+images on the Job of every `cloud_run_job` runner, each Job taking the images
+of the containers it has; the API starts each `cloud_batch` job from the
+record's images.
 
 A service deploy skips the gate (2, 3 and 5): its infrastructure is written by
-hand in webservices-infra and changes there first. It changes only the image,
-and fails without recording anything if the new revision never becomes ready,
-in which case Cloud Run keeps serving the old one.
+hand in webservices-infra and changes there first. It records only the image,
+by the service's one container, which has the service's name.
 
 A service in `MIGRATIONS` (`hackbot-api`) first runs its schema migrations: the
 new image goes on its migration Job (`hackbot-api-migrate<suffix>`), which runs
-`alembic upgrade head`, and the service is updated only if that execution
+`alembic upgrade head`, and the record is written only if that execution
 succeeds. A missing Job or a failed execution fails the deploy with nothing
-changed and nothing recorded. A rollback or a dry run never migrates:
-migrations are forward only (docs/hackbot/api.md).
+recorded. A rollback or a dry run never migrates: migrations are forward only
+(docs/hackbot/api.md). The old image serves until the apply that follows, so
+for that long it runs against the new schema: migrations must keep working for
+the image before them (add first, remove in a later release).
 
-Then it updates the Jobs or service, reads them back, and writes
-`deployments/<id>.json` (`deployments/agents/bug-fix.json`) with the images,
+Then it writes `deployments/<id>.json` (`deployments/agents/bug-fix.json`) with the images,
 version, commit, build time and a deployment history (and for an agent, its
 `runners`, name to runtime). The write is conditioned on the record's generation, so
 two concurrent deploys can't silently overwrite each other. A rollback steps
@@ -272,7 +238,7 @@ was released from, to prod's promotions topic (webservices-infra,
 `hackbot/tf/modules/resources/promotion.tf`). Prod's triggers run
 `infra/hackbot/promote.yaml` from the default branch, as prod's release
 account: agents at once, services once someone in bugbug approves the build.
-A promotion builds nothing. It runs `promote --revision --record-only`, which
+A promotion builds nothing. It runs `promote --revision`, which
 copies stage's record into prod's (or reports that stage has moved on, or
 that prod already runs it), running the API's migrations first. Then
 `spacelift-apply` has Spacelift apply prod, which is what puts the
@@ -283,14 +249,9 @@ stage's triggers pass the topic (`_PROMOTION_TOPIC`); without it,
 
 Rolling prod back works the same way. Someone in bugbug publishes
 `{"name": "<kind>/<name>"}` to prod's rollbacks topic; once someone approves
-it, `infra/hackbot/rollback.yaml` runs `rollback --record-only` and the
-Spacelift apply. A shape change reaches prod by applying the infra PR's prod
-directory, which puts on the images pinned for it.
-
-Record-only means the migrations run before Spacelift moves the API to the new
-image, so for the length of the apply the old image serves the new schema:
-migrations must keep working for the image before them (add first, remove in
-a later release).
+it, `infra/hackbot/rollback.yaml` runs `rollback` and the
+Spacelift apply. A shape change reaches prod with prod's next Terraform apply,
+which keeps the images prod's records name.
 
 ## Building and releasing
 
@@ -327,9 +288,10 @@ The tool makes every decision; the build configs only build images and call
 it. `release-plan` writes what to release (in dev, what the branch names;
 otherwise each agent's, or the named service's, package version against the
 environment's record, or everything on a run by hand), one `name version
-previous-commit config-hash broker` line each. `release` deploys those whose
+previous-commit config-hash broker` line each. `release` records those whose
 images built, one after another: one failing doesn't stop the others, and it
-fails at the end, naming them; a rerun only redoes those. The services' builds
+fails at the end, naming them; a rerun only redoes those. `spacelift-apply`
+then applies the environment, which deploys what was recorded. The services' builds
 also make the Sentry release `<service>@<version>` (dev builds add
 `+<commit>`), with the commits since what the environment ran before, and mark
 its deploy there.

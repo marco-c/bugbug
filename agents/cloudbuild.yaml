@@ -12,10 +12,10 @@
 # Prod is a separate promotion: a stage release only asks prod to follow
 # (Promote), and prod's own triggers promote it.
 #
-# `release-plan` decides what to release and `release` deploys it, one agent
-# after another: one failing doesn't stop the rest, and the build fails at the
-# end, naming them. `spacelift-apply` then applies the environment's Terraform
-# and waits for it.
+# `release-plan` decides what to release and `release` writes each agent's
+# deployment record, one after another: one failing doesn't stop the rest, and
+# the build fails at the end, naming them. `spacelift-apply` then applies the
+# environment's Terraform, which puts the recorded images on, and waits for it.
 #
 # Cloud Build reads every `$NAME` as a substitution, and MUST_MATCH fails the
 # build on unknown ones, so shell variables below are written `$$name`.
@@ -102,7 +102,7 @@ steps:
           done
         done < /workspace/plan.txt
 
-  - id: Deploy
+  - id: Release
     name: ghcr.io/astral-sh/uv:python3.14-bookworm-slim
     entrypoint: bash
     # Recorded as deployed_by: whoever pushed, or the build when the trigger
@@ -114,8 +114,8 @@ steps:
       - -c
       - uv run --frozen --package hackbot-deploy python -m hackbot_deploy release --env "${_ENV}" --plan /workspace/plan.txt --digests /workspace
 
-  # Apply the environment's Terraform through Spacelift, which reads the
-  # deployment records just written.
+  # Apply the environment's Terraform through Spacelift: this is what deploys,
+  # putting on the images the records just written name.
   - id: Apply
     name: ghcr.io/astral-sh/uv:python3.14-bookworm-slim
     entrypoint: bash

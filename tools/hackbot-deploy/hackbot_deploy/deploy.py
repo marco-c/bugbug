@@ -1,25 +1,21 @@
 """Ship images onto hackbot's infrastructure: agents and the API and UI.
 
 Terraform owns the infrastructure; this owns which image runs on it.
-Deploying, promoting and rolling back are all the same operation: set the
-images something runs in one environment, then record that in the
-environment's registry bucket (``deployments/<id>.json``).
-
-Terraform runs everything on the images its record names, so a deploy can
-also be record-only: write the record (after the API's migrations) and leave
-putting the images on to the Terraform apply that follows. Prod's
-promotions and rollbacks work this way; dev and stage still set the images
-themselves as well.
+Deploying, promoting and rolling back are all the same operation: record the
+images something should run in one environment, in the environment's registry
+bucket (``deployments/<id>.json``). Terraform runs everything on the images
+its record names, so the apply that follows (through Spacelift) is what puts
+them on; nothing here touches Cloud Run, except to run the API's migrations
+before its record moves.
 
 Everything deployable is named by where it lives in the repository, which also
 says what it is: ``agents/<name>`` (an agent's runners, from its ``[deploy]``
 table) or ``services/<name>`` (a Cloud Run service, with its own
 ``cloudbuild.yaml``).
 
-An agent deploy puts its images on the Cloud Run Job of every
-``cloud_run_job`` runner. A ``cloud_batch`` runner has no lasting resource to
-update: the API starts each Batch job from the images in the deployment record,
-so writing the record is what deploys it.
+Terraform puts an agent's images on the Cloud Run Job of every
+``cloud_run_job`` runner. A ``cloud_batch`` runner has no lasting resource:
+the API starts each Batch job from the images in the deployment record.
 
 The gate, for agents. Every agent image carries the ``config_hash`` of the
 shape it was built for (the ``hackbot.config_hash`` label), and every
@@ -52,7 +48,6 @@ LABEL_CONFIG_HASH = "hackbot.config_hash"
 LABEL_REVISION = "org.opencontainers.image.revision"
 LABEL_CREATED = "org.opencontainers.image.created"
 LABEL_VERSION = "org.opencontainers.image.version"
-JOB_LABEL_CONFIG_HASH = "hackbot-config-hash"
 HISTORY_LIMIT = 10
 # A registry image pinned by digest. The host is plain DNS labels: no "#",
 # "@", ":" or "?", any of which could make a URL built from it reach another
@@ -68,7 +63,7 @@ SERVICES = "services"
 
 # Services with schema migrations, and the Cloud Run Job (webservices-infra,
 # api.tf) that runs them. A deploy of one of these runs its Job with the new
-# image first, and updates the service only if that succeeded. Forward only:
+# image first, and writes the record only if that succeeded. Forward only:
 # a rollback never migrates.
 MIGRATIONS = {"hackbot-api": "hackbot-api-migrate"}
 
@@ -147,11 +142,6 @@ class Cloud(Protocol):
 
     def image_labels(self, image: str) -> dict[str, str]: ...
 
-    def image_digest(self, image: str) -> str:
-        """Pin a tagged image (host/path:tag) to the digest the tag names now."""
-
-    def get_job(self, project: str, region: str, name: str) -> dict[str, Any]: ...
-
     def set_job_images(
         self, project: str, region: str, name: str, images: dict[str, str]
     ) -> None:
@@ -159,13 +149,6 @@ class Cloud(Protocol):
 
     def run_job(self, project: str, region: str, name: str) -> None:
         """Run the Job once and wait for it; fail unless the execution succeeded."""
-
-    def get_service(self, project: str, region: str, name: str) -> dict[str, Any]: ...
-
-    def set_service_images(
-        self, project: str, region: str, name: str, images: dict[str, str]
-    ) -> None:
-        """Set container images by container name, and wait for the new revision."""
 
     def get_build(
         self, project: str, location: str, build_id: str
@@ -283,8 +266,7 @@ def _history(
     if not current:
         return []
     if current.get("images") == images:
-        # Putting the recorded images back on a resource that drifted from
-        # them isn't a new deployment.
+        # Recording the same images again isn't a new deployment.
         return current.get("history", [])
     return [_summary(current)] + current.get("history", [])
 
@@ -303,11 +285,11 @@ def _ship(
     rollback: bool,
     dry_run: bool,
     actor: str,
-    update: Callable[[], None],
+    migrate: Callable[[], None] | None = None,
     runners: dict[str, str] | None = None,
     request: str | None = None,
 ) -> Result:
-    """Build the deployment record, apply the update, and write the record."""
+    """Build the deployment record, run any migrations, and write the record."""
     record: dict[str, Any] = {
         "name": name,
         "environment": env.name,
@@ -327,7 +309,8 @@ def _ship(
     if dry_run:
         return Result(name, env.name, f"would be {action}", images, config_hash, record)
 
-    update()
+    if migrate:
+        migrate()
     cloud.write_object(
         env.registry_bucket,
         f"deployments/{name}.json",
@@ -368,37 +351,6 @@ def _image_hash(cloud: Cloud, images: dict[str, str]) -> tuple[str, dict[str, st
     return next(iter(hashes.values())), labels["agent"]  # type: ignore[return-value]
 
 
-def _job_runners(
-    env: Environment, agent: str, runners: list[dict[str, Any]]
-) -> dict[str, dict[str, Any]]:
-    """The Cloud Run Jobs an agent deploy updates, by name, its default runner's first."""
-    jobs = sorted(
-        (r for r in runners if r["runtime"] == "cloud_run_job"),
-        key=lambda r: (r["name"] != DEFAULT_RUNNER, r["name"]),
-    )
-    if not jobs:
-        raise DeployError(
-            f"{agent} has no cloud_run_job runner; deploying an agent without one isn't supported yet"
-        )
-    return {env.job_name(agent, r["name"]): r for r in jobs}
-
-
-def _check_job_containers(
-    job_name: str, runner: dict[str, Any], running: set[str]
-) -> None:
-    """Refuse a Job whose containers aren't what its runner declares."""
-    declared = {"agent", "broker"} if "broker" in runner else {"agent"}
-    if running != declared:
-        raise DeployError(
-            f"{job_name} runs containers {sorted(running)}, but its {runner['name']!r} runner "
-            f"declares {sorted(declared)}; a Terraform apply looks incomplete"
-        )
-
-
-def _job_images(job: dict[str, Any]) -> dict[str, str]:
-    return {c["name"]: c["image"] for c in job["template"]["template"]["containers"]}
-
-
 def _required_containers(applied: dict[str, Any]) -> set[str]:
     """The images a deploy must be given: one build serves every runner.
 
@@ -406,71 +358,6 @@ def _required_containers(applied: dict[str, Any]) -> set[str]:
     """
     has_broker = any("broker" in r for r in applied["runner"])
     return {"agent", "broker"} if has_broker else {"agent"}
-
-
-def _runs(jobs: dict[str, dict[str, str]], images: dict[str, str]) -> bool:
-    """Whether every Job runs ``images``, each for the containers it has."""
-    return all(
-        running == {c: images.get(c) for c in running} for running in jobs.values()
-    )
-
-
-def _adopt_terraform_deploy(
-    cloud: Cloud,
-    env: Environment,
-    key: str,
-    applied: dict[str, Any],
-    jobs: dict[str, dict[str, str]],
-    current: dict[str, Any] | None,
-    generation: int,
-    *,
-    dry_run: bool,
-) -> tuple[dict[str, Any] | None, int]:
-    """Record images Terraform put on, if it did, as the current deployment.
-
-    An apply that moves an agent to a new shape also puts on the images pinned
-    for it (``images`` in applied.json), without touching the record. Left
-    alone, the record would name the old images, and a rollback would step
-    back past them. Each Job runs only the pinned images for its containers.
-
-    Only a record from before that shape is behind. Once a deployment of the
-    shape is recorded, the pins are history: a Job can't tell them apart from
-    a later deploy that changed only images no Job runs (a broker only on
-    Batch), and adopting them again would put the old ones back in the record.
-    """
-    pinned = applied.get("images")
-    if (
-        not pinned
-        or not _runs(jobs, pinned)
-        or (current and current.get("images") == pinned)
-        or (current and current.get("config_hash") == applied["applied"])
-    ):
-        return current, generation
-    runners = applied["runner"]
-    labels = cloud.image_labels(pinned["agent"])
-    record = {
-        "name": key,
-        "environment": env.name,
-        "runtime": _default_runtime(runners),
-        "runners": {r["name"]: r["runtime"] for r in runners},
-        "images": pinned,
-        "config_hash": applied["applied"],
-        "version": labels.get(LABEL_VERSION),
-        "revision": labels.get(LABEL_REVISION),
-        "created": labels.get(LABEL_CREATED),
-        "deployed_at": _now(),
-        "deployed_by": "terraform",
-        "history": _history(current, pinned, rollback=False)[:HISTORY_LIMIT],
-    }
-    if dry_run:
-        return record, generation
-    cloud.write_object(
-        env.registry_bucket,
-        f"deployments/{key}.json",
-        (json.dumps(record, indent=2) + "\n").encode(),
-        if_generation_match=generation,
-    )
-    return _read_record(cloud, env, key)
 
 
 def _default_runtime(runners: list[dict[str, Any]]) -> str:
@@ -486,19 +373,14 @@ def deploy_agent(
     rollback: bool = False,
     force: bool = False,
     dry_run: bool = False,
-    record_only: bool = False,
     request: str | None = None,
     actor: str = "unknown",
 ) -> Result:
-    """Put ``images`` on ``agent`` in ``env``, or roll back to the last deployment.
+    """Record ``images`` for ``agent`` in ``env``, or roll back to the last deployment.
 
     ``images`` maps container name to image digest: ``agent``, plus ``broker``
-    for agents with a broker on any runner. They go on the Job of every
-    ``cloud_run_job`` runner, and into the record, which is where the API
-    takes a ``cloud_batch`` runner's images from. With ``rollback``, leave
-    ``images`` out to go back to the deployment before the current one. With
-    ``record_only``, only the record is written, and the Jobs are left to the
-    Terraform apply that follows.
+    for agents with a broker on any runner. With ``rollback``, leave
+    ``images`` out to go back to the deployment before the current one.
     """
     if rollback and images is not None:
         raise DeployError(_ROLLBACK_WITH_IMAGES)
@@ -506,21 +388,6 @@ def deploy_agent(
     current, generation = _read_record(cloud, env, key)
     applied = _applied(cloud, env, agent)
     runners = applied["runner"]
-
-    jobs: dict[str, dict[str, str]] = {}
-    for job_name, runner in _job_runners(env, agent, runners).items():
-        job = cloud.get_job(env.project_id, REGION, job_name)
-        job_hash = job.get("labels", {}).get(JOB_LABEL_CONFIG_HASH)
-        if job_hash != applied["applied"]:
-            raise DeployError(
-                f"{job_name} is labelled {job_hash or 'with no config hash'} but applied.json says {applied['applied']}; "
-                "a Terraform apply looks incomplete"
-            )
-        jobs[job_name] = _job_images(job)
-        _check_job_containers(job_name, runner, set(jobs[job_name]))
-    current, generation = _adopt_terraform_deploy(
-        cloud, env, key, applied, jobs, current, generation, dry_run=dry_run
-    )
 
     if rollback:
         images = _rollback_target(current, key, env)
@@ -548,30 +415,11 @@ def deploy_agent(
         raise DeployError(
             f"{agent} runs containers {sorted(required)}, but images were given for {sorted(images)}"
         )
-    # Compared with what the Jobs run, not just the record: Terraform can
-    # recreate a Job on its placeholder image, and a redeploy must repair that.
-    # Record-only, the apply that follows does that.
-    if (
-        current
-        and current.get("images") == images
-        and (record_only or _runs(jobs, images))
-    ):
+    if current and current.get("images") == images:
         return Result(key, env.name, "unchanged", images, image_hash, current)
     _refuse_stale(
         current, labels.get(LABEL_CREATED), agent, env, rollback=rollback, force=force
     )
-
-    def update() -> None:
-        if record_only:
-            return
-        for job_name, running in jobs.items():
-            wanted = {c: images[c] for c in running}
-            cloud.set_job_images(env.project_id, REGION, job_name, wanted)
-            after = _job_images(cloud.get_job(env.project_id, REGION, job_name))
-            if after != wanted:
-                raise DeployError(
-                    f"{job_name} reports {after} after the update, not {wanted}"
-                )
 
     return _ship(
         cloud,
@@ -587,7 +435,6 @@ def deploy_agent(
         rollback=rollback,
         dry_run=dry_run,
         actor=actor,
-        update=update,
         request=request,
     )
 
@@ -604,80 +451,46 @@ def deploy_service(
     rollback: bool = False,
     force: bool = False,
     dry_run: bool = False,
-    record_only: bool = False,
     request: str | None = None,
     actor: str = "unknown",
 ) -> Result:
-    """Put ``image`` on ``service`` in ``env``, or roll back to the last deployment.
+    """Record ``image`` for ``service`` in ``env``, or roll back to the last deployment.
 
     Only the image changes; everything else about the service is Terraform's.
-    A service in MIGRATIONS first runs its migrations with the new image; then
-    a new revision is rolled out, and if it never becomes ready Cloud Run keeps
-    serving the old one. With ``record_only``, the migrations still run, but
-    the service is left to the Terraform apply that follows: the migrations
-    must leave the schema working for the image still serving until then.
+    The record names it by the service's one container, which has the
+    service's name. A service in MIGRATIONS first runs its migrations with
+    the new image; the old image serves until the apply that follows, so the
+    migrations must leave the schema working for it.
     """
     if rollback and image is not None:
         raise DeployError(_ROLLBACK_WITH_IMAGES)
     key = f"{SERVICES}/{service}"
     current, generation = _read_record(cloud, env, key)
 
-    name = env.service_name(service)
-    running = {
-        c["name"]: c["image"]
-        for c in cloud.get_service(env.project_id, REGION, name)["template"][
-            "containers"
-        ]
-    }
-    containers = list(running)
-    if len(containers) != 1:
-        raise DeployError(
-            f"{name} runs {len(containers)} containers; the deploy script handles one"
-        )
-
     if rollback:
         images = _rollback_target(current, key, env)
     elif image:
-        images = {containers[0]: image}
+        images = {service: image}
     else:
         raise DeployError("an image is required")
     for ref in images.values():
         split_image(ref)
-    if set(images) != set(containers):
+    if set(images) != {service}:
         raise DeployError(
-            f"{name} runs container {containers[0]}, but images were given for {sorted(images)}"
+            f"{service} runs container {service}, but images were given for {sorted(images)}"
         )
 
-    labels = cloud.image_labels(images[containers[0]])
-    if (
-        current
-        and current.get("images") == images
-        and (record_only or images == running)
-    ):
+    labels = cloud.image_labels(images[service])
+    if current and current.get("images") == images:
         return Result(key, env.name, "unchanged", images, None, current)
     _refuse_stale(
         current, labels.get(LABEL_CREATED), service, env, rollback=rollback, force=force
     )
 
-    def update() -> None:
-        if service in MIGRATIONS and not rollback:
-            migrate = env.migration_job_name(service)
-            cloud.set_job_images(env.project_id, REGION, migrate, images)
-            cloud.run_job(env.project_id, REGION, migrate)
-        if record_only:
-            return
-        cloud.set_service_images(env.project_id, REGION, name, images)
-        after = cloud.get_service(env.project_id, REGION, name)
-        running = {c["name"]: c["image"] for c in after["template"]["containers"]}
-        if running != images:
-            raise DeployError(
-                f"{name} reports {running} after the update, not {images}"
-            )
-        if after.get("latestReadyRevision") != after.get("latestCreatedRevision"):
-            raise DeployError(
-                f"the new revision of {name} ({after.get('latestCreatedRevision')}) isn't ready; "
-                f"Cloud Run keeps serving {after.get('latestReadyRevision')}"
-            )
+    def migrate() -> None:
+        migration = env.migration_job_name(service)
+        cloud.set_job_images(env.project_id, REGION, migration, images)
+        cloud.run_job(env.project_id, REGION, migration)
 
     return _ship(
         cloud,
@@ -692,7 +505,7 @@ def deploy_service(
         rollback=rollback,
         dry_run=dry_run,
         actor=actor,
-        update=update,
+        migrate=migrate if service in MIGRATIONS and not rollback else None,
         request=request,
     )
 
@@ -740,9 +553,9 @@ def rollback(
     """Roll ``deployable`` in ``env`` back to the deployment before the current one.
 
     With ``request``, at most once per request: a rollback whose request the
-    record already names is done, and reports itself unchanged. Record-only,
-    the history moves before the apply that follows, so retrying a build
-    whose apply failed must not roll back a second time.
+    record already names is done, and reports itself unchanged. The history
+    moves before the apply that follows, so retrying a build whose apply
+    failed must not roll back a second time.
     """
     kind, name = split_id(deployable)
     if request:
@@ -808,30 +621,6 @@ def wait_for_older_builds(
             )
         on_wait(older)
         sleep(poll_seconds)
-
-
-def built_images(
-    cloud: Cloud,
-    repository: str,
-    agent: str,
-    tag: str,
-    config_hash: str,
-    has_broker: bool,
-) -> dict[str, str] | None:
-    """Return the digests of the images a build pushed for ``agent`` as ``tag``.
-
-    None when they were built for another shape: the agent's shape has changed
-    since that commit, and the build of the newer commit pins its own images.
-    """
-    containers = ["agent", "broker"] if has_broker else ["agent"]
-    images = {
-        container: cloud.image_digest(f"{repository}/{agent}-{container}:{tag}")
-        for container in containers
-    }
-    for image in images.values():
-        if cloud.image_labels(image).get(LABEL_CONFIG_HASH) != config_hash:
-            return None
-    return images
 
 
 def older_builds(

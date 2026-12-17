@@ -14,12 +14,12 @@
 # services/cloudbuild.yaml is hackbot-dev's older config and goes away at
 # cutover.
 #
-# `release-plan` decides whether to release, `release` deploys it and
-# `spacelift-apply` applies the environment's Terraform, waiting for it. The
-# Sentry release is hackbot-ui@<version> (dev builds add +<commit>), with the
-# commits since what the environment ran before, and a deploy in its
-# environment; prod's deploy is marked by its promotion
-# (infra/hackbot/promote.yaml).
+# `release-plan` decides whether to release, `release` writes its deployment
+# record and `spacelift-apply` applies the environment's Terraform, which puts
+# the recorded image on, waiting for it. The Sentry release is
+# hackbot-ui@<version> (dev builds add +<commit>), with the commits since what
+# the environment ran before, and a deploy in its environment; prod's deploy
+# is marked by its promotion (infra/hackbot/promote.yaml).
 #
 # The Console bakes its Sentry DSN and release into the bundle at build time
 # (_SENTRY_DSN) and uploads its source maps then, which needs the Sentry token
@@ -82,7 +82,7 @@ steps:
 
   # Services have no shape gate: their infrastructure is written by hand in
   # webservices-infra and changes there first.
-  - id: Deploy
+  - id: Release
     name: ghcr.io/astral-sh/uv:python3.14-bookworm-slim
     entrypoint: bash
     # Recorded as deployed_by: whoever pushed, or the build when the trigger
@@ -94,8 +94,8 @@ steps:
       - -c
       - uv run --frozen --package hackbot-deploy python -m hackbot_deploy release --env "${_ENV}" --plan /workspace/plan.txt --digests /workspace
 
-  # Apply the environment's Terraform through Spacelift, which reads the
-  # deployment records just written.
+  # Apply the environment's Terraform through Spacelift: this is what deploys,
+  # putting on the images the records just written name.
   - id: Apply
     name: ghcr.io/astral-sh/uv:python3.14-bookworm-slim
     entrypoint: bash

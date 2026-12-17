@@ -9,9 +9,8 @@
 # branch, as prod's release account, once someone in bugbug approves the
 # build. Rolling back twice goes back two deployments.
 #
-# Like a promotion it's record-only: it writes prod's record from the one
-# before (a rollback never migrates), and Spacelift's apply puts the images
-# back.
+# Like a promotion, it only writes prod's record, from the one before (a
+# rollback never migrates), and Spacelift's apply puts the images back.
 #
 # Cloud Build reads every `$NAME` as a substitution, and MUST_MATCH fails the
 # build on unknown ones, so shell variables below are written `$$name`.
@@ -44,7 +43,7 @@ steps:
       - LOCATION=$LOCATION
     args:
       - -c
-      - uv run --frozen --package hackbot-deploy python -m hackbot_deploy rollback "$$NAME" --env prod --record-only --request "$$REQUEST" --output /workspace/rollback.json
+      - uv run --frozen --package hackbot-deploy python -m hackbot_deploy rollback "$$NAME" --env prod --request "$$REQUEST" --output /workspace/rollback.json
 
   # The record is written; the apply is what rolls back, so it's required,
   # and runs after "unchanged" too (a retry).

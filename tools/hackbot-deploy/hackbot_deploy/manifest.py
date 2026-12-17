@@ -4,16 +4,13 @@
 create agent infrastructure. An entry mirrors the ``[deploy]`` table: the
 agent-wide ``secret_env`` and the ``runner`` list (sorted by name), so the
 Terraform can later read ``hackbot.toml`` itself with the same code. Each
-entry carries three bookkeeping keys besides the shape itself:
+entry carries two bookkeeping keys besides the shape itself:
 
 - ``config_hash`` identifies the shape. Cloud Build bakes it into the agent's
   image as a label, and the deploy script only puts an image onto
   infrastructure whose applied hash matches.
 - ``compatible`` lists the shapes the current infrastructure can still run.
   A rollback is allowed onto any image whose hash is in it.
-- ``images``, when present, are the image digests built for this shape, by
-  container. Terraform puts them on an environment in the same apply that
-  moves it to this shape, so infrastructure and image change together.
 
 An agent without a ``[deploy]`` table isn't deployed yet and is left out.
 """
@@ -28,7 +25,7 @@ from typing import Any
 
 from pydantic import ValidationError
 
-from hackbot_deploy.deploy import ENVIRONMENTS, split_image
+from hackbot_deploy.deploy import ENVIRONMENTS
 from hackbot_deploy.schema import NAME_PATTERN, DeployConfig
 
 # A Cloud Run Job name is a DNS label, so at most 63 characters (tested: Cloud
@@ -45,7 +42,7 @@ GENERATOR = "hackbot-deploy"
 # contract resets the list. Older shapes fall off the front.
 MAX_COMPATIBLE = 20
 
-_BOOKKEEPING = ("config_hash", "compatible", "images")
+_BOOKKEEPING = ("config_hash", "compatible")
 
 
 class ManifestError(Exception):
@@ -205,44 +202,17 @@ def required_containers(entry: dict[str, Any]) -> set[str]:
     return {"agent", "broker"} if has_broker else {"agent"}
 
 
-def _check_images(name: str, entry: dict[str, Any], images: dict[str, str]) -> None:
-    containers = required_containers(entry)
-    if set(images) != containers:
-        raise ManifestError(
-            f"{name} runs containers {sorted(containers)}, but images were given for {sorted(images)}"
-        )
-    for image in images.values():
-        split_image(image)
-
-
 def build_manifest(
     configs: dict[str, DeployConfig],
     previous: dict[str, Any] | None = None,
-    *,
-    pending: dict[str, Any] | None = None,
-    images: dict[str, dict[str, str]] | None = None,
 ) -> tuple[dict[str, Any], dict[str, Change]]:
     """Build ``agents.json`` and say what changed for each agent.
 
     ``previous`` is the manifest currently in webservices-infra. It is needed
     to carry each agent's ``compatible`` list forward; without it every agent
     starts fresh, which is only right the first time.
-
-    ``images`` are digests just built, by agent and container, and ``pending``
-    is the manifest of the open bot PR, if there is one. An agent whose shape
-    differs from ``previous`` takes its images from ``images``, or else keeps
-    the ones ``pending`` already pinned for that same shape. An agent whose
-    shape hasn't changed keeps what ``previous`` has: a new image for an
-    unchanged shape is the deploy pipeline's to ship, not Terraform's.
     """
     previous_agents = _agents_of(previous, "previous")
-    pending_agents = _agents_of(pending, "pending")
-    images = images or {}
-    unknown = images.keys() - configs.keys()
-    if unknown:
-        raise ManifestError(
-            f"images were given for {', '.join(sorted(unknown))}, which has no [deploy] table"
-        )
 
     agents: dict[str, Any] = {}
     changes: dict[str, Change] = {}
@@ -263,20 +233,7 @@ def build_manifest(
             else:
                 compatible = [digest]
 
-        if change is Change.UNCHANGED:
-            pinned = before.get("images")
-        elif name in images:
-            pinned = images[name]
-        else:
-            waiting = pending_agents.get(name, {})
-            pinned = (
-                waiting.get("images") if waiting.get("config_hash") == digest else None
-            )
-
         agents[name] = {**entry, "config_hash": digest, "compatible": compatible}
-        if pinned:
-            _check_images(name, entry, pinned)
-            agents[name]["images"] = dict(sorted(pinned.items()))
         changes[name] = change
 
     for name in previous_agents.keys() - configs.keys():
@@ -295,6 +252,6 @@ def dumps(manifest: dict[str, Any]) -> str:
     """Serialise a manifest exactly as webservices-infra's pretty-format-json hook would.
 
     4-space indent, key order kept, non-ASCII escaped. Anything else and the
-    hook rewrites the file on every bot PR.
+    hook rewrites the file on every copy.
     """
     return json.dumps(manifest, indent=4) + "\n"

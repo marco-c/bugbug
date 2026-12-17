@@ -7,7 +7,6 @@ logic as the dicts the REST API would return, so it and its test fake don't
 depend on the client types.
 """
 
-import re
 from collections.abc import Iterator
 from contextlib import contextmanager
 from typing import Any
@@ -27,7 +26,6 @@ from hackbot_deploy.deploy import DeployError, StoredObject, split_image
 # credentials. So they only go to Artifact Registry hosts, in any region.
 _REGISTRY_HOST_SUFFIX = "-docker.pkg.dev"
 _TOKENINFO = "https://oauth2.googleapis.com/tokeninfo"
-_TAG = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}")
 _MANIFEST_TYPES = ", ".join(
     [
         "application/vnd.oci.image.index.v1+json",
@@ -66,7 +64,6 @@ class GoogleCloud:
         # None stops the client failing when the credentials don't carry one.
         self.storage = storage.Client(project=project, credentials=credentials)
         self.jobs = run_v2.JobsClient(credentials=credentials)
-        self.services = run_v2.ServicesClient(credentials=credentials)
         self.builds = cloudbuild_v1.CloudBuildClient(credentials=credentials)
         self.registry = AuthorizedSession(credentials)
         self.credentials = credentials
@@ -125,24 +122,6 @@ class GoogleCloud:
             )
         return response.json()
 
-    def image_digest(self, image: str) -> str:
-        reference, _, tag = image.rpartition(":")
-        # Checked the same way a digest reference is, before any request.
-        try:
-            host, path, _ = split_image(f"{reference}@sha256:{'0' * 64}")
-        except DeployError:
-            host = path = ""
-        if not host.endswith(_REGISTRY_HOST_SUFFIX) or not _TAG.fullmatch(tag):
-            raise DeployError(f"{image}: not an Artifact Registry image tag")
-        response = self.registry.head(
-            f"https://{host}/v2/{path}/manifests/{tag}",
-            headers={"Accept": _MANIFEST_TYPES},
-        )
-        digest = response.headers.get("Docker-Content-Digest")
-        if response.status_code >= 400 or not digest:
-            raise DeployError(f"{image}: HTTP {response.status_code}, no digest")
-        return f"{reference}@{digest}"
-
     def image_labels(self, image: str) -> dict[str, str]:
         # split_image allows only DNS-label characters in the host, so a host
         # with this suffix can only be under pkg.dev.
@@ -180,12 +159,6 @@ class GoogleCloud:
 
     # --- Cloud Run ---
 
-    def get_job(self, project: str, region: str, name: str) -> dict[str, Any]:
-        with _calling(f"reading Cloud Run Job {name}"):
-            return _as_dict(
-                self.jobs.get_job(name=self.jobs.job_path(project, region, name))
-            )
-
     def set_job_images(
         self, project: str, region: str, name: str, images: dict[str, str]
     ) -> None:
@@ -206,27 +179,6 @@ class GoogleCloud:
         if execution.failed_count or not execution.succeeded_count:
             raise DeployError(
                 f"{name}: execution {execution.name.rsplit('/', 1)[-1]} failed; see its logs"
-            )
-
-    def get_service(self, project: str, region: str, name: str) -> dict[str, Any]:
-        with _calling(f"reading Cloud Run service {name}"):
-            return _as_dict(
-                self.services.get_service(
-                    name=self.services.service_path(project, region, name)
-                )
-            )
-
-    def set_service_images(
-        self, project: str, region: str, name: str, images: dict[str, str]
-    ) -> None:
-        with _calling(f"updating Cloud Run service {name}"):
-            service = self.services.get_service(
-                name=self.services.service_path(project, region, name)
-            )
-            for container in service.template.containers:
-                container.image = images[container.name]
-            self.services.update_service(service=service).result(
-                timeout=self.timeout_seconds
             )
 
     # --- Cloud Build ---

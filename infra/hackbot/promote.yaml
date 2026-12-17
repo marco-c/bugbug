@@ -8,8 +8,8 @@
 #   prod-promote-agents    at once.
 #   prod-promote-services  once someone in bugbug approves the build.
 #
-# Each build copies stage's deployment record into prod's (record-only: the
-# API's migrations run first, but nothing else is touched), then has
+# Each build copies stage's deployment record into prod's (the API's
+# migrations run first, but nothing else is touched), then has
 # Spacelift apply prod, which puts the images on, and waits for it. A
 # service's Sentry release (<service>@<version>, made by the stage build) is
 # then marked deployed to production.
@@ -59,7 +59,7 @@ steps:
           *) echo "$$NAME isn't one of the $$KIND this trigger promotes" >&2; exit 1 ;;
         esac
         uv run --frozen --package hackbot-deploy python -m hackbot_deploy promote "$$NAME" \
-          --from stage --to prod --revision "$$REVISION" --record-only --output /workspace/promotion.json
+          --from stage --to prod --revision "$$REVISION" --output /workspace/promotion.json
         python3 - <<'EOF'
         import json
 
