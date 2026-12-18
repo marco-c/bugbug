@@ -162,6 +162,7 @@ def test_list_runs_ignores_blank_requested_by(client, db, raw):
         (Source.ui, None, "Hackbot UI"),
         (Source.phabricator, None, "Phabricator"),
         (Source.bugbot, None, "BugBot"),
+        (Source.mcp, "jdoe", "Hackbot MCP by jdoe"),
         (None, None, "-"),
     ],
 )

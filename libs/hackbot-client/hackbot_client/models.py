@@ -27,6 +27,7 @@ class Source(str, Enum):
     github = "github"
     slack = "slack"
     bugbot = "bugbot"
+    mcp = "mcp"
 
 
 class IdentityProvider(str, Enum):

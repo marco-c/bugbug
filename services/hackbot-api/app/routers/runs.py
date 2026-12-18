@@ -377,6 +377,7 @@ _SOURCE_LABELS = {
     Source.github: "GitHub",
     Source.slack: "Slack",
     Source.bugbot: "BugBot",
+    Source.mcp: "Hackbot MCP",
 }
 
 
