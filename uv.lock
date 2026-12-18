@@ -767,7 +767,7 @@ requires-dist = [
     { name = "whatthepatch", specifier = "~=1.0.7" },
     { name = "xgboost", specifier = ">=3.2,<3.5" },
 ]
-provides-extras = ["nlp", "nn", "nn", "perf-simulation"]
+provides-extras = ["nlp", "nn", "perf-simulation"]
 
 [package.metadata.requires-dev]
 spawn-pipeline = [
@@ -881,6 +881,19 @@ requires-dist = [
     { name = "httpx", specifier = ">=0.26.0" },
     { name = "pydantic-settings", specifier = ">=2.1.0" },
     { name = "tenacity", specifier = ">=9.1.0" },
+]
+
+[[package]]
+name = "cachecontrol"
+version = "0.15.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "msgpack" },
+    { name = "requests" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/f6/03/825d9b1cb14c5ca1ce4dec89fbb87ef87bdd5d45eb5bd96a463aa1ead457/cachecontrol-0.15.0.tar.gz", hash = "sha256:52157b539eb64d85c8c793660e86cf05cf95fad7b98c8ef6846e4a0ddffdb193", size = 31535, upload-time = "2026-11-16T20:48:41.99Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/8d/4b/fb590767eef526df867d79f1ebfaf737ce85365a752fa1f4cc428497da7d/cachecontrol-0.15.0-py3-none-any.whl", hash = "sha256:10b7ab4387355ad9361d5b89bc0f6758e48099017be173241c4e0f20d9e1dad2", size = 22333, upload-time = "2026-11-16T20:48:40.674Z" },
 ]
 
 [[package]]
@@ -2688,11 +2701,11 @@ provides-extras = ["dev"]
 name = "hackbot-agent-perf-fix-scout"
 source = { editable = "agents/perf-fix-scout" }
 dependencies = [
-    { name = "moz-agent-tools", extra = ["bugzilla", "searchfox"] },
     { name = "bugzilla-client" },
     { name = "claude-agent-sdk" },
     { name = "hackbot-runtime", extra = ["claude-sdk"] },
     { name = "mcp" },
+    { name = "moz-agent-tools", extra = ["bugzilla", "searchfox"] },
     { name = "starlette" },
     { name = "uvicorn" },
 ]
@@ -2705,11 +2718,11 @@ dev = [
 
 [package.metadata]
 requires-dist = [
-    { name = "moz-agent-tools", extras = ["bugzilla", "searchfox"], editable = "libs/agent-tools" },
     { name = "bugzilla-client", editable = "libs/bugzilla-client" },
     { name = "claude-agent-sdk", specifier = ">=0.2.165" },
     { name = "hackbot-runtime", extras = ["claude-sdk"], editable = "libs/hackbot-runtime" },
     { name = "mcp", specifier = ">=1.0.0" },
+    { name = "moz-agent-tools", extras = ["bugzilla", "searchfox"], editable = "libs/agent-tools" },
     { name = "pytest", marker = "extra == 'dev'", specifier = ">=8.0.0" },
     { name = "pytest-asyncio", marker = "extra == 'dev'", specifier = ">=0.23.0" },
     { name = "starlette", specifier = ">=0.36.0" },
@@ -2860,6 +2873,7 @@ dependencies = [
     { name = "async-lru" },
     { name = "asyncpg" },
     { name = "bugzilla-client" },
+    { name = "cachecontrol" },
     { name = "cachetools" },
     { name = "cloud-sql-python-connector", extra = ["asyncpg"] },
     { name = "cryptography" },
@@ -2903,6 +2917,7 @@ requires-dist = [
     { name = "async-lru", specifier = ">=2.0.0" },
     { name = "asyncpg", specifier = ">=0.29.0" },
     { name = "bugzilla-client", editable = "libs/bugzilla-client" },
+    { name = "cachecontrol", specifier = ">=0.14.0" },
     { name = "cachetools", specifier = ">=5.3.0" },
     { name = "cloud-sql-python-connector", extras = ["asyncpg"], specifier = ">=1.5.0" },
     { name = "cryptography", specifier = ">=42.0.0" },

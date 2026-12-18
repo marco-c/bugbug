@@ -2,6 +2,8 @@ import hashlib
 import hmac
 import logging
 
+import cachecontrol
+import requests
 from fastapi import Header, HTTPException, Request, status
 from google.auth import exceptions as google_auth_exceptions
 from google.auth.transport import requests as google_requests
@@ -10,6 +12,12 @@ from google.oauth2 import id_token
 from app.config import settings
 
 log = logging.getLogger(__name__)
+
+# Caches Google's OIDC certs for their Cache-Control max-age, so token
+# verification doesn't fetch them from Google on every request.
+_google_certs_request = google_requests.Request(
+    session=cachecontrol.CacheControl(requests.Session())
+)
 
 
 def verify_phabricator_signature(raw_body: bytes, signature: str | None) -> bool:
@@ -129,7 +137,7 @@ def require_api_key(
     try:
         claims = id_token.verify_oauth2_token(
             authorization.removeprefix("Bearer "),
-            google_requests.Request(),
+            _google_certs_request,
             audience=settings.hackbot_api_url,
         )
     except ValueError, google_auth_exceptions.GoogleAuthError:
@@ -170,9 +178,9 @@ def require_push_auth(authorization: str | None = Header(default=None)) -> None:
     token = authorization.removeprefix("Bearer ")
     try:
         claims = id_token.verify_oauth2_token(
-            token, google_requests.Request(), audience=settings.push_auth_audience
+            token, _google_certs_request, audience=settings.push_auth_audience
         )
-    except ValueError:
+    except ValueError, google_auth_exceptions.GoogleAuthError:
         log.warning("Rejected push request with invalid OIDC token")
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid token"
