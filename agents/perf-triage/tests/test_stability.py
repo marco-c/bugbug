@@ -4,6 +4,7 @@ from hackbot_agents.perf_triage.triage.stability import (
     args_from_selections,
     check_stability,
     emittable_keywords,
+    reproducing_would_change_rating,
 )
 from perf_triage_calculator.perf_triage import calculate_impact
 
@@ -154,3 +155,42 @@ def test_pages_affected_is_not_always_varied():
     s = check_stability(sel, [])
     assert s.confident
     assert "pages-affected" not in s.flipping
+
+
+# Real selections: bug 2083441 (low; a successful repro makes it medium) and bug
+# 2102168 (low whichever way a repro goes).
+BUG_2083441 = {
+    "platforms": ["platform-android"],
+    "browser": ["browser-major"],
+    "site": ["site-minor"],
+    "configuration": ["scenario-rare"],
+    "pageload": ["pageload-none"],
+    "pages": ["pages-unclear"],
+    "resource": ["resource-none"],
+    "reproducible": ["reproducible-not-attempted"],
+    "additional": [],
+}
+BUG_2102168 = {
+    "platforms": ["platform-windows"],
+    "browser": ["browser-minor"],
+    "site": ["site-noticeable"],
+    "configuration": ["scenario-general"],
+    "pageload": ["pageload-none"],
+    "pages": ["pages-rare"],
+    "resource": ["resource-none"],
+    "reproducible": ["reproducible-not-attempted"],
+    "additional": ["animation"],
+}
+
+
+def test_a_reproduction_that_would_move_the_band_is_flagged():
+    assert reproducing_would_change_rating(BUG_2083441)
+
+
+def test_a_reproduction_that_would_not_move_the_band_is_not():
+    assert not reproducing_would_change_rating(BUG_2102168)
+
+
+def test_an_already_reproduced_bug_is_not_asked():
+    reproduced = {**BUG_2083441, "reproducible": ["reproducible-reproduced"]}
+    assert not reproducing_would_change_rating(reproduced)

@@ -11,21 +11,40 @@ from collections.abc import Awaitable, Callable
 
 from claude_agent_sdk import McpServerConfig
 from hackbot_agents.perf_triage.triage import TriageResult
-from hackbot_agents.perf_triage.triage.stability import check_stability
+from hackbot_agents.perf_triage.triage.stability import (
+    check_stability,
+    reproducing_would_change_rating,
+)
 from hackbot_runtime import HackbotAgentResult
 from hackbot_runtime.actions import ActionsRecorder, bugzilla
 
 from . import notify, preflight
 from .comment import render_comment
 from .hooks import (
+    REPRO_TAG,
     REVIEW_FLAGS,
     add_comment_hook,
     feedback_tags_hook,
     update_bug_hook,
+    with_repro_tag,
 )
 from .preflight import WriteMode
 
 TriageFn = Callable[[list[str]], Awaitable[TriageResult]]
+
+
+def repro_ready(result: TriageResult) -> bool:
+    """Whether a reproduction attempt is worth it.
+
+    A high rating, a profile or a memory report to work from, or a rating that
+    a reproduction attempt would change.
+    """
+    return (
+        result.impact == "high"
+        or bool(result.profile and result.profile.analysed)
+        or result.memory_report is not None
+        or reproducing_would_change_rating(result.selections)
+    )
 
 
 class PerfTriageFindings(HackbotAgentResult):
@@ -72,6 +91,7 @@ async def run_perf_triage(
     existing = bug.get("cf_performance_impact")
     recorder.add_hook("bugzilla.add_comment", add_comment_hook(recorder, bug_id))
     recorder.add_hook("bugzilla.add_comment", feedback_tags_hook)
+    whiteboard = bug.get("whiteboard") or ""
 
     attachments = await fetch_attachments(bugzilla_mcp_server, bug_id)
     result = await triage(preflight.profile_urls(bug, comments, attachments))
@@ -81,7 +101,8 @@ async def run_perf_triage(
         history = await fetch_history(bugzilla_mcp_server, bug_id)
         move_to = preflight.component_move(bug, history, result.component)
     recorder.add_hook(
-        "bugzilla.update_bug", update_bug_hook(recorder, bug_id, mode, move_to)
+        "bugzilla.update_bug",
+        update_bug_hook(recorder, bug_id, mode, move_to, whiteboard),
     )
 
     def findings(**kw) -> PerfTriageFindings:
@@ -105,11 +126,23 @@ async def run_perf_triage(
         "unknown": list(stability.unknown),
     }
 
+    tag: dict = {}
+    if repro_ready(result) and REPRO_TAG not in whiteboard:
+        tag = {"whiteboard": with_repro_tag(whiteboard)}
+    tag_reason = "Enough evidence to try reproducing it"
+
     # Agreeing leaves nothing to say, unless the run moves the bug: a move needs
-    # its comment to say why.
+    # its comment to say why. The tag still helps whoever picks the bug up for
+    # reproduction.
     if mode == "comment_only" and result.impact == existing and not move_to:
+        if tag:
+            await bugzilla.update_bug(
+                recorder, bug_id=bug_id, changes=tag, reasoning=tag_reason
+            )
         return findings(
-            stability=stability_dict, skipped_reason="agrees with existing rating"
+            stability=stability_dict,
+            skipped_reason="agrees with existing rating",
+            auto_apply=bool(tag) and stability.confident,
         )
 
     current = f"{bug.get('product', '')} :: {bug.get('component', '')}"
@@ -135,6 +168,7 @@ async def run_perf_triage(
             changes["flags"] = REVIEW_FLAGS
         if move_to:
             changes["component"] = move_to
+        changes.update(tag)
         await bugzilla.update_bug(
             recorder,
             bug_id=bug_id,
@@ -145,8 +179,12 @@ async def run_perf_triage(
         await bugzilla.update_bug(
             recorder,
             bug_id=bug_id,
-            changes={"component": move_to},
+            changes={"component": move_to, **tag},
             reasoning=f"Moved to the component the triage verified: {move_to}",
+        )
+    elif tag:
+        await bugzilla.update_bug(
+            recorder, bug_id=bug_id, changes=tag, reasoning=tag_reason
         )
     disagrees = mode == "comment_only" and result.impact != existing
     if run_id and not stability.confident:

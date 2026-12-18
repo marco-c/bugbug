@@ -4,9 +4,9 @@ These are the whole safety boundary for an unattended run: hackbot-api applies
 whatever reaches ``summary.json`` on a confident run, dispatching it against a
 handler registry far wider than these two action types. So the hooks refuse
 anything outside the design's write surface as it is recorded -- one public
-comment, plus ``cf_performance_impact``, added keywords and (on a high rating) a
-needinfo to the reviewer on the triaged bug --
-and the refused action never lands. Pattern from frontend-triage's hooks.py.
+comment, plus ``cf_performance_impact``, added keywords, (on a high rating) a
+needinfo to the reviewer, and the ``[perf-reproduce]`` whiteboard tag on the triaged
+bug -- and the refused action never lands. Pattern from frontend-triage's hooks.py.
 """
 
 from agent_tools.registry import ToolError
@@ -22,7 +22,27 @@ ENABLED_ACTION_TYPES = [
 ]
 
 IMPACT_VALUES = frozenset({"none", "low", "medium", "high"})
-_FIELDS = frozenset({"cf_performance_impact", "keywords", "flags", "component"})
+_FIELDS = frozenset(
+    {"cf_performance_impact", "keywords", "flags", "component", "whiteboard"}
+)
+
+# Marks a bug with enough evidence for an agent to try reproducing it: a high
+# rating, an analysed profile, a memory report, or a rating a reproduction would
+# change. The hand-off to the agent that reproduces bugs (Patricia, 2026-12-18).
+REPRO_TAG = "[perf-reproduce]"
+
+
+def with_repro_tag(whiteboard: str | None) -> str:
+    """The whiteboard with the tag appended, unchanged if it is already there.
+
+    Bugzilla's whiteboard is one string with no add operation, so the tag is
+    appended to what the bug has rather than set over it.
+    """
+    whiteboard = whiteboard or ""
+    if REPRO_TAG in whiteboard:
+        return whiteboard
+    return f"{whiteboard.rstrip()} {REPRO_TAG}".strip()
+
 
 # Reviews every high rating and takes disagreements (Bas, 2026-10-27).
 REVIEWER = "bas@basschouten.com"
@@ -81,12 +101,18 @@ def update_bug_hook(
     bug_id: int,
     mode: WriteMode,
     move_to: str | None = None,
+    whiteboard: str = "",
 ) -> ActionHook:
-    """Impact and calculator keywords when unrated; the component only to ``move_to``.
+    """Limit what the agent may change on the bug.
+
+    Impact and calculator keywords only when unrated; the component only to
+    ``move_to``; the repro tag appended to ``whiteboard`` (the bug's current
+    value) either way.
 
     ``move_to`` is decided in preflight from the bug's history.
     """
     allowed_keywords = emittable_keywords()
+    tagged = with_repro_tag(whiteboard)
 
     def hook(action: dict) -> None:
         params = action.get("params") or {}
@@ -95,7 +121,7 @@ def update_bug_hook(
         changes = params.get("changes")
         if not isinstance(changes, dict) or not changes:
             raise ToolError("no changes to record")
-        if mode == "comment_only" and set(changes) - {"component"}:
+        if mode == "comment_only" and set(changes) - {"component", "whiteboard"}:
             raise ToolError(
                 "a person already rated this bug; comment only, never the field"
             )
@@ -105,6 +131,12 @@ def update_bug_hook(
             move_to is None or changes["component"] != move_to
         ):
             raise ToolError(f"the only component move allowed here is {move_to!r}")
+        if "whiteboard" in changes and (
+            changes["whiteboard"] != tagged or tagged == (whiteboard or "")
+        ):
+            raise ToolError(
+                f"the whiteboard may only gain {REPRO_TAG}, appended to its value"
+            )
         if (
             "cf_performance_impact" in changes
             and changes["cf_performance_impact"] not in IMPACT_VALUES

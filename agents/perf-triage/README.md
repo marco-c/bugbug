@@ -3,7 +3,8 @@
 Rates one Firefox performance bug with the Performance Impact Calculator (the
 `triage-perf-bug` skill from the `perf` plugin in the internal mozilla/internal-aidev-plugins, in agent mode) and writes the rating to the bug:
 one comment, `cf_performance_impact`, and the calculator's keywords (added, never
-removed). When the bug links a Firefox Profiler capture or has one attached, the skill analyses it with
+removed). A bug with enough evidence to try reproducing it gets the `[perf-reproduce]`
+whiteboard tag. When the bug links a Firefox Profiler capture or has one attached, the skill analyses it with
 `profiler-analysis` first, so the profile can change the rating.
 
 ## What it triages
@@ -113,17 +114,24 @@ What can be written depends on the bug's state when the run starts:
 | Bug's `cf_performance_impact` | Writes                                                                                                                                    |
 | ----------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
 | `---` or `?` (unrated)        | One comment; `cf_performance_impact`; the calculator's keywords (added, never removed); on `high`, a needinfo to the performance reviewer |
-| Already rated by a person     | One comment only if the agent's rating differs; nothing if it agrees. The field is never overwritten                                      |
+| Already rated by a person     | One comment only if the agent's rating differs. The field is never overwritten                                                            |
+
+Either way, the `[perf-reproduce]` whiteboard tag is appended when the rating is `high`,
+a profile was analysed, a memory report was read, or nobody has tried to reproduce
+the bug and a reproduction attempt would change the rating, so an agent that
+reproduces bugs can find the ones worth its time.
 
 The hooks in `hooks.py` refuse anything else as it is recorded, so a refused
 action never reaches `summary.json`. They are the only bound on what an unattended
 run writes, because hackbot-api dispatches against a much wider handler registry:
 
 - `add_comment_hook`: one public comment, on the triaged bug.
-- `update_bug_hook`: one update, on the triaged bug, never in `comment_only` mode.
-  It touches only `cf_performance_impact` (one of `none`/`low`/`medium`/`high`),
+- `update_bug_hook`: one update, on the triaged bug. It touches only
+  `cf_performance_impact` (one of `none`/`low`/`medium`/`high`),
   `keywords` as `{"add": [...]}` limited to keywords the calculator can
-  emit, and `flags` limited to exactly the reviewer needinfo, on a `high` rating.
+  emit, `flags` limited to exactly the reviewer needinfo, on a `high` rating, and
+  `whiteboard` limited to its current value with `[perf-reproduce]` appended. In
+  `comment_only` mode the whiteboard is the only field it may touch.
 
 The comment text is code (`comment.py`), not a model turn. It carries the
 calculator's own comment and permalink, the stability verdict, and a line telling

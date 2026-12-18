@@ -4,6 +4,7 @@ from pathlib import Path
 from hackbot_agents.perf_triage.agent import run_perf_triage
 from hackbot_agents.perf_triage.hooks import FEEDBACK_TAGS
 from hackbot_agents.perf_triage.triage import ComponentDecision, TriageResult
+from hackbot_agents.perf_triage.triage.result import MemoryReportFinding, ProfileFinding
 from hackbot_runtime.actions import ActionsRecorder
 
 BUG = 1839859
@@ -48,6 +49,7 @@ async def run(
     attachments=(),
     run_id=None,
     history=(),
+    whiteboard="",
 ):
     recorder = ActionsRecorder(artifacts_dir=Path(tempfile.mkdtemp()))
     seen: dict = {}
@@ -62,6 +64,7 @@ async def run(
             "cf_performance_impact": impact,
             "keywords": [],
             "url": url,
+            "whiteboard": whiteboard,
         }
 
     async def fake_fetch_comments(_server, _bug):
@@ -389,3 +392,87 @@ async def test_held_disagreement_names_the_existing_rating_once():
 async def test_agreement_that_moves_posts_nothing():
     _, r, _ = await run(triage(component=LAYOUT), impact="low", run_id=RUN)
     assert slack(r) is None
+
+
+# --- the [perf-reproduce] whiteboard tag ------------------------------------- #
+
+PROFILE = ProfileFinding(url="https://share.firefox.dev/abc", analysed=True)
+MEMORY = MemoryReportFinding(attachment=9702605)
+
+
+def _updates(r):
+    return [
+        a["params"]["changes"] for a in r.actions if a["type"] == "bugzilla.update_bug"
+    ]
+
+
+async def test_an_analysed_profile_tags_the_bug():
+    _, r, _ = await run(triage(profile=PROFILE), whiteboard="[qf]")
+    assert _updates(r)[0]["whiteboard"] == "[qf] [perf-reproduce]"
+
+
+async def test_a_memory_report_tags_the_bug():
+    _, r, _ = await run(triage(memory_report=MEMORY))
+    assert _updates(r)[0]["whiteboard"] == "[perf-reproduce]"
+
+
+async def test_a_high_rating_tags_the_bug():
+    _, r, _ = await run(triage(impact="high", score=60, keywords=[]))
+    assert _updates(r)[0]["whiteboard"] == "[perf-reproduce]"
+
+
+async def test_a_profile_that_was_not_analysed_does_not_tag():
+    unread = ProfileFinding(url="https://share.firefox.dev/x", analysed=False)
+    _, r, _ = await run(triage(profile=unread))
+    assert "whiteboard" not in _updates(r)[0]
+
+
+async def test_an_already_tagged_bug_is_not_tagged_again():
+    _, r, _ = await run(triage(profile=PROFILE), whiteboard="[perf-reproduce]")
+    assert "whiteboard" not in _updates(r)[0]
+
+
+async def test_a_rated_bug_gets_the_tag_with_the_comment():
+    f, r, _ = await run(triage(impact="medium", profile=PROFILE), impact="low")
+    assert [a["type"] for a in r.actions] == [
+        "bugzilla.add_comment",
+        "bugzilla.update_bug",
+    ]
+    assert _updates(r) == [{"whiteboard": "[perf-reproduce]"}]
+
+
+async def test_agreeing_with_a_rating_still_tags():
+    f, r, _ = await run(triage(profile=PROFILE), impact="low")
+    assert f.skipped_reason == "agrees with existing rating"
+    assert [a["type"] for a in r.actions] == ["bugzilla.update_bug"]
+    assert f.auto_apply
+
+
+async def test_agreeing_and_unsure_holds_the_tag():
+    f, r, _ = await run(
+        triage(profile=PROFILE, unestablished=["pages-affected"]), impact="low"
+    )
+    assert _updates(r) == [{"whiteboard": "[perf-reproduce]"}]
+    assert not f.auto_apply
+
+
+async def test_a_rating_a_reproduction_would_change_is_tagged():
+    """Bug 2083441's real selections: low now, medium if reproduced."""
+    sel = {
+        "platforms": ["platform-android"],
+        "browser": ["browser-major"],
+        "site": ["site-minor"],
+        "configuration": ["scenario-rare"],
+        "pageload": ["pageload-none"],
+        "pages": ["pages-unclear"],
+        "resource": ["resource-none"],
+        "reproducible": ["reproducible-not-attempted"],
+        "additional": [],
+    }
+    _, r, _ = await run(triage(keywords=[], selections=sel))
+    assert _updates(r)[0]["whiteboard"] == "[perf-reproduce]"
+
+
+async def test_agreement_that_moves_carries_the_tag_with_the_move():
+    _, r, _ = await run(triage(component=LAYOUT, profile=PROFILE), impact="low")
+    assert _updates(r) == [{"component": "Layout", "whiteboard": "[perf-reproduce]"}]

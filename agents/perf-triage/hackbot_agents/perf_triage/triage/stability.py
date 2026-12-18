@@ -187,3 +187,17 @@ __all__ = [
     "input_label",
     "value_label",
 ]
+
+
+def reproducing_would_change_rating(selections: dict[str, list[str]]) -> bool:
+    """Whether a reproduction attempt, either way, would move the rating's band.
+
+    Only asked of a bug nobody has tried to reproduce. ``check_stability`` leaves
+    reproducibility out for those on purpose (not attempted is the calculator's
+    neutral default), so it never shows up in ``flipping`` and has to be asked
+    on its own.
+    """
+    args = args_from_selections(selections)
+    return (
+        args.reproducible == "not-attempted" and len(_bands(args, ["reproducible"])) > 1
+    )
