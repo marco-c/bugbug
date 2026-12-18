@@ -1,23 +1,29 @@
 """Tests for the apply-side Bugzilla action handlers.
 
-Mocks the Bugzilla REST call each handler performs (`_request`) so these
-exercise the handlers' own logic — request construction, result parsing,
-error handling — without touching a network.
+Hands the handlers a real `BugzillaClient` whose low-level `request` is
+faked, so these exercise the handlers' own logic and the client methods they
+call — request construction, result parsing, error handling — without
+touching a network.
 """
 
 import base64
 
 from app.action_handlers import ApplyContext, bugzilla_handler
 from app.config import settings
+from bugzilla_client import BugzillaClient
 
 
 def _patch_request(monkeypatch, answer):
-    """Replace `_request` with an async fake answering ``answer(method, path, body)``."""
+    """Fake the REST call under the client, answering ``answer(method, path, body)``."""
+    client = BugzillaClient(settings.bugzilla)
 
-    async def fake(method, path, json_body):
-        return answer(method, path, json_body)
+    async def fake(method, path, /, *, params=None, json=None):
+        # Every handler call is a write: its fields belong in the JSON body.
+        assert params is None
+        return answer(method, path, json)
 
-    monkeypatch.setattr(bugzilla_handler, "_request", fake)
+    monkeypatch.setattr(client, "request", fake)
+    monkeypatch.setattr(bugzilla_handler, "_client", lambda: client)
 
 
 def _ctx(attachments=None, artifacts=None, agent="test-agent", action_id=None):
