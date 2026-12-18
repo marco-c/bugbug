@@ -17,7 +17,7 @@ memory = "24Gi"
 timeout_seconds = 7200
 
 [deploy.runner.workspace]
-size = "100Gi"
+size = "90Gi"
 
 [deploy.runner.broker]
 cpu = "1"
