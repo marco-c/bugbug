@@ -200,6 +200,8 @@ tasks:
                     uv run --locked --extra dev pytest --cov=app --cov-append tests/ &&
                     cd ../hackbot-pulse-listener &&
                     uv run --locked --extra dev pytest --cov=app --cov-append tests/ &&
+                    cd ../hackbot-mcp &&
+                    uv run --locked --extra dev pytest --cov=hackbot_mcp --cov-append tests/ &&
                     cd ../mcp &&
                     uv run --locked --extra dev pytest --cov=bugbug_mcp --cov-append tests/ &&
                     cd ../.. &&
