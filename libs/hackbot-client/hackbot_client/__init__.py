@@ -4,17 +4,24 @@ from hackbot_client.client import (
     HackbotInvalidResponseError,
 )
 from hackbot_client.models import (
+    AgentDescriptor,
     ApplyActionsResponse,
+    ArtifactRef,
     Identity,
     IdentityProvider,
     RunAction,
+    RunDoc,
     RunRef,
     RunStatus,
+    RunSummary,
     Source,
     TriggeredRun,
 )
 
 __all__ = [
+    "AgentDescriptor",
+    "ApplyActionsResponse",
+    "ArtifactRef",
     "HackbotAPIError",
     "HackbotClient",
     "HackbotInvalidResponseError",
@@ -22,8 +29,9 @@ __all__ = [
     "IdentityProvider",
     "Source",
     "RunAction",
-    "ApplyActionsResponse",
+    "RunDoc",
     "RunRef",
     "RunStatus",
+    "RunSummary",
     "TriggeredRun",
 ]
