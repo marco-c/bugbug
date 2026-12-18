@@ -136,27 +136,32 @@ class LandoClient:
         )
         return _job_id(body, "id")
 
-    async def revert_commit(
+    async def revert_commits(
         self,
         repo_name: str,
-        commit: str,
+        commits: list[str],
         *,
         failed_task_type: str | None = None,
         failed_test_path: str | None = None,
     ) -> int:
-        """Back out a recently landed ``commit`` from a repo; return the job id.
+        """Back out recently landed ``commits`` from a repo; return the job id.
 
-        Lando runs ``git revert`` on the repo's head. ``failed_task_type`` and ``failed_test_path``
-        name the failure the commit caused; Lando validates them and builds the
-        reason in the revert's subject from its own template.
+        Lando runs ``git revert`` on the repo's head for each commit in the order
+        given, so pass the newest first, and pushes the reverts together or not at
+        all. ``failed_task_type`` and ``failed_test_path`` name the failure the
+        commits caused; Lando validates them and builds the reason in each revert's
+        subject from its own template.
         """
-        action = {"action": "revert", "commit": commit}
+        failure = {}
         if failed_task_type:
-            action["failed_task_type"] = failed_task_type
+            failure["failed_task_type"] = failed_task_type
         if failed_test_path:
-            action["failed_test_path"] = failed_test_path
+            failure["failed_test_path"] = failed_test_path
+        actions = [
+            {"action": "revert", "commit": commit, **failure} for commit in commits
+        ]
         body = await self.request(
-            "POST", f"repo/{repo_name}", json={"actions": [action]}
+            "POST", f"repo/{repo_name}", json={"actions": actions}
         )
         return _job_id(body, "job_id")
 

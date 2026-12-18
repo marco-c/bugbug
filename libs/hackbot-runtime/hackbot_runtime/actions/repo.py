@@ -1,7 +1,7 @@
 """Repo-domain recordable actions.
 
-Agent code records a backout of a landed commit via :func:`record_backout`; the
-apply side reverts it on the landing repo (see ``action_handlers/repo_handler.py``).
+Agent code records a backout of landed commits via :func:`record_backout`; the
+apply side reverts them on the landing repo (see ``action_handlers/repo_handler.py``).
 """
 
 from __future__ import annotations
@@ -15,18 +15,18 @@ def record_backout(
     recorder: ActionsRecorder,
     *,
     repo_name: str,
-    commit: str,
+    commits: list[str],
     failed_task_type: str | None = None,
     failed_test_path: str | None = None,
     reasoning: str | None = None,
 ) -> dict:
-    """Record a backout of ``commit`` (a full git sha) from ``repo_name``.
+    """Record a backout of ``commits`` (full git shas, newest first) from ``repo_name``.
 
     ``repo_name`` is the repo's name in Lando and Phabricator, e.g. ``firefox-autoland``.
-    ``failed_task_type`` and ``failed_test_path`` name the failure the commit caused; Lando builds
-    the backout's reason from them, never from ``reasoning``.
+    ``failed_task_type`` and ``failed_test_path`` name the failure the commits caused;
+    Lando builds the backout's reason from them, never from ``reasoning``.
     """
-    params = {"repo_name": repo_name, "commit": commit}
+    params = {"repo_name": repo_name, "commits": commits}
     if failed_task_type:
         params["failed_task_type"] = failed_task_type
     if failed_test_path:

@@ -267,6 +267,30 @@ def _range_pushes(pushlog_url: str, head_rev: str) -> dict:
     return _pushlog(pushlog_url, f"startID={start_id}&endID={head_id}") or head
 
 
+def push_commits(project: str, commit: str) -> list[str]:
+    """Git hashes of every commit that landed in the same push as ``commit``, newest first.
+
+    Just ``commit`` when its push can't be resolved.
+    """
+    try:
+        hg_rev = _get_json(_LANDO_GIT2HG.format(rev=commit))["hg_hash"]
+    except requests.exceptions.RequestException, KeyError:
+        logger.warning("lando git2hg lookup failed for %s", commit)
+        return [commit]
+    path = _REPO_PATHS.get(project, project)
+    pushes = _pushlog(f"{_HG_BASE}/{path}/json-pushes", f"changeset={hg_rev}")
+    changesets = [
+        changeset["node"]
+        for push in pushes.values()
+        for changeset in push.get("changesets") or []
+    ]
+    commits = [_hg_to_git(node) for node in reversed(changesets)]
+    if commit not in commits or not all(commits):
+        logger.warning("Could not resolve the push of %s; backing it out alone", commit)
+        return [commit]
+    return commits
+
+
 def _resolve_range(project: str, head_rev: str, max_commits: int) -> CommitRange | None:
     """The window of commits to search, as a git head plus a depth.
 

@@ -21,6 +21,7 @@ from .notify import (
 from .resolve import (
     INVESTIGATION_ARTIFACT,
     Investigation,
+    push_commits,
     resolve_investigation,
     sheriff_classification,
 )
@@ -116,7 +117,7 @@ async def main(ctx: HackbotContext) -> TestRepairResult:
 def _record_backout(
     ctx: HackbotContext, result: TestRepairResult, investigation: Investigation
 ) -> None:
-    """Propose backing out the culprit; it lands only once a human applies it."""
+    """Propose backing out the culprit's push; it lands only once a human applies it."""
     if result.recommendation != "backout" or not result.culprit_commit:
         return
     repo_name = LANDO_REPOS.get(investigation.project)
@@ -134,7 +135,7 @@ def _record_backout(
     record_backout(
         ctx.actions,
         repo_name=repo_name,
-        commit=result.culprit_commit,
+        commits=push_commits(investigation.project, result.culprit_commit),
         failed_task_type=task_type,
         failed_test_path=test_path,
         reasoning=result.summary or None,

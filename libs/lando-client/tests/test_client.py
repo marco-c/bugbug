@@ -168,12 +168,12 @@ async def test_submit_try_patches_raises_when_no_job_id_comes_back(monkeypatch):
     assert "no job id" in str(excinfo.value)
 
 
-async def test_revert_commit_queues_a_revert_action(monkeypatch):
+async def test_revert_commits_queues_a_revert_action(monkeypatch):
     captured = _capture_post(
         monkeypatch, httpx.Response(202, json={"job_id": 99, "status": "SUBMITTED"})
     )
 
-    job_id = await _client().revert_commit("firefox-autoland", "c" * 40)
+    job_id = await _client().revert_commits("firefox-autoland", ["c" * 40])
 
     assert job_id == 99
     assert captured["url"] == "https://lando.moz.tools/api/repo/firefox-autoland"
@@ -181,12 +181,12 @@ async def test_revert_commit_queues_a_revert_action(monkeypatch):
     assert captured["json"] == {"actions": [{"action": "revert", "commit": "c" * 40}]}
 
 
-async def test_revert_commit_sends_the_failure(monkeypatch):
+async def test_revert_commits_sends_the_failure(monkeypatch):
     captured = _capture_post(monkeypatch, httpx.Response(202, json={"job_id": 99}))
 
-    await _client().revert_commit(
+    await _client().revert_commits(
         "firefox-autoland",
-        "c" * 40,
+        ["c" * 40],
         failed_task_type="xpcshell",
         failed_test_path="dom/test/test_a.js",
     )
@@ -203,20 +203,36 @@ async def test_revert_commit_sends_the_failure(monkeypatch):
     }
 
 
-async def test_revert_commit_raises_with_the_headless_error_details(monkeypatch):
+async def test_revert_commits_queues_one_job_for_all_commits_in_order(monkeypatch):
+    captured = _capture_post(monkeypatch, httpx.Response(202, json={"job_id": 99}))
+
+    await _client().revert_commits(
+        "firefox-autoland", ["b" * 40, "a" * 40], failed_task_type="xpcshell"
+    )
+
+    assert captured["calls"] == 1
+    assert captured["json"] == {
+        "actions": [
+            {"action": "revert", "commit": "b" * 40, "failed_task_type": "xpcshell"},
+            {"action": "revert", "commit": "a" * 40, "failed_task_type": "xpcshell"},
+        ]
+    }
+
+
+async def test_revert_commits_raises_with_the_headless_error_details(monkeypatch):
     _capture_post(
         monkeypatch,
         httpx.Response(403, json={"details": "User is not allowed to revert commits."}),
     )
 
     with pytest.raises(LandoAPIError, match="not allowed to revert commits"):
-        await _client().revert_commit("firefox-autoland", "c" * 40)
+        await _client().revert_commits("firefox-autoland", ["c" * 40])
 
 
 async def _revert(monkeypatch, *answers) -> tuple[dict, int | Exception]:
     captured = _capture_post(monkeypatch, *answers)
     try:
-        result = await _client().revert_commit("firefox-autoland", "c" * 40)
+        result = await _client().revert_commits("firefox-autoland", ["c" * 40])
     except LandoAPIError as exc:
         result = exc
     return captured, result

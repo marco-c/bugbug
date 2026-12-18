@@ -52,7 +52,7 @@ triage run but swaps it for `phabricator.update_patch` on a follow-up.
 | `email.send`                 | Email a report about the run               | `to`, `subject`, `body_markdown`                                             |
 | `feedback.report_problem`    | Report a problem to the Hackbot developers | `severity`, `title`, `message`                                               |
 | `agents.start_run`           | Start another agent on this run's output   | `agent`, optionally `bug_id`                                                 |
-| `repo.backout`               | Back out a landed commit                   | `repo_name`, `commit`, `failed_task_type`, `failed_test_path`                |
+| `repo.backout`               | Back out landed commits                    | `repo_name`, `commits`, `failed_task_type`, `failed_test_path`               |
 
 All but `testrail.submit_test_plan` take a **`reasoning`** argument — a free-text audit trail
 stored on the action and shown in the UI beside the proposed change. Each tool returns the
@@ -64,12 +64,12 @@ once it has a result, not one the model decides on. `email` provides `record_ema
 alongside its tool for the same reason.
 
 `repo.backout` has only a `record_backout` helper, no model-facing tool. The handler has
-Lando revert the commit through its headless API, which only backs out commits landed in
-the last 24 hours. The account behind `LANDO_ACCESS_TOKEN` needs
+Lando revert `commits` (newest first) through its headless API, as one revert per commit
+pushed together or not at all. Lando only backs out commits landed in the last 24 hours. The account behind `LANDO_ACCESS_TOKEN` needs
 `main.can_revert_commits`, on a repo in Lando's `REVERT_ALLOWED_REPOS`.
 
-`failed_task_type` and `failed_test_path` name the failure the commit caused. Lando validates
-them and builds the reason in the revert's subject from its own template, e.g. `for causing
+`failed_task_type` and `failed_test_path` name the failure the commits caused. Lando validates
+them and builds the reason in each revert's subject from its own template, e.g. `for causing
 xpcshell failures in dom/test/test_a.js`; no free text reaches the commit message.
 
 `slack.post_message` is posted without Slack's link and media previews; they can

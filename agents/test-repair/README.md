@@ -38,8 +38,8 @@ patch. A hand-off without a resolved culprit is dropped.
 
 ## Backing out the culprit
 
-A `backout` verdict on autoland records a `repo.backout` action for the culprit, which
-Lando reverts on `firefox-autoland`. It waits for a human to apply it from the Hackbot UI;
+A `backout` verdict on autoland records a `repo.backout` action for every commit that landed
+in the culprit's push, which Lando reverts on `firefox-autoland`. It waits for a human to apply it from the Hackbot UI;
 see `_record_backout` in [`__main__.py`](hackbot_agents/test_repair/__main__.py). The backout's
 reason names the harness and the first failing test.
 

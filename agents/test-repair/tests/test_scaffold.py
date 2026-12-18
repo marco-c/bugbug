@@ -1,6 +1,7 @@
 from types import SimpleNamespace
 
 import pytest
+from hackbot_agents.test_repair import __main__ as main_module
 from hackbot_agents.test_repair.__main__ import _checkout_pin, _record_backout
 from hackbot_agents.test_repair.agent import TestRepairResult
 from hackbot_agents.test_repair.resolve import (
@@ -9,6 +10,11 @@ from hackbot_agents.test_repair.resolve import (
     Investigation,
 )
 from hackbot_runtime.actions.recorder import ActionsRecorder
+
+
+@pytest.fixture(autouse=True)
+def _single_commit_push(monkeypatch):
+    monkeypatch.setattr(main_module, "push_commits", lambda project, commit: [commit])
 
 
 def _investigation(**kwargs):
@@ -76,12 +82,27 @@ def test_a_backout_verdict_proposes_a_backout_on_autoland():
             "type": "repo.backout",
             "params": {
                 "repo_name": "firefox-autoland",
-                "commit": "c" * 40,
+                "commits": ["c" * 40],
                 "failed_task_type": "mochitest",
             },
             "reasoning": "broke test",
         }
     ]
+
+
+def test_a_backout_covers_the_whole_push_of_the_culprit(monkeypatch):
+    push = ["d" * 40, "c" * 40, "b" * 40]
+    monkeypatch.setattr(
+        main_module,
+        "push_commits",
+        lambda project, commit: (
+            push if (project, commit) == ("autoland", "c" * 40) else []
+        ),
+    )
+    ctx = SimpleNamespace(actions=ActionsRecorder())
+    _record_backout(ctx, _verdict(), _investigation())
+
+    assert ctx.actions.actions[0]["params"]["commits"] == push
 
 
 @pytest.mark.parametrize(
