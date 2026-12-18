@@ -33,8 +33,8 @@ because they reuse the original inputs.
 Every agent input schema also includes `runner`, which picks where the run executes: one
 of the runners in the agent's `[deploy]` table (`hackbot.toml`). It defaults to `default`,
 which every agent has and which runs on the agent's own Cloud Run Job. Any other runner is
-looked up in the environment's `applied.json` (in the deployment registry), which says
-its runtime: a `cloud_run_job` runner runs on the Job `hackbot-agent-<agent>--<runner>`,
+looked up in the shape of the agent's deployment record (`deployments/agents/<agent>.json`
+in the deployment registry), which says its runtime: a `cloud_run_job` runner runs on the Job `hackbot-agent-<agent>--<runner>`,
 a `cloud_batch` one as a Cloud Batch job (see [Cloud Batch runs](#cloud-batch-runs)). A
 runner the agent doesn't have is refused with a 422 before any run is created, so the
 request can be corrected and sent again under the same `dedupe_key`. The agent gets the value as `HACKBOT_RUNNER` (`HackbotContext.runner`), not
@@ -56,7 +56,7 @@ the download to that run's prefix and prevents probing unrelated objects.
 
 ```
 validate payload against the agent's input schema  ── 422 on mismatch
-look up a non-default runner in applied.json        ── 422 if it isn't there
+look up a non-default runner in the agent's record   ── 422 if it isn't there
    (Batch: its job spec, and every input under 100 KiB ── 503 / 422)
 insert Run(status=pending) and commit              ── the key is now claimed
    ...unless the unique index rejects it           ── 200 + the run that won
@@ -87,10 +87,9 @@ and the state-change notifications. The API adds the images the agent is deploye
 (`deployments/agents/<agent>.json`), the run's environment on the `agent` runnable only,
 and `run_id`, `agent` and `runner` labels.
 
-The deployed images are used while they fit the shape Terraform applied (their
-`config_hash` is in its `compatible` list in `applied.json`). After a contract, the record
-only catches up on the agent's next deploy, so until then a run takes the images Terraform
-pinned for the new shape, and fails if there are none.
+The record's images are the ones Terraform puts on the agent's Cloud Run Jobs, built for
+the shape in the same record. A record from before records carried a shape is read with
+the runners in `applied.json` instead; an agent with no record has no runners to start.
 
 Batch passes each environment variable to `docker run` as one argument, which Linux caps at
 128 KiB, and a job over it can stay queued without ever failing. So a run whose inputs have

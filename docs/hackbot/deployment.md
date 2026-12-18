@@ -59,7 +59,7 @@ What infra provides (the template and job spec per runner, the rest shared):
 - An instance template, `hackbot-agent-<agent>--<runner><suffix>`, with the runner's
   `machine_type`, nested virtualization when `nested_virtualization = true`, the subnet
   and no external IP. The stock `batch-debian-12-official` image is enough for `/dev/kvm`;
-  `host_image` is only for a custom image later.
+  custom VM images (`host_image`) aren't supported yet.
 - The agent account (`hackbot-agent-job`) as the VM's service account, as on Cloud Run, so
   federation to model providers works unchanged. It gains `roles/logging.logWriter`,
   `roles/batch.agentReporter` and `roles/serviceusage.serviceUsageConsumer` (without it,

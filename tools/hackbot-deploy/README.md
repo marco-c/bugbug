@@ -14,7 +14,7 @@ an infra PR first.
 
 ```toml
 [deploy.secret_env]               # optional, for the agent on every runner:
-SOME_KEY = "some-secret"          # env var -> Secret Manager secret *name*
+WANDB_API_KEY = "wandb-api-key"   # env var -> Secret Manager secret *name*
 
 [[deploy.runner]]                 # one or more; exactly one is "default"
 name = "default"
@@ -31,18 +31,17 @@ cpu = "1"                         # default
 memory = "512Mi"                  # default
 
 [deploy.runner.broker.secret_env] # optional, on top of the shared broker secrets
-SOME_OTHER_KEY = "some-other-secret"
+SOME_OTHER_KEY = "phabricator-unprivileged-api-key"
 
 [[deploy.runner]]
 name = "android"
 runtime = "cloud_batch"
 machine_type = "n2-standard-8"
 nested_virtualization = true      # optional: KVM, /dev/kvm in the agent container
-# host_image = "some-image"       # optional: a custom VM image, by its infra name
 timeout_seconds = 10800
 
 [deploy.runner.broker]            # a background runnable: nothing to size
-secret_env = { OTHER_KEY = "other-secret" }
+secret_env = { OTHER_KEY = "bugzilla-unprivileged-api-key" }
 ```
 
 A **runner** is a place a run can execute. A request picks one with
@@ -72,6 +71,22 @@ would pass 63 characters in any environment (`hackbot-agent-` and `-stage`
 included).
 
 Unknown keys are errors, so a typo fails instead of falling back to a default.
+The table must also fit the limits webservices-infra's Terraform enforces on
+every shape (schema.py keeps a copy; change both together), so a bad table
+fails its own release rather than every Terraform apply:
+
+- at most 4 runners; `timeout_seconds` from 1 to 172800 (48 hours);
+- `cloud_run_job`: `cpu` (runner and broker) one of 1, 2, 4, 6, 8; `memory`
+  (runner and broker) at most 32Gi;
+- `workspace.size` at most 200Gi;
+- `cloud_batch`: `machine_type` one of n2-standard-4, n2-standard-8,
+  n2-standard-16; no `host_image` yet;
+- the agent's `secret_env` may only name `wandb-api-key`, a broker's only
+  `bugzilla-unprivileged-api-key` and `phabricator-unprivileged-api-key`
+  (agents and brokers share one account; this keeps the broker's keys out of
+  the agent container), and neither may set a variable Terraform already sets
+  (`BROKER_URL` among them).
+
 There is no plain `env`: a constant belongs in the image's Dockerfile, and
 anything that differs per environment comes from the variables Terraform gives
 every agent. Only secrets need infrastructure.
@@ -185,21 +200,35 @@ What an agent deploy checks, in order:
 1. Images are pinned by digest, never a tag, and are in Artifact Registry
    (`<region>-docker.pkg.dev`): reading their labels sends credentials to that
    host.
-2. The images carry `hackbot.config_hash` and agree on it.
-3. **The gate.** A forward deploy needs that hash to equal the shape applied in
-   the environment (`applied.json` in its registry bucket). A rollback needs it
-   in `compatible`.
+2. The images carry `hackbot.config_hash` and agree on it, and the shape to
+   record (from the checkout's `hackbot.toml`, or for a promotion or rollback,
+   from the record) is a valid `[deploy]` table in canonical form that hashes
+   to it.
+3. **The gate**, only while Terraform still publishes `applied.json` in the
+   registry bucket. A forward deploy needs that hash to equal the shape applied
+   there; a rollback needs it in `compatible`. Without `applied.json` there is
+   no gate: Terraform builds the agent from the shape in its record, so a shape
+   change ships with a release like an image does.
 4. An older build doesn't replace a newer one (`--force` to override; dev
    deploys always pass it). A build waits for older builds of its trigger
    (`wait-turn`), but a manual deploy can still race one, so this matters.
 5. The images given are the ones the agent needs (`agent`, plus `broker` if
    any runner has one).
 
-Terraform's `applied.json` carries each agent's `runner` list, copied from
-`agents.json`, next to `applied` and `compatible`. Terraform puts an agent's
-images on the Job of every `cloud_run_job` runner, each Job taking the images
-of the containers it has; the API starts each `cloud_batch` job from the
+An agent's record carries its `shape`: its `[deploy]` table exactly as
+`agents.json` has it (`runner`, and `secret_env` when it has any), and every
+history entry keeps its own, so a rollback restores the shape with the images.
+A rollback to an entry without one is refused once `applied.json` is gone.
+Terraform puts an agent's images on the Job of every `cloud_run_job` runner,
+each Job taking the images of the containers it has; the API reads a run's
+runner from the record's shape and starts each `cloud_batch` job from the
 record's images.
+
+`backfill-shapes --env <env> [--dry-run]` adds the shape to records written
+before records had one. It takes each agent's shape from the checkout's
+`hackbot.toml` and writes it only into a record (or history entry) whose
+`config_hash` is that shape's hash; the rest are reported and left alone. Run
+it once per environment, from a checkout of what that environment runs.
 
 A service deploy skips the gate (2, 3 and 5): its infrastructure is written by
 hand in webservices-infra and changes there first. The service has to exist
@@ -222,8 +251,9 @@ two concurrent deploys can't silently overwrite each other. A rollback steps
 back through that history one deployment at a time.
 
 Exit codes: `0` done or nothing to do, `1` failed, `3` waiting for infra (the
-image's shape isn't applied in that environment). The build configs treat `3`
-as a failure: apply the infra PR, then rerun.
+image's shape isn't applied in that environment; only while `applied.json`
+exists). The build configs treat `3` as a failure: apply the infra PR, then
+rerun.
 
 The environment names (projects, the `-dev`/`-stage` suffix, bucket names)
 mirror the Terraform in webservices-infra. Change one, change both.
@@ -251,8 +281,8 @@ stage's triggers pass the topic (`_PROMOTION_TOPIC`); without it,
 Rolling prod back works the same way. Someone in bugbug publishes
 `{"name": "<kind>/<name>"}` to prod's rollbacks topic; once someone approves
 it, `infra/hackbot/rollback.yaml` runs `rollback` and the
-Spacelift apply. A shape change reaches prod with prod's next Terraform apply,
-which keeps the images prod's records name.
+Spacelift apply. An agent's shape travels in its record, so a promotion or a
+rollback moves the shape along with the images.
 
 ## Building and releasing
 

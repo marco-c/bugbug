@@ -12,6 +12,7 @@ from hackbot_deploy.deploy import (
     deploy_service,
     promote,
 )
+from hackbot_deploy.schema import config_hash
 
 DEV, STAGE = ENVIRONMENTS["dev"], ENVIRONMENTS["stage"]
 REPO = "us-docker.pkg.dev/moz-fx-hackbot-prod/hackbot-prod"
@@ -742,30 +743,40 @@ def test_plan_lines_round_trip() -> None:
 def test_release_deploys_what_built_and_names_what_failed(
     cloud: FakeCloud, tmp_path
 ) -> None:
-    (tmp_path / "bug-fix-agent.digest").write_text(
-        cloud.build(image("bug-fix-agent", 2), "h2") + "\n"
+    root, digests = tmp_path / "repo", tmp_path / "digests"
+    digests.mkdir()
+    write_agent(root, "bug-fix", "1.1.0", broker=True)
+    write_agent(root, "test-repair", "2.1.0")
+    shape = release.agent_shape(root, "bug-fix")
+    digest = config_hash("bug-fix", shape)
+    # Dev has applied bug-fix's shape, not test-repair's.
+    cloud.apply(DEV, "bug-fix", digest)
+    (digests / "bug-fix-agent.digest").write_text(
+        cloud.build(image("bug-fix-agent", 2), digest) + "\n"
     )
-    (tmp_path / "bug-fix-broker.digest").write_text(
-        cloud.build(image("bug-fix-broker", 2), "h2") + "\n"
+    (digests / "bug-fix-broker.digest").write_text(
+        cloud.build(image("bug-fix-broker", 2), digest) + "\n"
     )
-    # Dev hasn't applied test-repair's shape.
-    (tmp_path / "test-repair-agent.digest").write_text(
-        cloud.build(image("test-repair-agent", 2), "h1") + "\n"
+    test_repair = config_hash("test-repair", release.agent_shape(root, "test-repair"))
+    (digests / "test-repair-agent.digest").write_text(
+        cloud.build(image("test-repair-agent", 2), test_repair) + "\n"
     )
     planned = [
-        release.Planned("agents/bug-fix", "1.1.0", None, "h2", True),
-        release.Planned("agents/test-repair", "2.1.0", None, "h1", False),
+        release.Planned("agents/bug-fix", "1.1.0", None, digest, True),
+        release.Planned("agents/test-repair", "2.1.0", None, test_repair, False),
         release.Planned("agents/build-repair", "3.0.0", None, "h3", False),
     ]
-    released, failed = release.run(cloud, DEV, planned, tmp_path, actor="test")
+    released, failed = release.run(
+        cloud, DEV, planned, digests, actor="test", root=root
+    )
     assert released == ["agents/bug-fix 1.1.0"]
     assert failed == [
         "agents/test-repair: its shape isn't applied in dev; apply the infra PR, then rerun",
         "agents/build-repair: its images didn't build",
     ]
-    assert cloud.record(DEV, "agents/bug-fix")["images"]["agent"] == image(
-        "bug-fix-agent", 2
-    )
+    record = cloud.record(DEV, "agents/bug-fix")
+    assert record["images"]["agent"] == image("bug-fix-agent", 2)
+    assert record["shape"] == shape
 
 
 def test_release_plan_reads_the_build_environment(
@@ -1041,3 +1052,272 @@ def test_a_deploy_after_a_rollback_forgets_its_request(services: FakeCloud) -> N
         services, "hackbot-api", DEV, api_image(services, 3, "2026-10-09T13:00:00Z")
     )
     assert "request" not in services.record(DEV, "services/hackbot-api")
+
+
+# --- Shapes in records -------------------------------------------------------
+
+SHAPE = {
+    "runner": [
+        {
+            "name": "default",
+            "runtime": "cloud_run_job",
+            "cpu": "1",
+            "memory": "1Gi",
+            "timeout_seconds": 7200,
+            "broker": {"cpu": "1", "memory": "512Mi"},
+        }
+    ]
+}
+SHAPE2 = {
+    "secret_env": {"WANDB_API_KEY": "wandb-api-key"},  # pragma: allowlist secret
+    "runner": [
+        {
+            "name": "android",
+            "runtime": "cloud_batch",
+            "machine_type": "n2-standard-8",
+            "timeout_seconds": 7200,
+            "broker": {},
+        },
+        {**SHAPE["runner"][0], "memory": "2Gi"},
+    ],
+}
+
+
+def ship_shaped(
+    cloud: FakeCloud,
+    n: int,
+    shape: dict[str, Any] | None,
+    env: deploy.Environment = DEV,
+    built_for: dict[str, Any] | None = None,
+    **kw: Any,
+):
+    digest = config_hash("bug-fix", built_for or shape or SHAPE)
+    images = {
+        "agent": cloud.build(image("bug-fix-agent", n), digest),
+        "broker": cloud.build(image("bug-fix-broker", n), digest),
+    }
+    return deploy_agent(cloud, "bug-fix", env, images, shape=shape, actor="test", **kw)
+
+
+def test_without_applied_json_a_shape_change_ships_with_a_release() -> None:
+    cloud = FakeCloud()
+    ship_shaped(cloud, 1, SHAPE)
+    result = ship_shaped(cloud, 2, SHAPE2, force=True)
+
+    assert result.action == "deployed"
+    record = cloud.record(DEV, "agents/bug-fix")
+    assert record["shape"] == SHAPE2
+    assert record["runners"] == {"android": "cloud_batch", "default": "cloud_run_job"}
+    assert record["config_hash"] == config_hash("bug-fix", SHAPE2)
+    assert record["history"][0]["shape"] == SHAPE
+
+
+def test_a_rollback_restores_the_shape_with_the_images() -> None:
+    cloud = FakeCloud()
+    ship_shaped(cloud, 1, SHAPE)
+    ship_shaped(cloud, 2, SHAPE2, force=True)
+
+    result = deploy.rollback(cloud, "agents/bug-fix", DEV, actor="test")
+
+    assert result.action == "rolled back"
+    record = cloud.record(DEV, "agents/bug-fix")
+    assert record["shape"] == SHAPE
+    assert record["images"]["agent"] == image("bug-fix-agent", 1)
+    assert record["runners"] == {"default": "cloud_run_job"}
+
+
+def test_without_applied_json_a_shape_is_required() -> None:
+    with pytest.raises(DeployError, match="no shape given"):
+        ship_shaped(FakeCloud(), 1, None)
+
+
+def test_a_rollback_refuses_a_deployment_without_a_shape() -> None:
+    cloud = FakeCloud()
+    ship_shaped(cloud, 2, SHAPE)
+    record = cloud.record(DEV, "agents/bug-fix")
+    record["history"] = [
+        {
+            "images": {
+                "agent": cloud.build(image("bug-fix-agent", 1), "h1"),
+                "broker": cloud.build(image("bug-fix-broker", 1), "h1"),
+            },
+            "config_hash": "h1",
+        }
+    ]
+    cloud.put(DEV.registry_bucket, "deployments/agents/bug-fix.json", record)
+
+    with pytest.raises(DeployError, match="no shape recorded"):
+        deploy.rollback(cloud, "agents/bug-fix", DEV, actor="test")
+
+
+def test_the_images_must_be_built_for_the_shape() -> None:
+    cloud = FakeCloud()
+    with pytest.raises(DeployError, match="built for shape"):
+        ship_shaped(cloud, 1, SHAPE2, built_for=SHAPE)
+    assert (DEV.registry_bucket, "deployments/agents/bug-fix.json") not in cloud.objects
+
+
+@pytest.mark.parametrize(
+    ("shape", "error"),
+    [
+        ({"runner": [{**SHAPE["runner"][0], "memory_gb": 1}]}, "not a valid shape"),
+        ({"runner": [{**SHAPE["runner"][0], "cpu": 1}]}, "canonical"),
+        ({"secret_env": {}, **SHAPE}, "canonical"),
+    ],
+)
+def test_a_shape_must_be_valid_and_canonical(shape, error) -> None:
+    with pytest.raises(DeployError, match=error):
+        ship_shaped(FakeCloud(), 1, shape)
+
+
+def test_with_applied_json_the_gate_holds_and_the_shape_is_recorded() -> None:
+    cloud = FakeCloud()
+    cloud.apply(DEV, "bug-fix", config_hash("bug-fix", SHAPE))
+    ship_shaped(cloud, 1, SHAPE)
+    assert cloud.record(DEV, "agents/bug-fix")["shape"] == SHAPE
+
+    with pytest.raises(WaitingForInfra):
+        ship_shaped(cloud, 2, SHAPE2, force=True)
+
+
+def test_the_same_images_again_add_a_missing_shape() -> None:
+    cloud = FakeCloud()
+    cloud.apply(DEV, "bug-fix", config_hash("bug-fix", SHAPE))
+    ship_shaped(cloud, 1, None, built_for=SHAPE)
+    assert "shape" not in cloud.record(DEV, "agents/bug-fix")
+
+    result = ship_shaped(cloud, 1, SHAPE)
+
+    assert result.action == "deployed"
+    record = cloud.record(DEV, "agents/bug-fix")
+    assert (record["shape"], record["history"]) == (SHAPE, [])
+
+
+def test_a_promotion_carries_the_shape() -> None:
+    cloud = FakeCloud()
+    ship_shaped(cloud, 1, SHAPE2)
+
+    result = promote(cloud, "agents/bug-fix", DEV, STAGE, actor="test")
+
+    assert result.action == "deployed"
+    assert cloud.record(STAGE, "agents/bug-fix")["shape"] == SHAPE2
+
+
+def _unshaped_record(cloud: FakeCloud, digest: str, history: list[str]) -> None:
+    cloud.put(
+        DEV.registry_bucket,
+        "deployments/agents/bug-fix.json",
+        {
+            "images": {"agent": image("bug-fix-agent", 9)},
+            "config_hash": digest,
+            "history": [
+                {"images": {"agent": image("bug-fix-agent", i)}, "config_hash": h}
+                for i, h in enumerate(history)
+            ],
+        },
+    )
+
+
+def test_backfill_adds_the_shape_where_the_hash_matches() -> None:
+    cloud = FakeCloud()
+    digest = config_hash("bug-fix", SHAPE)
+    _unshaped_record(cloud, digest, [digest, "older"])
+
+    report = deploy.backfill_shapes(
+        cloud, DEV, {"bug-fix": SHAPE, "test-repair": SHAPE}
+    )
+
+    record = cloud.record(DEV, "agents/bug-fix")
+    assert record["shape"] == SHAPE
+    assert record["history"][0]["shape"] == SHAPE
+    assert "shape" not in record["history"][1]
+    assert report == [
+        "agents/bug-fix: shape added; 1 history entries filled; "
+        "1 history entries left without (can't be rolled back to)",
+        "agents/test-repair: no record in dev",
+    ]
+    # Run again, nothing left to do but report.
+    assert deploy.backfill_shapes(cloud, DEV, {"bug-fix": SHAPE}) == [
+        "agents/bug-fix: has a shape; 1 history entries left without (can't be rolled back to)"
+    ]
+
+
+def test_backfill_skips_a_record_built_for_another_shape() -> None:
+    cloud = FakeCloud()
+    _unshaped_record(cloud, "other", [])
+    generation = cloud.objects[
+        (DEV.registry_bucket, "deployments/agents/bug-fix.json")
+    ].generation
+
+    [line] = deploy.backfill_shapes(cloud, DEV, {"bug-fix": SHAPE})
+
+    assert line.startswith("agents/bug-fix: skipped: runs shape other")
+    assert (
+        cloud.objects[
+            (DEV.registry_bucket, "deployments/agents/bug-fix.json")
+        ].generation
+        == generation
+    )
+
+
+def test_backfill_dry_run_writes_nothing() -> None:
+    cloud = FakeCloud()
+    _unshaped_record(cloud, config_hash("bug-fix", SHAPE), [])
+
+    [line] = deploy.backfill_shapes(cloud, DEV, {"bug-fix": SHAPE}, dry_run=True)
+
+    assert line == "agents/bug-fix: would be shape added"
+    assert "shape" not in cloud.record(DEV, "agents/bug-fix")
+
+
+def test_deploy_cli_records_the_checkouts_shape(tmp_path, monkeypatch) -> None:
+    cloud = FakeCloud()
+    monkeypatch.setattr(cli, "GoogleCloud", lambda: cloud)
+    monkeypatch.setenv("HACKBOT_DEPLOY_ACTOR", "test")
+    write_agent(tmp_path, "bug-fix", "1.0.0", broker=True)
+    shape = release.agent_shape(tmp_path, "bug-fix")
+    digest = config_hash("bug-fix", shape)
+    agent = cloud.build(image("bug-fix-agent", 1), digest)
+    broker = cloud.build(image("bug-fix-broker", 1), digest)
+
+    with pytest.raises(SystemExit) as exit_:
+        cli.main(
+            [
+                "deploy",
+                "agents/bug-fix",
+                "--env",
+                "dev",
+                "--agent-image",
+                agent,
+                "--broker-image",
+                broker,
+                "--root",
+                str(tmp_path),
+            ]
+        )
+
+    assert exit_.value.code == 0
+    assert cloud.record(DEV, "agents/bug-fix")["shape"] == shape
+
+
+def test_backfill_shapes_cli(tmp_path, monkeypatch, capsys) -> None:
+    cloud = FakeCloud()
+    monkeypatch.setattr(cli, "GoogleCloud", lambda: cloud)
+    write_agent(tmp_path, "bug-fix", "1.0.0", broker=True)
+    shape = release.agent_shape(tmp_path, "bug-fix")
+    _unshaped_record(cloud, config_hash("bug-fix", shape), [])
+
+    with pytest.raises(SystemExit) as exit_:
+        cli.main(
+            [
+                "backfill-shapes",
+                "--env",
+                "dev",
+                "--agents-dir",
+                str(tmp_path / "agents"),
+            ]
+        )
+
+    assert exit_.value.code == 0
+    assert capsys.readouterr().out == "agents/bug-fix: shape added\n"
+    assert cloud.record(DEV, "agents/bug-fix")["shape"] == shape

@@ -4,6 +4,10 @@ import pytest
 from hackbot_deploy.schema import CloudBatchRunner, CloudRunJobRunner, DeployConfig
 from pydantic import ValidationError
 
+AGENT_SECRET = "wandb-api-key"  # pragma: allowlist secret
+BROKER_SECRET = "bugzilla-unprivileged-api-key"  # pragma: allowlist secret
+OTHER_BROKER_SECRET = "phabricator-unprivileged-api-key"  # pragma: allowlist secret
+
 JOB = {"name": "default", "runtime": "cloud_run_job", "cpu": "6", "memory": "24Gi"}
 BATCH = {"name": "android", "runtime": "cloud_batch", "machine_type": "n2-standard-8"}
 
@@ -35,7 +39,7 @@ def test_the_toml_form_parses() -> None:
     data = tomllib.loads(
         """
 [deploy.secret_env]
-SOME_KEY = "some-secret"
+WANDB_API_KEY = "wandb-api-key"
 
 [[deploy.runner]]
 name = "default"
@@ -50,7 +54,7 @@ runtime = "cloud_batch"
 machine_type = "n2-standard-8"
 nested_virtualization = true
 [deploy.runner.broker]
-secret_env = { OTHER_KEY = "other-secret" }
+secret_env = { OTHER_KEY = "bugzilla-unprivileged-api-key" }
 """
     )
     config = DeployConfig.model_validate(data["deploy"])
@@ -58,8 +62,8 @@ secret_env = { OTHER_KEY = "other-secret" }
     # Each [deploy.runner.broker] belongs to the [[deploy.runner]] above it.
     assert default.broker is not None and default.broker.secret_env == {}
     assert android.broker is not None
-    assert android.broker.secret_env == {"OTHER_KEY": "other-secret"}
-    assert config.secret_env == {"SOME_KEY": "some-secret"}
+    assert android.broker.secret_env == {"OTHER_KEY": BROKER_SECRET}
+    assert config.secret_env == {"WANDB_API_KEY": AGENT_SECRET}
     assert config.has_broker
 
 
@@ -144,15 +148,14 @@ def test_manifest_entry_order_and_omissions() -> None:
         {
             **BATCH,
             "nested_virtualization": True,
-            "host_image": "android-emulator",
-            "broker": {"secret_env": {"Z": "z-secret"}},
+            "broker": {"secret_env": {"Z": BROKER_SECRET}},
         },
         {
             **JOB,
-            "broker": {"secret_env": {"Z": "z-secret", "A": "a-secret"}},
+            "broker": {"secret_env": {"Z": BROKER_SECRET, "A": OTHER_BROKER_SECRET}},
             "workspace": {"size": "40Gi"},
         },
-        secret_env={"Z": "z-secret", "A": "a-secret"},
+        secret_env={"Z": AGENT_SECRET, "A": AGENT_SECRET},
     )
     entry = config.manifest_entry()
     assert list(entry) == ["secret_env", "runner"]
@@ -174,7 +177,6 @@ def test_manifest_entry_order_and_omissions() -> None:
         "runtime",
         "machine_type",
         "nested_virtualization",
-        "host_image",
         "timeout_seconds",
         "broker",
     ]
@@ -193,3 +195,104 @@ def test_off_values_are_omitted() -> None:
         "machine_type",
         "timeout_seconds",
     ]
+
+
+# --- The limits webservices-infra's Terraform enforces ------------------------
+
+
+@pytest.mark.parametrize(
+    "fields",
+    [
+        {"cpu": "8", "memory": "32Gi"},
+        {"cpu": 1, "memory": "32768Mi"},
+        {"timeout_seconds": 172800},
+        {"timeout_seconds": 1},
+        {"workspace": {"size": "200Gi"}},
+        {"workspace": {"size": "100Gi"}},
+        {"broker": {"cpu": "8", "memory": "32Gi"}},
+        {"broker": {"secret_env": {"A": BROKER_SECRET, "B": OTHER_BROKER_SECRET}}},
+    ],
+)
+def test_cloud_run_runners_at_the_limits_are_accepted(fields: dict) -> None:
+    deploy({**JOB, **fields})
+
+
+@pytest.mark.parametrize(
+    ("fields", "error"),
+    [
+        ({"cpu": "3"}, "cpu must be one of 1, 2, 4, 6, 8"),
+        ({"cpu": "16"}, "cpu must be one of"),
+        ({"cpu": "0.5"}, "cpu must be one of"),
+        ({"cpu": "500m"}, "cpu must be one of"),
+        ({"cpu": 2.0}, "cpu must be one of"),
+        ({"memory": "33Gi"}, "at most 32768Mi"),
+        ({"memory": "32769Mi"}, "at most 32768Mi"),
+        ({"timeout_seconds": 172801}, "less than or equal to 172800"),
+        ({"timeout_seconds": 1.5}, "integer"),
+        ({"workspace": {"size": "201Gi"}}, "at most 204800Mi"),
+        ({"workspace": {"size": "1Ti"}}, "at most 204800Mi"),
+        ({"broker": {"cpu": "0.5"}}, "cpu must be one of"),
+        ({"broker": {"memory": "64Gi"}}, "at most 32768Mi"),
+        # The broker's keys stay out of the agent container, and the agent's
+        # out of the broker.
+        ({"broker": {"secret_env": {"KEY": AGENT_SECRET}}}, "may only read"),
+        ({"broker": {"secret_env": {"KEY": "some-secret"}}}, "may only read"),
+        # Set by Terraform on every broker.
+        (
+            {"broker": {"secret_env": {"BUGZILLA_API_KEY": BROKER_SECRET}}},
+            "set by Terraform",
+        ),
+    ],
+)
+def test_cloud_run_runners_past_the_limits_are_rejected(
+    fields: dict, error: str
+) -> None:
+    with pytest.raises(ValidationError, match=error):
+        deploy({**JOB, **fields})
+
+
+@pytest.mark.parametrize(
+    ("fields", "error"),
+    [
+        ({"machine_type": "n2-standard-32"}, "n2-standard-4"),
+        ({"machine_type": "c3-highcpu-22"}, "n2-standard-4"),
+        ({"host_image": "android-emulator"}, "custom VM images"),
+        ({"broker": {"secret_env": {"KEY": AGENT_SECRET}}}, "may only read"),
+    ],
+)
+def test_batch_runners_past_the_limits_are_rejected(fields: dict, error: str) -> None:
+    with pytest.raises(ValidationError, match=error):
+        deploy(JOB, {**BATCH, **fields})
+
+
+@pytest.mark.parametrize("machine_type", ["n2-standard-4", "n2-standard-16"])
+def test_batch_machine_types_in_the_list_are_accepted(machine_type: str) -> None:
+    deploy(JOB, {**BATCH, "machine_type": machine_type})
+
+
+def test_at_most_four_runners() -> None:
+    runners = [JOB, *({**BATCH, "name": f"r{i}"} for i in range(3))]
+    deploy(*runners)
+    with pytest.raises(ValidationError, match="at most 4"):
+        deploy(*runners, {**BATCH, "name": "r3"})
+
+
+def test_a_runner_name_is_at_most_twenty_characters() -> None:
+    deploy(JOB, {**BATCH, "name": "a" * 20})
+    with pytest.raises(ValidationError):
+        deploy(JOB, {**BATCH, "name": "a" * 21})
+
+
+@pytest.mark.parametrize(
+    ("secret_env", "error"),
+    [
+        ({"KEY": BROKER_SECRET}, "may only read wandb-api-key"),
+        ({"KEY": "some-secret"}, "may only read wandb-api-key"),
+        ({"BROKER_URL": AGENT_SECRET}, "set by Terraform"),
+        ({"SOURCE_REPO": AGENT_SECRET}, "set by Terraform"),
+    ],
+)
+def test_agent_secrets_are_limited(secret_env: dict, error: str) -> None:
+    deploy(JOB, secret_env={"WANDB_API_KEY": AGENT_SECRET})
+    with pytest.raises(ValidationError, match=error):
+        deploy(JOB, secret_env=secret_env)

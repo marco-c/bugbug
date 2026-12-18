@@ -1,15 +1,17 @@
-"""Read the deployment registry: what infra applied and what is deployed.
+"""Read the deployment registry: what is deployed, and how.
 
 One bucket per environment (``settings.registry_bucket``):
 
-- ``applied.json``, written by Terraform: each agent's runners, as its
-  ``hackbot.toml`` declares them, with each runner's runtime.
 - ``deployments/agents/<agent>.json``, written by the deploy pipeline: the
-  images the agent runs now.
+  images the agent runs now, and its ``shape`` (its runners, with each
+  runner's runtime, as its ``hackbot.toml`` declares them). Terraform builds
+  the agent's infrastructure from the same record.
 - ``batch/<instance>.json``, written by Terraform for each ``cloud_batch``
   runner: the static part of its job (VM, service account, runnables with
   their shared environment and secrets, notifications). The API adds the
   images and the run's own environment.
+- ``applied.json``, written by Terraform while it still reads agents.json:
+  only read for a record written before records carried a shape.
 
 Only runs on a non-default runner read it: the default one is always the
 agent's own Cloud Run Job.
@@ -42,38 +44,40 @@ async def _read_json(name: str) -> Any | None:
     return await asyncio.to_thread(_read_json_sync, name)
 
 
-async def _applied_agent(agent: str) -> dict[str, Any] | None:
-    """The agent's entry in applied.json, or None if infra hasn't applied it."""
+async def _record(agent: str) -> dict[str, Any] | None:
+    """The agent's deployment record, or None if it was never deployed here."""
+    return await _read_json(f"deployments/agents/{agent}.json")
+
+
+async def _runners(agent: str) -> list[dict[str, Any]] | None:
+    """The agent's runners, or None if it isn't deployed here."""
+    record = await _record(agent)
+    if record is None:
+        return None
+    if "shape" in record:
+        return record["shape"]["runner"]
+    # A record from before records carried a shape: what Terraform applied.
     applied = await _read_json("applied.json")
-    if applied is None:
-        return None
-    return applied["agents"].get(agent)
+    entry = (applied or {}).get("agents", {}).get(agent)
+    return entry["runner"] if entry else None
 
 
-async def applied_runner(agent: str, runner: str) -> dict[str, Any] | None:
-    """The runner as infra applied it (name, runtime, ...), or None if it hasn't."""
-    manifest = await _applied_agent(agent)
-    if not manifest:
+async def deployed_runner(agent: str, runner: str) -> dict[str, Any] | None:
+    """The runner as deployed (name, runtime, ...), or None if there's no such runner."""
+    runners = await _runners(agent)
+    if not runners:
         return None
-    return next((r for r in manifest["runner"] if r["name"] == runner), None)
+    return next((r for r in runners if r["name"] == runner), None)
 
 
 async def deployed_images(agent: str) -> dict[str, str] | None:
-    """The images a Batch run of the agent takes, by container, or None if none fits.
+    """The images a Batch run of the agent takes, by container, or None if never deployed.
 
-    Those of its latest deployment, while they still fit the shape Terraform
-    applied (their config_hash is in its ``compatible`` list), so rollbacks
-    and expands keep working. After a contract, the record only catches up on
-    the next deploy (Terraform puts the new images on Cloud Run Jobs itself),
-    so the images Terraform pinned for the shape are taken instead, if any.
+    Those of its deployment record, the same ones Terraform puts on the
+    agent's Cloud Run Jobs.
     """
-    manifest = await _applied_agent(agent)
-    if not manifest:
-        return None
-    record = await _read_json(f"deployments/agents/{agent}.json")
-    if record is not None and record["config_hash"] in manifest["compatible"]:
-        return record["images"]
-    return manifest.get("images")
+    record = await _record(agent)
+    return record["images"] if record is not None else None
 
 
 async def batch_job_spec(agent: str, runner: str) -> dict[str, Any] | None:

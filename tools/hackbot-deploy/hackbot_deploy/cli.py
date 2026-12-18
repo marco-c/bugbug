@@ -293,12 +293,21 @@ def release_(
     digests: Annotated[
         Path, typer.Option(help="Where the build wrote its .digest files.")
     ],
+    root: Root = Path("."),
 ) -> None:
-    """Deploy what the plan lists and the build built; fail naming what didn't make it."""
+    """Deploy what the plan lists and the build built; fail naming what didn't make it.
+
+    An agent is recorded with its shape from this checkout's hackbot.toml.
+    """
     planned = [release.Planned.parse(line) for line in plan.read_text().splitlines()]
     cloud = GoogleCloud()
     released, failed = release.run(
-        cloud, deploy.ENVIRONMENTS[env], planned, digests, actor=_actor(cloud)
+        cloud,
+        deploy.ENVIRONMENTS[env],
+        planned,
+        digests,
+        actor=_actor(cloud),
+        root=root,
     )
     print(f"Released to {env}:")
     for line in released or ["nothing"]:
@@ -392,10 +401,13 @@ def deploy_(
         bool, typer.Option(help="Deploy even if a newer build is already running.")
     ] = False,
     dry_run: DryRun = False,
+    root: Root = Path("."),
 ) -> None:
     """Record images for an environment; its next Terraform apply puts them on.
 
-    Run spacelift-apply (or let the environment's next apply run) afterwards.
+    An agent is recorded with its shape from this checkout's hackbot.toml,
+    which must be the shape its images were built for. Run spacelift-apply
+    (or let the environment's next apply run) afterwards.
     """
     kind, short = deploy.split_id(name)
     cloud = GoogleCloud()
@@ -421,9 +433,36 @@ def deploy_(
         if broker_image:
             images["broker"] = broker_image
         result = deploy.deploy_agent(
-            cloud, short, deploy.ENVIRONMENTS[env], images, **common
+            cloud,
+            short,
+            deploy.ENVIRONMENTS[env],
+            images,
+            shape=release.agent_shape(root, short),
+            **common,
         )
     _report(result)
+
+
+@app.command("backfill-shapes")
+def backfill_shapes(
+    env: EnvOption,
+    dry_run: DryRun = False,
+    agents_dir: AgentsDir = Path("agents"),
+) -> None:
+    """Add each agent's shape to its records in an environment, where they lack one.
+
+    One-off, before Terraform reads shapes from records. Shapes come from
+    this checkout's hackbot.toml files, and go only where a record's (or
+    history entry's) config_hash says its images were built for that shape.
+    """
+    shapes = {
+        name: config.manifest_entry()
+        for name, config in manifest.load_configs(agents_dir).items()
+    }
+    for line in deploy.backfill_shapes(
+        GoogleCloud(), deploy.ENVIRONMENTS[env], shapes, dry_run=dry_run
+    ):
+        print(line)
 
 
 @app.command()

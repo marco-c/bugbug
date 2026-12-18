@@ -19,6 +19,11 @@ FIXTURE = Path(__file__).parent / "fixtures" / "agents-v2.json"
 JOB = {"name": "default", "runtime": "cloud_run_job", "cpu": "6", "memory": "24Gi"}
 BATCH = {"name": "android", "runtime": "cloud_batch", "machine_type": "n2-standard-8"}
 
+# Secrets a shape may hand the agent and the broker (schema.py's limits).
+AGENT_SECRET = "wandb-api-key"  # pragma: allowlist secret
+BROKER_SECRET = "bugzilla-unprivileged-api-key"  # pragma: allowlist secret
+OTHER_BROKER_SECRET = "phabricator-unprivileged-api-key"  # pragma: allowlist secret
+
 TOML = '[[deploy.runner]]\nname = "default"\nruntime = "cloud_run_job"\ncpu = "1"\n'
 
 
@@ -137,7 +142,7 @@ def test_an_empty_table_hashes_like_a_missing_one() -> None:
 
 
 def test_the_hash_ignores_bookkeeping_and_key_order() -> None:
-    entry = config(secret_env={"B": "b-secret", "A": "a-secret"}).manifest_entry()
+    entry = config(secret_env={"B": AGENT_SECRET, "A": AGENT_SECRET}).manifest_entry()
     reordered = {
         **dict(reversed(list(entry.items()))),
         "config_hash": "x",
@@ -151,18 +156,18 @@ def test_the_hash_ignores_bookkeeping_and_key_order() -> None:
     [
         ({}, {"cpu": "8", "memory": "32Gi"}, Change.EXPAND),
         ({}, {"timeout_seconds": 3600}, Change.EXPAND),
-        ({}, {"secret_env": {"NEW": "new-secret"}}, Change.EXPAND),
+        ({}, {"secret_env": {"NEW": AGENT_SECRET}}, Change.EXPAND),
         (
-            {"secret_env": {"A": "a-secret"}},
-            {"secret_env": {"A": "a-secret", "B": "b-secret"}},
+            {"secret_env": {"A": AGENT_SECRET}},
+            {"secret_env": {"A": AGENT_SECRET, "B": AGENT_SECRET}},
             Change.EXPAND,
         ),
         ({}, {"workspace": {"size": "40Gi"}}, Change.EXPAND),
-        ({"secret_env": {"KEY": "some-secret"}}, {}, Change.CONTRACT),
-        # The same variable pointed at another secret.
+        ({"secret_env": {"KEY": AGENT_SECRET}}, {}, Change.CONTRACT),
+        # The secret moved to another variable.
         (
-            {"secret_env": {"KEY": "some-secret"}},
-            {"secret_env": {"KEY": "other-secret"}},
+            {"secret_env": {"KEY": AGENT_SECRET}},
+            {"secret_env": {"OTHER": AGENT_SECRET}},
             Change.CONTRACT,
         ),
         ({"workspace": {"size": "40Gi"}}, {}, Change.CONTRACT),
@@ -170,18 +175,19 @@ def test_the_hash_ignores_bookkeeping_and_key_order() -> None:
         ({}, {"broker": {}}, Change.CONTRACT),
         ({"broker": {}}, {}, Change.CONTRACT),
         (
-            {"broker": {"secret_env": {"KEY": "some-secret"}}},
+            {"broker": {"secret_env": {"KEY": BROKER_SECRET}}},
             {"broker": {}},
             Change.CONTRACT,
         ),
+        # The same variable pointed at another secret.
         (
-            {"broker": {"secret_env": {"KEY": "some-secret"}}},
-            {"broker": {"secret_env": {"KEY": "other-secret"}}},
+            {"broker": {"secret_env": {"KEY": BROKER_SECRET}}},
+            {"broker": {"secret_env": {"KEY": OTHER_BROKER_SECRET}}},
             Change.CONTRACT,
         ),
         (
             {"broker": {}},
-            {"broker": {"secret_env": {"KEY": "some-secret"}}},
+            {"broker": {"secret_env": {"KEY": BROKER_SECRET}}},
             Change.EXPAND,
         ),
         ({"broker": {}}, {"broker": {"cpu": "2", "memory": "4Gi"}}, Change.EXPAND),
@@ -210,17 +216,10 @@ def test_classify_treats_a_runtime_change_as_a_contract() -> None:
         ((BATCH,), ({**BATCH, "timeout_seconds": 10800},), Change.EXPAND),
         ((BATCH,), ({**BATCH, "nested_virtualization": True},), Change.EXPAND),
         (({**BATCH, "nested_virtualization": True},), (BATCH,), Change.CONTRACT),
-        ((BATCH,), ({**BATCH, "host_image": "custom"},), Change.CONTRACT),
-        (({**BATCH, "host_image": "custom"},), (BATCH,), Change.CONTRACT),
-        (
-            ({**BATCH, "host_image": "custom"},),
-            ({**BATCH, "host_image": "other"},),
-            Change.CONTRACT,
-        ),
         ((BATCH,), ({**BATCH, "broker": {}},), Change.CONTRACT),
         (
             ({**BATCH, "broker": {}},),
-            ({**BATCH, "broker": {"secret_env": {"KEY": "some-secret"}}},),
+            ({**BATCH, "broker": {"secret_env": {"KEY": BROKER_SECRET}}},),
             Change.EXPAND,
         ),
         ((BATCH,), ({**BATCH, "name": "kvm"},), Change.CONTRACT),  # a rename

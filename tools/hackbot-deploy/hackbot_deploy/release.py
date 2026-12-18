@@ -2,7 +2,8 @@
 
 A release is a version bump. A build plans which deployables to release into
 its environment (``plan``), builds their images, then records them one after
-another (``run``); one failing doesn't stop the rest. The environment's
+another (``run``), an agent's with its shape from the same checkout; one
+failing doesn't stop the rest. The environment's
 Terraform apply, which the build runs next, is what deploys them.
 
 The plan is a text file the build config reads too, one deployable per line:
@@ -12,6 +13,7 @@ The plan is a text file the build config reads too, one deployable per line:
 import re
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 from hackbot_deploy import deploy, manifest
 
@@ -132,6 +134,17 @@ def built_images(planned: Planned, digests: Path) -> dict[str, str] | None:
     return {container: path.read_text().strip() for container, path in files.items()}
 
 
+def agent_shape(root: Path, agent: str) -> dict[str, Any]:
+    """An agent's shape, from its ``[deploy]`` table in the checkout at ``root``."""
+    config = manifest.load_config(root / deploy.AGENTS / agent / "hackbot.toml")
+    if config is None:
+        raise deploy.DeployError(f"{deploy.AGENTS}/{agent} has no [deploy] table")
+    # Terraform takes the agent's name from its record, so it has to be one
+    # that can name the agent's resources.
+    manifest.check_names({agent: config})
+    return config.manifest_entry()
+
+
 def run(
     cloud: deploy.Cloud,
     env: deploy.Environment,
@@ -139,8 +152,12 @@ def run(
     digests: Path,
     *,
     actor: str,
+    root: Path = Path("."),
 ) -> tuple[list[str], list[str]]:
-    """Deploy every planned deployable that built. Return what was released and what failed."""
+    """Deploy every planned deployable that built. Return what was released and what failed.
+
+    ``root`` is the checkout the build built from, where agents' shapes are read.
+    """
     released, failed = [], []
     for item in planned:
         kind, short = deploy.split_id(item.name)
@@ -153,12 +170,13 @@ def run(
             if kind == deploy.SERVICES:
                 deploy.deploy_service(cloud, short, env, images[short], **common)
             else:
-                deploy.deploy_agent(cloud, short, env, images, **common)
+                shape = agent_shape(root, short)
+                deploy.deploy_agent(cloud, short, env, images, shape=shape, **common)
         except deploy.WaitingForInfra:
             failed.append(
                 f"{item.name}: its shape isn't applied in {env.name}; apply the infra PR, then rerun"
             )
-        except deploy.DeployError as exc:
+        except (deploy.DeployError, manifest.ManifestError) as exc:
             failed.append(f"{item.name}: {exc}")
         else:
             released.append(f"{item.name} {item.version}")

@@ -426,7 +426,7 @@ def registry_state(monkeypatch):
         "images": {"agent": "agent@sha256:a", "broker": "broker@sha256:b"},
     }
 
-    async def applied_runner(agent, runner):
+    async def deployed_runner(agent, runner):
         return state["runners"].get(runner) if agent == "bug-fix" else None
 
     async def batch_job_spec(agent, runner):
@@ -435,7 +435,7 @@ def registry_state(monkeypatch):
     async def deployed_images(agent):
         return state["images"]
 
-    monkeypatch.setattr(registry, "applied_runner", applied_runner)
+    monkeypatch.setattr(registry, "deployed_runner", deployed_runner)
     monkeypatch.setattr(registry, "batch_job_spec", batch_job_spec)
     monkeypatch.setattr(registry, "deployed_images", deployed_images)
     return state
@@ -495,11 +495,11 @@ def test_the_runner_lookup_comes_before_any_query(client, db, triggered, monkeyp
     # parent run is read, which then refuses the unknown parent.
     looked_up = []
 
-    async def applied_runner(agent, runner):
+    async def deployed_runner(agent, runner):
         looked_up.append((agent, runner))
         return {"name": runner, "runtime": "cloud_run_job"}
 
-    monkeypatch.setattr(registry, "applied_runner", applied_runner)
+    monkeypatch.setattr(registry, "deployed_runner", deployed_runner)
     resp = client.post(
         "/agents/test-repair-fix/runs",
         json={"parent_run_id": str(uuid.uuid4()), "runner": "big"},
@@ -603,5 +603,5 @@ def test_a_batch_run_with_no_fitting_images_fails_visibly(
 
     assert resp.status_code == 502
     assert db.added.status == RunStatus.failed.value
-    assert "no deployed images that fit its applied shape" in db.added.error
+    assert "has no deployed images" in db.added.error
     assert submitted == []

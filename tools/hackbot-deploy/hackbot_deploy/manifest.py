@@ -15,7 +15,6 @@ entry carries two bookkeeping keys besides the shape itself:
 An agent without a ``[deploy]`` table isn't deployed yet and is left out.
 """
 
-import hashlib
 import json
 import re
 import tomllib
@@ -26,7 +25,7 @@ from typing import Any
 from pydantic import ValidationError
 
 from hackbot_deploy.deploy import ENVIRONMENTS
-from hackbot_deploy.schema import NAME_PATTERN, DeployConfig
+from hackbot_deploy.schema import NAME_PATTERN, DeployConfig, config_hash
 
 # A Cloud Run Job name is a DNS label, so at most 63 characters (tested: Cloud
 # Run creates and runs a Job with a 63-character name, shortening its
@@ -41,8 +40,6 @@ GENERATOR = "hackbot-deploy"
 # How many shapes back a rollback can reach. Every expand appends one; a
 # contract resets the list. Older shapes fall off the front.
 MAX_COMPATIBLE = 20
-
-_BOOKKEEPING = ("config_hash", "compatible")
 
 
 class ManifestError(Exception):
@@ -59,23 +56,6 @@ class Change(StrEnum):
     EXPAND = "expand"
     # Infrastructure the old image may not run on: rollback is cut off.
     CONTRACT = "contract"
-
-
-def config_hash(name: str, entry: dict[str, Any]) -> str:
-    """Hash an agent's shape.
-
-    sha256 over the canonical JSON of the entry with the agent's name added and
-    the bookkeeping keys removed: sorted keys, no whitespace, UTF-8, first 16
-    hex characters. The name is included so one agent's image can never pass
-    another agent's gate. webservices-infra documents this same algorithm, and
-    the two must never drift.
-    """
-    body = {k: v for k, v in entry.items() if k not in _BOOKKEEPING}
-    body["name"] = name
-    canonical = json.dumps(
-        body, sort_keys=True, separators=(",", ":"), ensure_ascii=False
-    )
-    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()[:16]
 
 
 def load_config(path: Path) -> DeployConfig | None:
