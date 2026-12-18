@@ -27,6 +27,7 @@ jobs:
           - mcp
           - hackbot-pulse-listener
           - hackbot-api
+          - hackbot-mcp
           - hackbot-ui
     steps:
       - uses: actions/checkout@v4
