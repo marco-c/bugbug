@@ -24,6 +24,7 @@ mcp-server = ["moz-agent-tools[mcp-server]"]
 # classes of a CLI tool, not a published library API — a minor/patch bump
 # could change their behavior without notice.
 phabricator = ["MozPhab==2.15.3"]
+dev = ["pytest>=8.0.0", "pytest-asyncio>=0.23.0", "pytest-cov>=7.1.0"]
 
 [tool.uv.sources]
 moz-agent-tools = { workspace = true }

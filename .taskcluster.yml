@@ -163,19 +163,19 @@ tasks:
                     git -c advice.detachedHead=false checkout ${head_rev} &&
                     export COVERAGE_FILE=$(pwd)/.coverage &&
                     cd libs/agent-tools &&
-                    uv run --locked --with pytest==9.1.0 --with pytest-cov==7.1.0 --with pytest-asyncio==1.4.0 --extra bugzilla --extra firefox --extra claude-sdk --extra mcp-server pytest --cov=agent_tools --cov-append tests/ &&
+                    uv run --locked --extra dev --extra bugzilla --extra firefox --extra claude-sdk --extra mcp-server pytest --cov=agent_tools --cov-append tests/ &&
                     cd ../hackbot-runtime &&
-                    uv run --locked --with pytest==9.1.0 --with pytest-cov==7.1.0 --with pytest-asyncio==1.4.0 --extra claude-sdk --extra codex-sdk --extra phabricator pytest --cov=hackbot_runtime --cov-append tests/ &&
+                    uv run --locked --extra dev --extra claude-sdk --extra codex-sdk --extra phabricator pytest --cov=hackbot_runtime --cov-append tests/ &&
                     cd ../phabricator-client &&
-                    uv run --locked --with pytest==9.1.0 --with pytest-cov==7.1.0 --with pytest-asyncio==1.4.0 pytest --cov=phabricator_client --cov-append tests/ &&
+                    uv run --locked --extra dev pytest --cov=phabricator_client --cov-append tests/ &&
                     cd ../phabricator-proxy &&
-                    uv run --locked --with pytest==9.1.0 --with pytest-cov==7.1.0 --with pytest-asyncio==1.4.0 pytest --cov=phabricator_proxy --cov-append tests/ &&
+                    uv run --locked --extra dev pytest --cov=phabricator_proxy --cov-append tests/ &&
                     cd ../lando-client &&
-                    uv run --locked --with pytest==9.1.0 --with pytest-cov==7.1.0 --with pytest-asyncio==1.4.0 pytest --cov=lando_client --cov-append tests/ &&
+                    uv run --locked --extra dev pytest --cov=lando_client --cov-append tests/ &&
                     cd ../hackbot-client &&
-                    uv run --locked --with pytest==9.1.0 --with pytest-cov==7.1.0 --with pytest-asyncio==1.4.0 pytest --cov=hackbot_client --cov-append tests/ &&
+                    uv run --locked --extra dev pytest --cov=hackbot_client --cov-append tests/ &&
                     cd ../testrail-client &&
-                    uv run --locked --with pytest==9.1.0 --with pytest-cov==7.1.0 --with pytest-asyncio==1.4.0 pytest --cov=testrail_client --cov-append tests/ &&
+                    uv run --locked --extra dev pytest --cov=testrail_client --cov-append tests/ &&
                     cd ../.. &&
                     bash <(curl -s https://codecov.io/bash)"
               metadata:
@@ -197,11 +197,11 @@ tasks:
                     git -c advice.detachedHead=false checkout ${head_rev} &&
                     export COVERAGE_FILE=$(pwd)/.coverage &&
                     cd services/hackbot-api &&
-                    uv run --locked --with pytest==9.1.0 --with pytest-cov==7.1.0 --with pytest-asyncio==1.4.0 --extra dev pytest --cov=app --cov-append tests/ &&
+                    uv run --locked --extra dev pytest --cov=app --cov-append tests/ &&
                     cd ../hackbot-pulse-listener &&
-                    uv run --locked --with pytest==9.1.0 --with pytest-cov==7.1.0 --with pytest-asyncio==1.4.0 pytest --cov=app --cov-append tests/ &&
+                    uv run --locked --extra dev pytest --cov=app --cov-append tests/ &&
                     cd ../mcp &&
-                    uv run --locked --with pytest==9.1.0 --with pytest-cov==7.1.0 --with pytest-asyncio==1.4.0 --with pytest-mock==3.15.1 pytest --cov=bugbug_mcp --cov-append tests/ &&
+                    uv run --locked --extra dev pytest --cov=bugbug_mcp --cov-append tests/ &&
                     cd ../.. &&
                     bash <(curl -s https://codecov.io/bash)"
               metadata:
@@ -223,23 +223,23 @@ tasks:
                     git -c advice.detachedHead=false checkout ${head_rev} &&
                     export COVERAGE_FILE=$(pwd)/.coverage &&
                     cd agents/bug-fix &&
-                    uv run --locked --with pytest==9.1.0 --with pytest-cov==7.1.0 --with pytest-asyncio==1.4.0 pytest --cov=hackbot_agents --cov-append tests/ &&
+                    uv run --locked --extra dev pytest --cov=hackbot_agents --cov-append tests/ &&
                     cd ../build-repair &&
-                    uv run --locked --with pytest==9.1.0 --with pytest-cov==7.1.0 --with pytest-asyncio==1.4.0 pytest --cov=hackbot_agents --cov-append tests/ &&
+                    uv run --locked --extra dev pytest --cov=hackbot_agents --cov-append tests/ &&
                     cd ../frontend-triage &&
-                    uv run --locked --with pytest==9.1.0 --with pytest-cov==7.1.0 --with pytest-asyncio==1.4.0 pytest --cov=hackbot_agents --cov-append tests/ &&
+                    uv run --locked --extra dev pytest --cov=hackbot_agents --cov-append tests/ &&
                     cd ../gecko-triage &&
-                    uv run --locked --with pytest==9.1.0 --with pytest-cov==7.1.0 --with pytest-asyncio==1.4.0 pytest --cov=hackbot_agents --cov-append tests/ &&
+                    uv run --locked --extra dev pytest --cov=hackbot_agents --cov-append tests/ &&
                     cd ../perf-fix-scout &&
-                    uv run --locked --with pytest==9.1.0 --with pytest-cov==7.1.0 --with pytest-asyncio==1.4.0 pytest --cov=hackbot_agents --cov-append tests/ &&
+                    uv run --locked --extra dev pytest --cov=hackbot_agents --cov-append tests/ &&
                     cd ../perf-triage &&
-                    uv run --locked --with pytest==9.1.0 --with pytest-cov==7.1.0 --with pytest-asyncio==1.4.0 pytest --cov=hackbot_agents --cov-append tests/ &&
+                    uv run --locked --extra dev pytest --cov=hackbot_agents --cov-append tests/ &&
                     cd ../test-repair &&
-                    uv run --locked --with pytest==9.1.0 --with pytest-cov==7.1.0 --with pytest-asyncio==1.4.0 pytest --cov=hackbot_agents --cov-append tests/ &&
+                    uv run --locked --extra dev pytest --cov=hackbot_agents --cov-append tests/ &&
                     cd ../test-repair-fix &&
-                    uv run --locked --with pytest==9.1.0 --with pytest-cov==7.1.0 --with pytest-asyncio==1.4.0 pytest --cov=hackbot_agents --cov-append tests/ &&
+                    uv run --locked --extra dev pytest --cov=hackbot_agents --cov-append tests/ &&
                     cd ../uplift-resolve &&
-                    uv run --locked --with pytest==9.1.0 --with pytest-cov==7.1.0 --with pytest-asyncio==1.4.0 pytest --cov=hackbot_agents --cov-append tests/ &&
+                    uv run --locked --extra dev pytest --cov=hackbot_agents --cov-append tests/ &&
                     cd ../.. &&
                     bash <(curl -s https://codecov.io/bash)"
               metadata:

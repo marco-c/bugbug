@@ -14,6 +14,7 @@ claude-sdk = ["claude-agent-sdk>=0.1.30"]
 mcp-server = ["fastmcp>=3.4.0", "uvicorn"]
 searchfox = ["searchfox>=0.20.3"]
 vcs = ["httpx"]
+dev = ["pytest>=8.0.0", "pytest-asyncio>=0.23.0", "pytest-cov>=7.1.0"]
 
 [tool.uv.sources]
 bugzilla-client = { workspace = true }
