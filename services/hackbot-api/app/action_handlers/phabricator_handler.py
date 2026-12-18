@@ -38,12 +38,6 @@ def _client() -> PhabricatorClient:
     return PhabricatorClient(settings.phabricator)
 
 
-async def _conduit_request(
-    client: PhabricatorClient, method: str, **payload: Any
-) -> dict:
-    return await client.conduit_request(method, **payload)
-
-
 # Repository PHIDs looked up by name, kept for the life of the process.
 _repository_phids: dict[str, str] = {}
 
@@ -63,7 +57,7 @@ async def _repository_phid(client: PhabricatorClient) -> str:
     name = os.environ.get("PHABRICATOR_REPOSITORY_NAME", "mozilla-central")
     if name in _repository_phids:
         return _repository_phids[name]
-    result = await _conduit_request(client, "diffusion.repository.search")
+    result = await client.conduit_request("diffusion.repository.search")
     for repository in result.get("data", []):
         fields = repository.get("fields", {})
         if fields.get("shortName") == name or fields.get("name") == name:
@@ -74,8 +68,8 @@ async def _repository_phid(client: PhabricatorClient) -> str:
 
 async def _revision_phid(client: PhabricatorClient, revision_id: int) -> str | None:
     """The PHID of ``D<revision_id>``, or None (logged) when there is no such revision."""
-    result = await _conduit_request(
-        client, "differential.revision.search", constraints={"ids": [revision_id]}
+    result = await client.conduit_request(
+        "differential.revision.search", constraints={"ids": [revision_id]}
     )
     data = result.get("data") or []
     if not data:
@@ -90,14 +84,14 @@ async def _reviewer_phids(client: PhabricatorClient, reviewers: list[str]) -> li
     slugs = [r.removeprefix("#") for r in reviewers if r.startswith("#")]
     phids: dict[str, str] = {}
     if usernames:
-        result = await _conduit_request(
-            client, "user.search", constraints={"usernames": usernames}
+        result = await client.conduit_request(
+            "user.search", constraints={"usernames": usernames}
         )
         for user in result["data"]:
             phids[user["fields"]["username"].lower()] = user["phid"]
     if slugs:
-        result = await _conduit_request(
-            client, "project.search", constraints={"slugs": slugs}
+        result = await client.conduit_request(
+            "project.search", constraints={"slugs": slugs}
         )
         for slug, match in result["maps"]["slugMap"].items():
             phids[f"#{slug}".lower()] = match["projectPHID"]
@@ -139,8 +133,8 @@ def _revision_title(title: str) -> str:
 
 async def _revision_fields(client: PhabricatorClient, revision_id: int) -> dict:
     """The current fields (title/summary/status) of an existing revision."""
-    result = await _conduit_request(
-        client, "differential.revision.search", constraints={"ids": [int(revision_id)]}
+    result = await client.conduit_request(
+        "differential.revision.search", constraints={"ids": [int(revision_id)]}
     )
     data = result.get("data") or []
     return data[0].get("fields", {}) if data else {}
@@ -151,8 +145,7 @@ async def _diff_commits(client: PhabricatorClient, diff_id: Any) -> list[dict]:
     if not diff_id:
         return []
 
-    result = await _conduit_request(
-        client,
+    result = await client.conduit_request(
         "differential.diff.search",
         constraints={"ids": [int(diff_id)]},
         attachments={"commits": True},
@@ -236,8 +229,7 @@ async def _set_local_commits(
         commit_info["summary"] = title
         commit_info["message"] = message
 
-    await _conduit_request(
-        client,
+    await client.conduit_request(
         "differential.setdiffproperty",
         diff_id=diff_id,
         name="local:commits",
@@ -291,8 +283,7 @@ async def _edit_revision(
 ) -> ActionResult:
     try:
         async with _client() as client:
-            await _conduit_request(
-                client,
+            await client.conduit_request(
                 "differential.revision.edit",
                 objectIdentifier=revision_id,
                 transactions=transactions,
@@ -397,8 +388,7 @@ class SubmitPatchHandler:
                     await _reviewer_phids(client, reviewers) if reviewers else []
                 )
 
-                diff_result = await _conduit_request(
-                    client,
+                diff_result = await client.conduit_request(
                     "differential.creatediff",
                     repositoryPHID=await _repository_phid(client),
                     **submission["diff"],
@@ -432,8 +422,8 @@ class SubmitPatchHandler:
                         {"type": "reviewers.set", "value": reviewer_phids}
                     )
 
-                revision_result = await _conduit_request(
-                    client, "differential.revision.edit", transactions=transactions
+                revision_result = await client.conduit_request(
+                    "differential.revision.edit", transactions=transactions
                 )
                 revision_id = revision_result["object"]["id"]
 
@@ -504,8 +494,7 @@ class UpdatePatchHandler:
                 for commit_info in submission["local_commits"].values():
                     commit_info.update(author_fields)
 
-                diff_result = await _conduit_request(
-                    client,
+                diff_result = await client.conduit_request(
                     "differential.creatediff",
                     repositoryPHID=await _repository_phid(client),
                     **submission["diff"],
@@ -527,8 +516,7 @@ class UpdatePatchHandler:
                     transactions.append({"type": "testPlan", "value": test_plan})
                 transactions += extra_transactions
 
-                await _conduit_request(
-                    client,
+                await client.conduit_request(
                     "differential.revision.edit",
                     objectIdentifier=revision_id,
                     transactions=transactions,

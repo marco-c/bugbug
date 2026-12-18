@@ -13,7 +13,6 @@ from types import SimpleNamespace
 
 import pytest
 from app import actions_applier
-from app.action_handlers import phabricator_handler
 from app.actions_applier import (
     apply_all_pending,
     on_run_completed,
@@ -21,6 +20,7 @@ from app.actions_applier import (
 )
 from app.agents import AGENT_REGISTRY, AgentSpec
 from app.schemas import AgentInputs, RunStatus
+from phabricator_client import PhabricatorClient
 from sqlalchemy.dialects import postgresql
 
 _CLIENT = object()
@@ -658,7 +658,7 @@ async def test_actions_on_one_revision_apply_as_one_edit(monkeypatch):
         calls.append((method, payload))
         return {"object": {"id": 42}}
 
-    monkeypatch.setattr(phabricator_handler, "_conduit_request", fake_conduit)
+    monkeypatch.setattr(PhabricatorClient, "conduit_request", fake_conduit)
     rows = [
         (
             _row(
