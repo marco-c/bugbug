@@ -10,12 +10,11 @@ from testrail_client import client as client_module
 
 
 class _FakeResponse:
+    is_error = False
+
     def __init__(self, payload=None, content: bytes | None = None):
         self._payload = payload
         self.content = b"{}" if content is None else content
-
-    def raise_for_status(self) -> None:
-        pass
 
     def json(self):
         return self._payload
@@ -175,6 +174,7 @@ async def test_endpoint_wrappers(monkeypatch):
         steps=[CaseStep(content="Open", expected="It opens")],
         preconditions="A PDF is available.",
         labels=["AI Generated"],
+        custom_fields={"custom_automation_status": 1},
     )
     assert captured["url"].endswith("/add_case/20")
     assert captured["json"] == {
@@ -184,6 +184,7 @@ async def test_endpoint_wrappers(monkeypatch):
         "custom_steps_separated": [{"content": "Open", "expected": "It opens"}],
         "custom_preconds": "A PDF is available.",
         "labels": ["AI Generated"],
+        "custom_automation_status": 1,
     }
 
     await client.add_run(suite_id=10, case_ids=[101], name="Run", description="Summary")
@@ -219,6 +220,26 @@ async def test_optional_fields_are_left_out_when_empty(monkeypatch):
 
     await client.add_run(suite_id=10, case_ids=[101], name="Run", description="")
     assert "description" not in captured["json"]
+
+
+async def test_error_includes_testrail_reason(monkeypatch):
+    class _ErrorClient:
+        def __init__(self, **kwargs):
+            pass
+
+        async def request(self, method, url, **kwargs):
+            return httpx.Response(
+                400,
+                json={"error": "Field :custom_automation_status is a required field."},
+            )
+
+    monkeypatch.setattr(client_module.httpx, "AsyncClient", _ErrorClient)
+
+    with pytest.raises(
+        client_module.TestRailError,
+        match="add_case/20: Field :custom_automation_status",
+    ):
+        await _client().add_case(20, title="Case", type_id=6, template_id=2, steps=[])
 
 
 def test_suite_url_default_base():

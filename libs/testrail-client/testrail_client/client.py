@@ -28,6 +28,20 @@ from testrail_client.models import (
 )
 
 
+class TestRailError(RuntimeError):
+    """TestRail rejected a request; the message includes TestRail's reason."""
+
+
+def _error_detail(response: httpx.Response) -> str:
+    try:
+        body = response.json()
+    except ValueError:
+        return response.text
+    if isinstance(body, dict) and body.get("error"):
+        return str(body["error"])
+    return response.text
+
+
 class TestRailClient:
     def __init__(self, settings: TestRailSettings | None = None) -> None:
         self.settings = settings or TestRailSettings.from_env()
@@ -65,7 +79,11 @@ class TestRailClient:
         self, method: str, endpoint: str, data: dict[str, Any] | None = None
     ) -> dict[str, Any] | list[Any]:
         response = await self._http.request(method, self._api_url(endpoint), json=data)
-        response.raise_for_status()
+        if response.is_error:
+            raise TestRailError(
+                f"TestRail returned {response.status_code} for {endpoint}: "
+                f"{_error_detail(response)}"
+            )
         if not response.content:
             return {}
         result = response.json()
@@ -113,6 +131,7 @@ class TestRailClient:
         steps: list[CaseStep],
         preconditions: str | None = None,
         labels: list[str] | None = None,
+        custom_fields: dict[str, Any] | None = None,
     ) -> Case:
         payload: dict[str, Any] = {
             "title": title,
@@ -124,6 +143,8 @@ class TestRailClient:
             payload["custom_preconds"] = preconditions
         if labels:
             payload["labels"] = labels
+        if custom_fields:
+            payload.update(custom_fields)
         response = await self.request("POST", f"add_case/{section_id}", payload)
         return Case.model_validate(response)
 

@@ -1,4 +1,4 @@
-from testrail_client.client import TestRailClient
+from testrail_client.client import TestRailClient, TestRailError
 from testrail_client.config import TestRailSettings
 from testrail_client.models import (
     Case,
@@ -25,5 +25,6 @@ __all__ = [
     "Suite",
     "Template",
     "TestRailClient",
+    "TestRailError",
     "TestRailSettings",
 ]

@@ -170,6 +170,7 @@ async def test_submit_test_plan_creates_suite_section_and_cases(monkeypatch):
         "type_id": 6,
         "template_id": 2,
         "labels": ["AI Generated"],
+        "custom_fields": {"custom_automation_status": 1},
         "preconditions": "A PDF is available.",
         "steps": [
             testrail_models.CaseStep(content="Open the PDF", expected=""),

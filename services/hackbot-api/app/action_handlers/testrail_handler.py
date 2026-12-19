@@ -15,6 +15,8 @@ _CASE_TEMPLATE_NAME = "Test Case (Steps)"
 _CASE_LABEL = "AI Generated"
 _SECTION_NAME = "Test Cases"
 _CASE_STATUSES = ("passed", "failed", "unsuitable")
+# Required in the Firefox projects; the API, unlike the UI, does not fill in its default.
+_CASE_CUSTOM_FIELDS = {"custom_automation_status": 1}  # Untriaged
 
 
 def _client() -> TestRailClient:
@@ -134,6 +136,7 @@ class SubmitTestPlanHandler:
                         steps=_separated_steps(test_case),
                         preconditions=test_case.get("preconditions"),
                         labels=[_CASE_LABEL],
+                        custom_fields=_CASE_CUSTOM_FIELDS,
                     )
                     case_id = case.id
                     created_case_ids[generated_id] = case_id
