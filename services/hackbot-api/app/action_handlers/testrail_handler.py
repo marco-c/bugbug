@@ -142,8 +142,8 @@ class SubmitTestPlanHandler:
                 run = await client.add_run(
                     suite_id=suite_id,
                     case_ids=case_ids,
-                    name=_run_name(),
-                    description=summary,
+                    name=params.get("run_name") or _run_name(),
+                    description=params.get("run_description") or summary,
                 )
                 await client.add_results_for_cases(
                     run.id,

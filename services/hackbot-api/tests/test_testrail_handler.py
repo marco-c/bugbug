@@ -209,6 +209,24 @@ async def test_submit_test_plan_creates_suite_section_and_cases(monkeypatch):
     )
 
 
+async def test_submit_test_plan_uses_the_agents_run_name_and_description(
+    monkeypatch,
+):
+    client = _FakeClient()
+    monkeypatch.setattr(testrail_handler, "_client", lambda: client)
+    plan = {
+        **_plan(),
+        "run_name": "[Hackbot] Run Results - Firefox Beta 163.0b6",
+        "run_description": "Tested on Firefox Beta 163.0b6",
+    }
+
+    result = await testrail_handler.SubmitTestPlanHandler().apply(plan, _ctx())
+
+    assert result.status == "applied"
+    assert client.calls[7][1]["name"] == "[Hackbot] Run Results - Firefox Beta 163.0b6"
+    assert client.calls[7][1]["description"] == "Tested on Firefox Beta 163.0b6"
+
+
 async def test_submit_test_plan_requires_execution_results(monkeypatch):
     client = _FakeClient()
     monkeypatch.setattr(testrail_handler, "_client", lambda: client)

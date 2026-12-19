@@ -11,6 +11,9 @@ dependencies = [
     "mozinstall",
 ]
 
+[project.optional-dependencies]
+dev = ["pytest>=8.0.0", "pytest-cov>=7.1.0"]
+
 [tool.uv.sources]
 hackbot-runtime = { workspace = true }
 
@@ -24,3 +27,6 @@ pattern = "(?P<version>.+)"
 
 [tool.hatch.build.targets.wheel]
 packages = ["hackbot_agents"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

@@ -300,6 +300,7 @@ class TestPlanGeneratorInputs(AgentInputs):
     feature_name: str
     feature_description: str
     test_scope: str
+    channel: Literal["nightly", "beta", "release", "esr"] = "nightly"
     model: str | None = None
     max_turns: int | None = None
     effort: str | None = None

@@ -130,7 +130,31 @@ def test_test_plan_generator_env_serialization():
         "FEATURE_NAME": "Bookmarks and History",
         "FEATURE_DESCRIPTION": "Bookmarks and history controls in Firefox.",
         "TEST_SCOPE": "Bookmarks toolbar behavior.",
+        "CHANNEL": "nightly",
     }
+
+
+@pytest.mark.parametrize("channel", ["nightly", "beta", "release", "esr"])
+def test_test_plan_generator_passes_the_channel(channel):
+    env = model_to_env(
+        PlanGeneratorInputs(
+            feature_name="Sidebar",
+            feature_description="A new sidebar",
+            test_scope="Opening it",
+            channel=channel,
+        )
+    )
+    assert env["CHANNEL"] == channel
+
+
+def test_test_plan_generator_rejects_an_unknown_channel():
+    with pytest.raises(ValidationError):
+        PlanGeneratorInputs(
+            feature_name="Sidebar",
+            feature_description="A new sidebar",
+            test_scope="Opening it",
+            channel="aurora",
+        )
 
 
 def test_test_plan_generator_registry_uses_default_env_serializer():

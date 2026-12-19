@@ -2796,6 +2796,12 @@ dependencies = [
     { name = "mozinstall" },
 ]
 
+[package.optional-dependencies]
+dev = [
+    { name = "pytest" },
+    { name = "pytest-cov" },
+]
+
 [package.metadata]
 requires-dist = [
     { name = "claude-agent-sdk", specifier = ">=0.1.30" },
@@ -2803,7 +2809,10 @@ requires-dist = [
     { name = "mcp", specifier = ">=1.0.0" },
     { name = "mozdownload" },
     { name = "mozinstall" },
+    { name = "pytest", marker = "extra == 'dev'", specifier = ">=8.0.0" },
+    { name = "pytest-cov", marker = "extra == 'dev'", specifier = ">=7.1.0" },
 ]
+provides-extras = ["dev"]
 
 [[package]]
 name = "hackbot-agent-test-repair"

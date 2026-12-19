@@ -11,6 +11,14 @@ interface GeneratedTestCase {
   result: TestCaseResult | null;
 }
 
+interface TestedBuild {
+  channel: string;
+  version: string;
+  buildId: string | null;
+  repository: string | null;
+  revision: string | null;
+}
+
 interface TestStep {
   action: string;
   expectation: string | null;
@@ -27,10 +35,32 @@ export interface TestPlan {
   feature: string;
   generatedTestCases: GeneratedTestCase[];
   summary: string;
+  build: TestedBuild | null;
 }
 
 function isStatus(value: unknown): value is TestCaseStatus {
   return value === "passed" || value === "failed" || value === "unsuitable";
+}
+
+function optionalString(value: unknown): string | null {
+  return typeof value === "string" && value.trim() ? value : null;
+}
+
+function parseBuild(value: unknown): TestedBuild | null {
+  if (
+    !isPlainObject(value) ||
+    typeof value.channel !== "string" ||
+    typeof value.version !== "string"
+  ) {
+    return null;
+  }
+  return {
+    channel: value.channel,
+    version: value.version,
+    buildId: optionalString(value.build_id),
+    repository: optionalString(value.repository),
+    revision: optionalString(value.revision),
+  };
 }
 
 function parseStep(value: unknown): TestStep | null {
@@ -130,7 +160,51 @@ export function parseTestPlan(
     feature: typeof result.feature === "string" ? result.feature : "",
     generatedTestCases,
     summary: typeof result.summary === "string" ? result.summary : "",
+    build: parseBuild(result.build),
   };
+}
+
+function channelLabel(channel: string): string {
+  if (channel === "esr") return "ESR";
+  return channel.charAt(0).toUpperCase() + channel.slice(1);
+}
+
+function TestedBuildView({ build }: { build: TestedBuild }) {
+  const revisionUrl =
+    build.repository && build.revision
+      ? `${build.repository}/rev/${build.revision}`
+      : null;
+  return (
+    <section className="test-plan-section tested-build">
+      <h3 className="test-plan-label">Tested on</h3>
+      <p className="tested-build-name">
+        <span className={`channel-badge channel-${build.channel}`}>
+          {channelLabel(build.channel)}
+        </span>
+        {build.channel === "release"
+          ? `Firefox ${build.version}`
+          : `Firefox ${channelLabel(build.channel)} ${build.version}`}
+      </p>
+      {(build.buildId || build.revision) && (
+        <p className="muted tested-build-meta">
+          {build.buildId && <>Build ID {build.buildId}</>}
+          {build.buildId && build.revision && " · "}
+          {build.revision && (
+            <>
+              Revision{" "}
+              {revisionUrl ? (
+                <a href={revisionUrl} target="_blank" rel="noreferrer">
+                  {build.revision.slice(0, 12)}
+                </a>
+              ) : (
+                build.revision.slice(0, 12)
+              )}
+            </>
+          )}
+        </p>
+      )}
+    </section>
+  );
 }
 
 export function TestPlanView({ testPlan }: { testPlan: TestPlan }) {
@@ -143,6 +217,7 @@ export function TestPlanView({ testPlan }: { testPlan: TestPlan }) {
           <p className="test-plan-feature">{testPlan.feature}</p>
         </section>
       )}
+      {testPlan.build && <TestedBuildView build={testPlan.build} />}
       <h3 className="test-plan-label">Test cases</h3>
       <ol className="test-case-list">
         {testPlan.generatedTestCases.map((testCase) => {

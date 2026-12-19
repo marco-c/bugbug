@@ -1,6 +1,7 @@
 """Firefox QA test-plan generator and executor."""
 
 import logging
+from datetime import UTC, datetime
 from pathlib import Path
 
 from claude_agent_sdk import (
@@ -10,7 +11,7 @@ from claude_agent_sdk import (
     ResultMessage,
 )
 from hackbot_runtime import ActionsRecorder, AgentError, HackbotAgentResult
-from hackbot_runtime.actions import ACTIONS_SERVER_NAME
+from hackbot_runtime.actions import ACTIONS_SERVER_NAME, ActionHook
 from hackbot_runtime.actions.claude_sdk import actions_server_for, actions_to_tool_names
 from hackbot_runtime.actions.testrail import ACTION_TYPE as TESTRAIL_SUBMIT_TEST_PLAN
 from hackbot_runtime.claude import Reporter
@@ -25,6 +26,44 @@ logger = logging.getLogger("test-plan-generator")
 
 class TestPlanGeneratorResult(HackbotAgentResult):
     result: str | None = None
+
+
+_CHANNEL_NAMES = {"nightly": "Nightly", "beta": "Beta", "esr": "ESR"}
+
+
+def build_label(build: dict[str, str | None]) -> str:
+    channel = _CHANNEL_NAMES.get(str(build["channel"]))
+    # Release builds are just "Firefox <version>".
+    name = f"Firefox {channel}" if channel else "Firefox"
+    return f"{name} {build['version']}"
+
+
+def build_lines(build: dict[str, str | None]) -> str:
+    lines = [f"Tested on {build_label(build)}"]
+    if build.get("build_id"):
+        lines.append(f"Build ID: {build['build_id']}")
+    if build.get("revision"):
+        revision = build["revision"]
+        if build.get("repository"):
+            revision = f"{build['repository']}/rev/{revision}"
+        lines.append(f"Revision: {revision}")
+    return "\n".join(lines)
+
+
+def add_build(build: dict[str, str | None]) -> ActionHook:
+    """Hook adding the tested build to the TestRail action and its run."""
+
+    def hook(action: dict) -> None:
+        params = action["params"]
+        summary = params.get("summary")
+        params["build"] = build
+        stamp = datetime.now(UTC).strftime("%Y-%m-%d %H:%M UTC")
+        params["run_name"] = f"[Hackbot] Run Results - {build_label(build)} - {stamp}"
+        params["run_description"] = build_lines(build) + (
+            f"\n\n{summary}" if summary else ""
+        )
+
+    return hook
 
 
 def load_system_prompt() -> str:
@@ -57,6 +96,7 @@ async def run_test_plan_generator(
     max_turns: int | None = None,
     effort: str | None = None,
     firefox_path: str | None = None,
+    build: dict[str, str | None] | None = None,
     verbose: bool = False,
     log: Path | None = None,
     actions_recorder: ActionsRecorder | None = None,
@@ -75,6 +115,8 @@ async def run_test_plan_generator(
         actions_recorder, types=ENABLED_ACTION_TYPES
     )
     enabled_action_tools = actions_to_tool_names(ENABLED_ACTION_TYPES)
+    if build:
+        actions_recorder.add_hook(TESTRAIL_SUBMIT_TEST_PLAN, add_build(build))
 
     mcp_servers: dict[str, McpServerConfig] = {
         "firefox-devtools": devtools_server,
