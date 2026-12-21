@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 
+import { bugUrl } from "@/lib/bugzilla";
 import {
   dropHoistedDuplicates,
   isPlainObject,
@@ -9,11 +10,11 @@ import {
   isStringArray,
   titleize,
 } from "@/lib/findings-format";
+import { useEnvironment } from "@/lib/use-environment";
 import { Markdown } from "./Markdown";
 
 type ViewMode = "friendly" | "raw";
 
-const BUGZILLA_URL = "https://bugzilla.mozilla.org/show_bug.cgi?id=";
 const MAX_DEPTH = 6;
 // Strings shorter than this and without newlines render inline; longer ones get
 // their own text block.
@@ -74,6 +75,15 @@ function asLabeledTuple(
   return null;
 }
 
+function BugLink({ bugId }: { bugId: number }) {
+  const environment = useEnvironment();
+  return (
+    <a href={bugUrl(bugId, environment)} target="_blank" rel="noreferrer">
+      {bugId}
+    </a>
+  );
+}
+
 // Recursive dispatcher: narrows `unknown` at runtime and renders each value
 // type in a friendly way. Handles arbitrary/unknown keys generically; a few
 // keys (bug_id, confidence) get extra polish.
@@ -94,11 +104,7 @@ function FindingValue({
   }
   if (typeof value === "number") {
     if (fieldKey === "bug_id") {
-      return (
-        <a href={`${BUGZILLA_URL}${value}`} target="_blank" rel="noreferrer">
-          {value}
-        </a>
-      );
+      return <BugLink bugId={value} />;
     }
     return <span>{value}</span>;
   }

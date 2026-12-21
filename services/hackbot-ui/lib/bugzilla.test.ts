@@ -1,7 +1,39 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { createElement } from "react";
+import { renderToString } from "react-dom/server";
 
-import { parseBugId } from "./bugzilla.ts";
+import { FindingsView } from "../components/FindingsView.tsx";
+import { bugUrl, parseBugId } from "./bugzilla.ts";
+import { resolveEnvironment } from "./environment.ts";
+
+test("finding links point to the Bugzilla instance for the Console host", () => {
+  for (const [consoleHost, bugzillaHost] of [
+    ["hackbot-dev.allizom.org", "bugzilla-dev.allizom.org"],
+    ["hackbot.allizom.org", "bugzilla.allizom.org"],
+    ["hackbot.moz.tools", "bugzilla.mozilla.org"],
+    ["stage.hackbot.nonprod.webservices.mozgcp.net", "bugzilla.allizom.org"],
+    ["hackbot.prod.webservices.mozgcp.net", "bugzilla.mozilla.org"],
+    ["localhost", "bugzilla-dev.allizom.org"],
+  ]) {
+    assert.equal(
+      bugUrl(2058177, resolveEnvironment(consoleHost)),
+      `https://${bugzillaHost}/show_bug.cgi?id=2058177`,
+      consoleHost
+    );
+  }
+});
+
+test("server-rendered findings use production Bugzilla links before hydration", () => {
+  const findings = { bug_id: 123, nested: [{ bug_id: 456 }] };
+  const html = renderToString(createElement(FindingsView, { findings }));
+
+  for (const id of [123, 456]) {
+    assert.ok(
+      html.includes(`href="https://bugzilla.mozilla.org/show_bug.cgi?id=${id}"`)
+    );
+  }
+});
 
 test("accepts a bare bug ID", () => {
   assert.equal(parseBugId("2058177"), 2058177);
