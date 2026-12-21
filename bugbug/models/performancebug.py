@@ -94,6 +94,11 @@ class PerformanceBugModel(BugModel):
             if "perf-alert" in bug_data["keywords"]:
                 continue
 
+            # Same for telemetry alert bugs, which are handled by the owners of
+            # the probes.
+            if "telemetry-alert" in bug_data["keywords"]:
+                continue
+
             # Only a minority of the defects describing a performance problem are
             # tagged as such, so evidence collected during the bug's life also
             # counts.
