@@ -155,6 +155,7 @@ exclude = [
 ]
 
 [tool.uv.sources]
+mozci = { workspace = true }
 hackbot-runtime = { workspace = true }
 moz-agent-tools = { workspace = true }
 torch = [
@@ -167,7 +168,7 @@ url = "https://download.pytorch.org/whl/cpu"
 explicit = true
 
 [tool.ruff]
-extend-exclude = ["data"]
+extend-exclude = ["./data"]
 
 [tool.ruff.lint]
 select = ["E4", "E7", "E9", "F", "I", "T10", "CPY", "G", "D", "B", "SIM", "FAST", "ASYNC"]
@@ -180,6 +181,8 @@ ignore = ["D100", "D101", "D102", "D103", "D104", "D105", "D107"]
 "agents/**" = ["ASYNC"]
 "libs/agent-tools/**" = ["ASYNC"]
 "libs/hackbot-runtime/**" = ["ASYNC"]
+# mozci was imported from its own repository, which did not enable these rules.
+"libs/mozci/**" = ["B", "D", "I001", "SIM"]
 
 [tool.ruff.lint.pydocstyle]
 convention = "google"

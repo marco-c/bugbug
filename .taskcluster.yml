@@ -150,6 +150,25 @@ tasks:
 
         - $mergeDeep:
             - { $eval: default_task_definition }
+            - taskId: { $eval: as_slugid("mozci_tests_task") }
+              workerType: compute-smaller
+              payload:
+                command:
+                  - "/bin/bash"
+                  - "-cx"
+                  - "git clone --quiet ${repository} ai-dev &&
+                    cd ai-dev &&
+                    git -c advice.detachedHead=false checkout ${head_rev} &&
+                    uv sync --locked --package mozci --extra cache --extra dev &&
+                    (cd libs/mozci && uv run --no-sync pytest) &&
+                    uv build --package mozci --out-dir /tmp/mozci-dist &&
+                    uv run --isolated --no-project --with /tmp/mozci-dist/*.whl python -c 'import mozci.push'"
+              metadata:
+                name: mozci tests
+                description: mozci tests
+
+        - $mergeDeep:
+            - { $eval: default_task_definition }
             - taskId: { $eval: as_slugid("libs_tests_task") }
               workerType: compute-smaller
               payload:

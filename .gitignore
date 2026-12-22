@@ -15,6 +15,8 @@ probs.json
 services/bugbug-api/models/*model*
 
 data/
+# The mozci package has a "data" module.
+!libs/mozci/mozci/data/
 sheets/
 
 .mypy_cache/

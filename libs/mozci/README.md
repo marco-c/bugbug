@@ -1,4 +1,3 @@
-[![Task Status](https://community-tc.services.mozilla.com/api/github/v1/repository/mozilla/mozci/master/badge.svg)](https://community-tc.services.mozilla.com/api/github/v1/repository/mozilla/mozci/master/latest)
 [![PyPI version](https://badge.fury.io/py/mozci.svg)](https://badge.fury.io/py/mozci)
 [![Docs](https://readthedocs.org/projects/mozci/badge/?version=latest)](https://mozci.readthedocs.io/en/latest/?badge=latest)
 
@@ -31,40 +30,20 @@ This will print all the failing tasks from a given push. See the
 
 ## Contributing
 
-Mozci uses [poetry](https://python-poetry.org/) to manage the project. So first make sure that is
-installed. Then clone the repo and run:
+mozci lives in [mozilla/ai-dev](https://github.com/mozilla/ai-dev), under `libs/mozci`, and uses
+[uv](https://docs.astral.sh/uv/). From the root of the repository, run:
 
 ```bash
-$ poetry install
-```
-
-This will create a virtualenv and install both project and dev dependencies in it. See the [poetry
-documentation](https://python-poetry.org/docs/) to learn how to work within the project.
-
-To execute tests, run:
-
-```bash
-$ poetry run pytest tests
-```
-
-or
-
-```bash
-$ poetry shell
-$ pytest tests
+$ uv sync --package mozci --extra cache --extra dev
+$ cd libs/mozci
+$ uv run --no-sync pytest
 ```
 
 There are also some integration tests that hit live data sources. They are excluded from the
 default test run. If needed, you can run them locally via:
 
 ```bash
-$ poetry run pytest -vv tests/test_integration.py
+$ uv run --no-sync pytest -o addopts="" tests/test_integration.py
 ```
 
-Additionally, you can install the `pre-commit` hooks by running:
-
-```bash
-$ pre-commit install
-```
-
-Linters and formatters will now run every time you commit.
+To release a new version, change the `VERSION` file.

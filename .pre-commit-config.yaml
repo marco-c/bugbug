@@ -73,6 +73,15 @@ repos:
           - types-orjson==3.6.2
           - types-tabulate==0.10.0.20261006
           - types-PyYAML==6.0.12.20261122
+      - id: mypy
+        name: mypy-mozci
+        files: ^libs/mozci/
+        entry: mypy libs/mozci/mozci/ libs/mozci/tests/
+        pass_filenames: false
+        additional_dependencies:
+          - types-PyYAML==6.0.12.20261122
+          - types-requests==2.33.0.20261030
+          - types-tabulate==0.10.0.20261006
   - repo: local
     hooks:
       - id: hackbot-build-tables

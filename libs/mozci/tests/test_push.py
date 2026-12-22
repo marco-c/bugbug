@@ -1088,7 +1088,7 @@ def test_get_test_selection_data_from_bugbug_handle_errors(responses, monkeypatc
     responses.add(responses.GET, cache_url, status=404)
 
     url = f"{bugbug.BUGBUG_BASE_URL}/push/{branch}/{rev}/schedules"
-    responses.add(responses.GET, url, status=500)
+    responses.add(responses.GET, url, status=501)
 
     monkeypatch.setattr(bugbug, "DEFAULT_RETRY_TIMEOUT", 3)
     monkeypatch.setattr(bugbug, "DEFAULT_RETRY_INTERVAL", 1)
